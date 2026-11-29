@@ -11,3 +11,6 @@ export_credentials.cfg
 
 # Claude Code 개인 설정 (권한 등)
 .claude/settings.local.json
+
+# 내보낸 APK
+build/
