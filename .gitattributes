@@ -1,0 +1,5 @@
+# 줄바꿈은 LF로 통일 (sh 스크립트가 CRLF면 Git Bash에서 깨진다)
+* text=auto eol=lf
+*.png binary
+*.wav binary
+*.ogg binary

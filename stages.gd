@@ -1,0 +1,288 @@
+extends RefCounted
+## 스테이지·탑 데이터. 로직은 없고 숫자와 좌표만 있다.
+## 맵 모양, 난이도, 탑 성능, 영구 강화를 바꾸려면 이 파일만 고치면 된다.
+##
+## 좌표계: x = 좌우(+가 오른쪽), z = 앞뒤(-가 화면 위쪽, +가 화면 아래쪽).
+## 세로 화면 기준으로 적은 위에서 내려오고 마을 회관은 아래에 있다.
+
+# ───────────── 탑 종류 ─────────────
+# label     칸 위에 뜨는 이름
+# color     탑 지붕 색 / 탄 색
+# reach     사거리
+# interval  1단계 발사 간격(초),  interval_step  단계마다 빨라지는 양
+# blast     착탄 지점에서 피해가 들어가는 반지름
+# damage    1단계 피해. 실제 피해 = damage x 단계 + (전체 강화 횟수)
+# boss_mult 보스에게만 곱해지는 배수
+# fly / arc 탄이 날아가는 시간(초) / 포물선 높이,  shot_size  탄 크기
+const TOWERS := {
+	"arrow": {
+		"label": "화살", "color": Color(0.30, 0.45, 0.85),
+		"reach": 9.0, "interval": 0.8, "interval_step": 0.1,
+		"blast": 1.2, "damage": 1, "boss_mult": 3,
+		"fly": 0.30, "arc": 2.2, "shot_size": 1.0,
+	},
+	"cannon": {   # 느리지만 넓게 터진다. 줄을 뭉텅이로 지운다
+		"label": "대포", "color": Color(0.25, 0.25, 0.30),
+		"reach": 11.0, "interval": 1.9, "interval_step": 0.2,
+		"blast": 2.6, "damage": 2, "boss_mult": 1,
+		"fly": 0.50, "arc": 4.0, "shot_size": 0.45,
+	},
+	"fire": {     # 떨어진 자리에 불바닥이 남아 지나가는 적을 계속 태운다
+		"label": "화염", "color": Color(1.0, 0.45, 0.10),
+		"reach": 8.0, "interval": 2.6, "interval_step": 0.2,
+		"blast": 2.0, "damage": 1, "boss_mult": 1,
+		"fly": 0.45, "arc": 3.0, "shot_size": 0.38,
+	},
+	"frost": {    # 피해는 약하지만 맞은 적을 2.5초간 느리게 한다
+		"label": "얼음", "color": Color(0.45, 0.85, 1.0),
+		"reach": 8.0, "interval": 1.4, "interval_step": 0.1,
+		"blast": 2.4, "damage": 1, "boss_mult": 1,
+		"fly": 0.35, "arc": 2.0, "shot_size": 0.32,
+	},
+	"barracks": { # 쏘지 않는다. 파란 병사가 나와서 근처 적과 직접 싸운다 (단계마다 3명)
+		"label": "병영", "color": Color(0.20, 0.45, 0.95),
+		"reach": 8.0, "interval": 0.0, "interval_step": 0.0,
+		"blast": 0.0, "damage": 1, "boss_mult": 2,
+		"fly": 0.0, "arc": 0.0, "shot_size": 0.0,
+	},
+}
+
+# ───────────── 적 종류 ─────────────
+# speed    이동 속도 (m/s)
+# hp_mult  체력 배수. 실제 체력 = 그 시점 쫄몹 체력 x hp_mult (올림)
+# shape    모양 배수 (좌우, 높이, 앞뒤). 보병이 (1,1,1)
+# 왕은 항상 보병을 한 방에 잡는다. 방패병은 3번, 기병은 2번 쳐야 한다.
+const UNITS := {
+	"grunt":   {"speed": 2.4, "hp_mult": 1.0, "shape": Vector3(1.0, 1.0, 1.0), "color": Color(0.86, 0.16, 0.16)},
+	"shield":  {"speed": 1.5, "hp_mult": 3.0, "shape": Vector3(1.6, 1.3, 0.9), "color": Color(0.50, 0.12, 0.30)},
+	"cavalry": {"speed": 5.0, "hp_mult": 1.5, "shape": Vector3(0.9, 1.1, 2.0), "color": Color(0.95, 0.50, 0.10)},
+}
+
+# ───────────── 영구 강화 (보석으로 산다) ─────────────
+# 판이 끝날 때마다 보석을 받고, 홈 화면의 "강화"에서 쓴다. 강화는 모든 스테이지에 적용된다.
+# label  표시 이름,  per  한 단계당 오르는 양,  unit  표시 단위,  costs  단계별 가격 (개수 = 최대 단계)
+const UPGRADES := {
+	"start_coins": {"label": "시작 코인", "per": 10.0, "unit": "개", "costs": [10, 20, 35, 55, 80]},
+	"hall_hp":     {"label": "회관 체력", "per": 10.0, "unit": "", "costs": [15, 30, 50, 75, 105]},
+	"king_hits":   {"label": "한 번에 베는 적", "per": 1.0, "unit": "마리", "costs": [40, 80, 130, 190]},
+	"king_speed":  {"label": "왕 이동 속도", "per": 0.6, "unit": "m/s", "costs": [10, 25, 45, 70]},
+}
+# v0.13까지 있던 "코인 자석 범위" 강화의 가격. 옛 저장 파일을 불러올 때 쓴 보석을 돌려준다.
+const REMOVED_MAGNET_COSTS := [10, 25, 45, 70]
+
+# 보석 보상: 이기면 GEM_WIN_BASE + GEM_WIN_STEP x (스테이지 순번, 1-1이 0), 처음 깨면 2배.
+# 지면 이길 때 몫 x GEM_LOSE_RATE x (버틴 시간 비율).
+const GEM_WIN_BASE := 8
+const GEM_WIN_STEP := 4
+const GEM_LOSE_RATE := 0.4
+
+# ───────────── 월드 ─────────────
+# 스테이지 번호는 "월드-칸" (1-1 ~ 5-5). 월드 하나에 스테이지 5개.
+# 아래 STAGES에 아직 없는 칸은 홈 화면에 "준비 중"으로 나온다.
+const STAGES_PER_WORLD := 5
+const WORLDS := ["푸른 들판", "강 건너", "산 고개", "눈 숲", "왕도"]
+
+# ───────────── 스테이지 ─────────────
+# 순서대로 1-1, 1-2, ... 1-5, 2-1, ... 이다. 번호는 배열 위치로 정해진다.
+# name       이름,  new  이 스테이지에서 처음 나오는 것 (탑이나 적. 안내문용, 없으면 "")
+# time       버텨야 하는 시간(초),  hall_hp  회관 체력
+# hp_start   시작 적 체력,  hp_ramp  이 시간마다 적 체력 +1
+# row_start / row_end   적 한 줄(3마리)이 나오는 간격: 시작 -> 가장 촘촘할 때
+# shield_from / shield_every   방패병: 이 시각부터, 몇 줄마다 한 줄이 방패병 줄인지 (0이면 안 나옴)
+# cav_from / cav_gap / cav_count   기병: 이 시각부터, 몇 초마다, 몇 마리씩 (count 0이면 안 나옴)
+# lanes      적이 오는 길. pts = 꺾이는 점들(마지막이 회관), open_at = 열리는 시각, mult = 간격 배수(클수록 듬성듬성)
+#            첫 번째 길의 끝점에 회관이 선다. 길은 모두 같은 점(회관)에서 끝나야 한다.
+# plots      건설 칸: [x, z, 가격, 탑 종류]. 길 중심에서 2.8 이상, 다른 칸과 3.2 이상 떨어져야 한다
+#            (테스트 실행 때 자동으로 검사한다)
+# bosses     보스: [등장 시각, 길 번호]
+# star       "모든 탑 공격력 +1" 칸 위치,  king  왕 시작 위치
+const STAGES := [
+	# ═══════════ 월드 1: 푸른 들판 (화살 -> 대포, 방패병·기병 등장) ═══════════
+	{
+		"name": "첫 마을", "new": "화살탑",
+		"time": 90.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 6.0, "row_start": 0.30, "row_end": 0.19,
+		"shield_from": 0.0, "shield_every": 0, "cav_from": 0.0, "cav_gap": 0.0, "cav_count": 0,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(0, 0, -44), Vector3(0, 0, -30), Vector3(-8, 0, -22), Vector3(-8, 0, -10),
+				Vector3(6, 0, -4), Vector3(6, 0, 6), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[-1, 6, 5, "arrow"], [10, 0, 10, "arrow"], [0, -10, 15, "arrow"], [-12, -16, 20, "arrow"],
+			[-4, -18, 30, "arrow"], [-1, -24, 40, "arrow"], [4, -36, 60, "arrow"],
+		],
+		"bosses": [[55.0, 0]],
+		"star": Vector3(-7, 0, 12), "king": Vector3(-4, 0, 9),
+	},
+	{
+		"name": "굽은 길", "new": "방패병",
+		"time": 120.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 9.0, "row_start": 0.30, "row_end": 0.18,
+		"shield_from": 25.0, "shield_every": 7, "cav_from": 0.0, "cav_gap": 0.0, "cav_count": 0,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-6, 0, -44), Vector3(-6, 0, -30), Vector3(8, 0, -24), Vector3(8, 0, -12),
+				Vector3(-6, 0, -6), Vector3(-6, 0, 4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[2, 7, 5, "arrow"], [-11, -1, 10, "arrow"], [0, -1, 15, "arrow"], [3, -16, 20, "arrow"],
+			[13, -18, 25, "arrow"], [0, -34, 35, "arrow"], [-11, -38, 45, "arrow"], [14, -29, 55, "arrow"],
+		],
+		"bosses": [[50.0, 0], [100.0, 0]],
+		"star": Vector3(-7, 0, 12), "king": Vector3(-4, 0, 9),
+	},
+	{
+		"name": "강가 마을", "new": "대포탑",
+		"time": 120.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 4.4, "row_start": 0.30, "row_end": 0.17,
+		"shield_from": 20.0, "shield_every": 6, "cav_from": 0.0, "cav_gap": 0.0, "cav_count": 0,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(8, 0, -46), Vector3(8, 0, -32), Vector3(-8, 0, -26), Vector3(-8, 0, -14),
+				Vector3(8, 0, -8), Vector3(8, 0, 2), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[-2, 7, 5, "arrow"], [12, -3, 15, "arrow"], [3, -3, 25, "cannon"], [0, -15, 20, "arrow"],
+			[-12, -20, 40, "cannon"], [-3, -21, 30, "arrow"], [1, -33, 50, "cannon"], [12, -38, 60, "arrow"],
+		],
+		"bosses": [[45.0, 0], [95.0, 0]],
+		"star": Vector3(-7, 0, 12), "king": Vector3(-4, 0, 10),
+	},
+	{
+		"name": "말발굽 소리", "new": "기병",
+		"time": 150.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 4.3, "row_start": 0.30, "row_end": 0.17,
+		"shield_from": 20.0, "shield_every": 6, "cav_from": 40.0, "cav_gap": 16.0, "cav_count": 3,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-8, 0, -46), Vector3(-8, 0, -32), Vector3(8, 0, -26), Vector3(8, 0, -14),
+				Vector3(-8, 0, -8), Vector3(-8, 0, 2), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[2, 7, 5, "arrow"], [-12, -3, 15, "arrow"], [-3, -3, 25, "cannon"], [0, -15, 20, "arrow"],
+			[12, -20, 40, "cannon"], [3, -21, 30, "arrow"], [-1, -33, 50, "cannon"], [-12, -38, 60, "arrow"],
+		],
+		"bosses": [[45.0, 0], [100.0, 0]],
+		"star": Vector3(7, 0, 12), "king": Vector3(4, 0, 10),
+	},
+	{
+		"name": "갈림길", "new": "",
+		"time": 160.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 5.5, "row_start": 0.30, "row_end": 0.18,
+		"shield_from": 15.0, "shield_every": 6, "cav_from": 45.0, "cav_gap": 14.0, "cav_count": 3,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-10, 0, -46), Vector3(-10, 0, -28), Vector3(0, 0, -18), Vector3(0, 0, -4), Vector3(0, 0, 12)]},
+			{"open_at": 40.0, "mult": 2.0, "pts": [
+				Vector3(12, 0, -40), Vector3(12, 0, -24), Vector3(0, 0, -18), Vector3(0, 0, -4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[4, 6, 5, "arrow"], [-4, 0, 30, "cannon"], [4, -8, 15, "arrow"], [-4, -12, 35, "cannon"],
+			[-14, -34, 20, "arrow"], [-3, -27, 45, "arrow"], [16, -30, 25, "arrow"], [8, -17, 50, "cannon"],
+			[3, -23, 60, "cannon"],
+		],
+		"bosses": [[45.0, 0], [100.0, 1], [140.0, 0]],
+		"star": Vector3(-6, 0, 13), "king": Vector3(-3, 0, 9),
+	},
+	# ═══════════ 월드 2: 강 건너 (화염 -> 병영 -> 얼음, 길이 여러 갈래) ═══════════
+	{
+		"name": "불씨", "new": "화염탑",
+		"time": 150.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 4.2, "row_start": 0.30, "row_end": 0.18,
+		"shield_from": 20.0, "shield_every": 6, "cav_from": 50.0, "cav_gap": 15.0, "cav_count": 3,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(0, 0, -46), Vector3(0, 0, -34), Vector3(-10, 0, -28), Vector3(-10, 0, -18),
+				Vector3(10, 0, -10), Vector3(10, 0, 0), Vector3(0, 0, 6), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[-5, 8, 5, "arrow"], [4, -3, 15, "arrow"], [15, -6, 30, "fire"], [-2, -11, 20, "arrow"],
+			[-15, -22, 25, "arrow"], [-4, -21, 40, "fire"], [5, -30, 35, "cannon"], [-6, -38, 50, "arrow"],
+			[5, -18, 60, "fire"],
+		],
+		"bosses": [[45.0, 0], [100.0, 0]],
+		"star": Vector3(-7, 0, 12), "king": Vector3(-3, 0, 9),
+	},
+	{
+		"name": "두 갈래 강", "new": "",
+		"time": 160.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 14.0, "row_start": 0.30, "row_end": 0.18,
+		"shield_from": 15.0, "shield_every": 5, "cav_from": 50.0, "cav_gap": 14.0, "cav_count": 3,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-12, 0, -46), Vector3(-12, 0, -6), Vector3(0, 0, 2), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.5, "pts": [
+				Vector3(12, 0, -46), Vector3(12, 0, -6), Vector3(0, 0, 2), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[-5, 8, 5, "arrow"], [5, 8, 15, "arrow"], [0, -6, 30, "fire"], [-6, -16, 20, "arrow"],
+			[6, -16, 20, "arrow"], [-18, -24, 25, "arrow"], [18, -24, 25, "arrow"], [-6, -30, 40, "cannon"],
+			[6, -30, 40, "cannon"], [-6, -40, 45, "fire"], [6, -40, 45, "fire"],
+		],
+		"bosses": [[40.0, 0], [90.0, 1], [130.0, 0]],
+		"star": Vector3(-8, 0, 12), "king": Vector3(-4, 0, 9),
+	},
+	{
+		"name": "쌍둥이 고개", "new": "병영",
+		"time": 180.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 15.0, "row_start": 0.30, "row_end": 0.18,
+		"shield_from": 15.0, "shield_every": 5, "cav_from": 40.0, "cav_gap": 12.0, "cav_count": 4,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-12, 0, -44), Vector3(-12, 0, -20), Vector3(-4, 0, -8), Vector3(-4, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.5, "pts": [
+				Vector3(12, 0, -44), Vector3(12, 0, -20), Vector3(4, 0, -8), Vector3(4, 0, 4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[0, 5, 5, "arrow"], [0, -3, 40, "barracks"], [-8, 0, 15, "arrow"], [8, 0, 15, "arrow"],
+			[-3, -15, 35, "cannon"], [3, -15, 35, "cannon"], [-16, -28, 45, "fire"], [16, -28, 45, "fire"],
+			[-8, -34, 25, "arrow"], [8, -34, 25, "arrow"], [0, -12, 80, "barracks"],
+		],
+		"bosses": [[40.0, 0], [85.0, 1], [130.0, 0]],
+		"star": Vector3(-7, 0, 13), "king": Vector3(-4, 0, 9),
+	},
+	{
+		"name": "얼어붙은 여울", "new": "얼음탑",
+		"time": 210.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 7.0, "row_start": 0.28, "row_end": 0.16,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-12, 0, -46), Vector3(-12, 0, -30), Vector3(0, 0, -22), Vector3(12, 0, -14),
+				Vector3(12, 0, -2), Vector3(0, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 45.0, "mult": 1.6, "pts": [
+				Vector3(12, 0, -46), Vector3(12, 0, -30), Vector3(0, 0, -22), Vector3(12, 0, -14),
+				Vector3(12, 0, -2), Vector3(0, 0, 4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[-4, 8, 5, "arrow"], [5, -3, 40, "frost"], [16, -8, 15, "arrow"], [7, -8, 35, "cannon"],
+			[3, -15, 50, "fire"], [8, -22, 60, "barracks"], [-16, -36, 20, "arrow"], [16, -36, 20, "arrow"],
+			[-8, -22, 45, "cannon"], [0, -30, 70, "frost"], [-4, 2, 80, "barracks"],
+		],
+		"bosses": [[40.0, 0], [85.0, 1], [125.0, 0], [150.0, 1]],
+		"star": Vector3(6, 0, 13), "king": Vector3(4, 0, 9),
+	},
+	{
+		"name": "세 갈래 다리", "new": "",
+		"time": 240.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 13.0, "row_start": 0.28, "row_end": 0.16,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-12, 0, -44), Vector3(-12, 0, -20), Vector3(-4, 0, -8), Vector3(-4, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.5, "pts": [
+				Vector3(12, 0, -44), Vector3(12, 0, -20), Vector3(4, 0, -8), Vector3(4, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 70.0, "mult": 1.8, "pts": [
+				Vector3(0, 0, -48), Vector3(0, 0, -26), Vector3(4, 0, -8), Vector3(4, 0, 4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[0, 5, 5, "arrow"], [0, -3, 40, "barracks"], [-8, 0, 15, "arrow"], [8, 0, 15, "arrow"],
+			[-5, -17, 35, "cannon"], [7, -24, 35, "cannon"], [-16, -28, 45, "fire"], [16, -28, 45, "fire"],
+			[-6, -34, 25, "arrow"], [6, -34, 25, "arrow"], [-4, -24, 70, "frost"], [12, -8, 60, "frost"],
+			[0, -12, 80, "barracks"],
+		],
+		"bosses": [[40.0, 0], [90.0, 2], [140.0, 1], [190.0, 0], [215.0, 2]],
+		"star": Vector3(-7, 0, 13), "king": Vector3(-4, 0, 9),
+	},
+]

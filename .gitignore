@@ -1,0 +1,10 @@
+# Godot가 다시 만드는 캐시
+.godot/
+
+# 안드로이드 빌드 결과와 서명 키 (키는 절대 올리지 않는다)
+*.apk
+*.aab
+*.keystore
+*.jks
+android/
+export_credentials.cfg
