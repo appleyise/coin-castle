@@ -60,7 +60,7 @@ static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.24"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.25"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -160,6 +160,7 @@ var boss_index := 0
 var cav_timer := 0.0            # 다음 기병 무리까지 남은 시간
 var giant_timer := 0.0          # 다음 거인까지 남은 시간
 var healer_timer := 0.0         # 다음 치료사까지 남은 시간
+var pending_splits: Array = []  # 이번 프레임에 쓰러진 분열병 [길, 거리] (다음 프레임에 보병 3마리로 만든다)
 var heal_timer := 0.0           # 다음 치료까지 남은 시간 (모든 치료사가 같이 친다)
 var mat_bolt: StandardMaterial3D
 
@@ -291,13 +292,13 @@ func _build_gallery() -> void:
 	playing = false
 	lbl_center.visible = false
 	var o := Vector3(0, 0, 40)   # 맵 바깥 빈 풀밭
-	var types := ["arrow", "cannon", "fire", "frost", "catapult", "lightning", "barracks"]
+	var types := ["arrow", "cannon", "fire", "frost", "catapult", "lightning", "treasury", "barracks"]
 	for i in types.size():
 		for lv in 3:
 			var t := _build_tower(o + Vector3(-9 + i * 4.5, 0, -6 + lv * 4.5), types[i], 10)
 			for k in lv:
 				_upgrade_tower(t)
-	var kinds := ["grunt", "shield", "cavalry", "giant", "healer"]
+	var kinds := ["grunt", "shield", "cavalry", "giant", "healer", "splitter"]
 	for i in kinds.size():
 		var n := MeshInstance3D.new()
 		n.mesh = unit_meshes[kinds[i]]
@@ -728,6 +729,12 @@ func _hp_level() -> int:
 
 
 func _spawn_enemies(delta: float) -> void:
+	# 분열병이 쓰러진 자리에서 보병 3마리 (적 배열을 도는 중에 늘리지 않으려고 한 프레임 미룬다)
+	for sp in pending_splits:
+		for offset in ROW_OFFSETS:
+			_spawn_unit(sp[0], "grunt", float(sp[1]) + randf_range(-0.3, 0.3), float(offset) + randf_range(-0.15, 0.15))
+	pending_splits.clear()
+	var split_every := int(stage.get("split_every", 0))
 	var ramp := clampf(elapsed / (float(stage.time) * 0.66), 0.0, 1.0)
 	var interval := lerpf(float(stage.row_start), float(stage.row_end), ramp)
 	var shield_every := int(stage.shield_every)
@@ -748,6 +755,8 @@ func _spawn_enemies(delta: float) -> void:
 			var kind := "grunt"
 			if shield_every > 0 and elapsed >= float(stage.shield_from) and int(lane.rows) % shield_every == 0:
 				kind = "shield"
+			if split_every > 0 and elapsed >= float(stage.get("split_from", 0.0)) and int(lane.rows) % split_every == 1:
+				kind = "splitter"
 			for offset in ROW_OFFSETS:
 				_spawn_unit(lane, kind, randf_range(0.0, 0.25), float(offset) + randf_range(-0.15, 0.15))
 	# 기병: cav_gap초마다 열려 있는 길 하나를 골라 한 줄로 달려온다
@@ -933,6 +942,9 @@ func _kill_enemy(idx: int, hit_from: Vector3) -> void:
 	var e: Dictionary = enemies[idx]
 	var node: MeshInstance3D = e.node
 	var is_boss: bool = e.boss
+	if e.kind == "splitter":
+		pending_splits.append([e.lane, e.dist])
+		_spawn_flash(node.position, 2.0, Color(0.8, 0.3, 0.9, 0.7), false)
 	var coin_count := BOSS_COINS if is_boss else int(ceil(float(e.max_hp) / 2.0))
 	e.dead = true
 	enemies.remove_at(idx)
@@ -1525,6 +1537,12 @@ func _towers_attack(delta: float) -> void:
 		if t.type == "lightning":
 			_zap(t, reach)
 			continue
+		if t.type == "treasury":
+			t.cd = float(info.interval)
+			for k in int(info.coins) + int(t.level) - 1:
+				_drop_coin(t.pos + Vector3(randf_range(-1.2, 1.2), 0, randf_range(0.8, 1.8)))
+			_spawn_flash(t.pos + Vector3(0, 0.3, 0), 2.0, Color(1.0, 0.85, 0.3, 0.6), true)
+			continue
 		var idx := -1
 		if t.type == "arrow":
 			idx = _boss_in_range(t.pos, reach)   # 화살탑은 보스가 보이면 보스 먼저
@@ -2054,6 +2072,7 @@ func _build_shared_resources() -> void:
 	unit_meshes["cavalry"] = _pawn_mesh(Data.UNITS.cavalry.color, Data.UNITS.cavalry.color.darkened(0.35), "cavalry")
 	unit_meshes["giant"] = _pawn_mesh(Data.UNITS.giant.color, Data.UNITS.giant.color.darkened(0.35), "club")
 	unit_meshes["healer"] = _pawn_mesh(Data.UNITS.healer.color, Color(0.95, 0.95, 0.90), "staff")
+	unit_meshes["splitter"] = _pawn_mesh(Data.UNITS.splitter.color, Data.UNITS.splitter.color.darkened(0.35), "")
 	mesh_boss = _pawn_mesh(Color(0.45, 0.05, 0.12), Color(0.15, 0.12, 0.12), "horns")
 	mesh_debris = BoxMesh.new()
 	mesh_debris.size = Vector3(0.2, 0.2, 0.2)

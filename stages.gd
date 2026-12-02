@@ -51,6 +51,12 @@ const TOWERS := {
 		"blast": 0.0, "damage": 1, "boss_mult": 2, "chain": 3,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0,
 	},
+	"treasury": { # 월드 5. 쏘지 않는다. interval초마다 발밑에 코인 (coins + 단계 - 1)개를 떨군다
+		"label": "금고", "color": Color(1.0, 0.80, 0.20),
+		"reach": 0.0, "interval": 6.0, "interval_step": 0.0,
+		"blast": 0.0, "damage": 0, "boss_mult": 1, "coins": 3,
+		"fly": 0.0, "arc": 0.0, "shot_size": 0.0,
+	},
 	"barracks": { # 쏘지 않는다. 파란 병사가 나와서 근처 적과 직접 싸운다 (단계마다 3명)
 		"label": "병영", "color": Color(0.20, 0.45, 0.95),
 		"reach": 8.0, "interval": 0.0, "interval_step": 0.0,
@@ -65,10 +71,12 @@ const TOWERS := {
 # shape    모양 배수 (좌우, 높이, 앞뒤). 보병이 (1,1,1)
 # hall_dmg 회관에 닿았을 때 깎는 체력 (없으면 1)
 # 치료사(healer)는 HEAL_EVERY초마다 주변 HEAL_RADIUS 안의 적(보스 빼고) 체력을 가득 채운다 (main.gd 상수)
+# 분열병(splitter)은 쓰러지면 그 자리에서 보병 3마리로 갈라진다
 # 왕은 항상 보병을 한 방에 잡는다. 방패병은 3번, 기병은 2번, 거인은 10번 쳐야 한다.
 const UNITS := {
 	"giant":   {"speed": 1.3, "hp_mult": 10.0, "shape": Vector3(2.4, 2.4, 2.4), "color": Color(0.38, 0.20, 0.14), "hall_dmg": 3},
 	"healer":  {"speed": 2.0, "hp_mult": 2.0, "shape": Vector3(1.1, 1.2, 1.1), "color": Color(0.20, 0.60, 0.35)},
+	"splitter": {"speed": 2.2, "hp_mult": 3.0, "shape": Vector3(1.4, 1.3, 1.4), "color": Color(0.55, 0.15, 0.55)},
 	"grunt":   {"speed": 2.4, "hp_mult": 1.0, "shape": Vector3(1.0, 1.0, 1.0), "color": Color(0.86, 0.16, 0.16)},
 	"shield":  {"speed": 1.5, "hp_mult": 3.0, "shape": Vector3(1.6, 1.3, 0.9), "color": Color(0.50, 0.12, 0.30)},
 	"cavalry": {"speed": 5.0, "hp_mult": 1.5, "shape": Vector3(0.9, 1.1, 2.0), "color": Color(0.95, 0.50, 0.10)},
@@ -108,6 +116,7 @@ const WORLD_THEMES := [
 	{"ground": Color(0.24, 0.44, 0.27), "dirt": Color(0.62, 0.52, 0.38), "sky": Color(0.52, 0.74, 0.92)},
 	{"ground": Color(0.33, 0.37, 0.20), "dirt": Color(0.52, 0.46, 0.40), "sky": Color(0.66, 0.74, 0.84)},
 	{"ground": Color(0.55, 0.62, 0.69), "dirt": Color(0.42, 0.37, 0.33), "sky": Color(0.74, 0.80, 0.88)},
+	{"ground": Color(0.22, 0.33, 0.18), "dirt": Color(0.36, 0.35, 0.35), "sky": Color(0.86, 0.78, 0.64)},
 ]
 
 # ───────────── 스테이지 ─────────────
@@ -120,6 +129,7 @@ const WORLD_THEMES := [
 # cav_from / cav_gap / cav_count   기병: 이 시각부터, 몇 초마다, 몇 마리씩 (count 0이면 안 나옴)
 # giant_from / giant_gap   거인: 이 시각부터, 몇 초마다 한 마리 (없거나 gap 0이면 안 나옴. 월드 3부터)
 # healer_from / healer_gap   치료사: 이 시각부터, 몇 초마다 한 마리 (월드 4부터)
+# split_from / split_every   분열병: 이 시각부터, 몇 줄마다 한 줄이 분열병 줄인지 (월드 5부터. 방패병 줄과 겹치면 분열병)
 # lanes      적이 오는 길. pts = 꺾이는 점들(마지막이 회관), open_at = 열리는 시각, mult = 간격 배수(클수록 듬성듬성)
 #            첫 번째 길의 끝점에 회관이 선다. 길은 모두 같은 점(회관)에서 끝나야 한다.
 # plots      건설 칸: [x, z, 가격, 탑 종류]. 길 중심에서 2.8 이상, 다른 칸과 3.2 이상 떨어져야 한다
@@ -551,5 +561,129 @@ const STAGES := [
 		],
 		"bosses": [[35.0, 0], [80.0, 1], [120.0, 2], [160.0, 0], [200.0, 1], [235.0, 2]],
 		"star": Vector3(7, 0, 13), "king": Vector3(4, 0, 9),
+	},
+	# ═══════════ 월드 5: 왕도 (분열병 -> 금고) ═══════════
+	{
+		"name": "성문 앞길", "new": "분열병",
+		"time": 210.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 17.0, "row_start": 0.28, "row_end": 0.17,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 40.0, "giant_gap": 18.0, "healer_from": 45.0, "healer_gap": 16.0,
+		"split_from": 20.0, "split_every": 14,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(0, 0, -48), Vector3(0, 0, -34), Vector3(-12, 0, -24), Vector3(-12, 0, -10),
+				Vector3(0, 0, -2), Vector3(0, 0, 12)]},
+			{"open_at": 40.0, "mult": 1.5, "pts": [
+				Vector3(16, 0, -48), Vector3(16, 0, -24), Vector3(8, 0, -14), Vector3(0, 0, -2), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[4, 6, 5, "arrow"], [-4, 4, 15, "arrow"], [-6, -14, 30, "arrow"], [2, -20, 45, "cannon"],
+			[-18, -16, 40, "fire"], [12, -8, 20, "arrow"], [-8, -40, 25, "arrow"], [8, -38, 35, "cannon"],
+			[-6, -2, 60, "frost"], [8, 2, 60, "barracks"], [-12, -30, 50, "barracks"],
+		],
+		"bosses": [[40.0, 0], [90.0, 1], [140.0, 0], [180.0, 1]],
+		"star": Vector3(-7, 0, 13), "king": Vector3(-4, 0, 9),
+	},
+	{
+		"name": "시장 거리", "new": "",
+		"time": 210.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 12.0, "row_start": 0.28, "row_end": 0.17,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 35.0, "giant_gap": 16.0, "healer_from": 40.0, "healer_gap": 14.0,
+		"split_from": 20.0, "split_every": 14,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(10, 0, -48), Vector3(10, 0, -34), Vector3(-8, 0, -26), Vector3(-8, 0, -12),
+				Vector3(0, 0, -4), Vector3(0, 0, 12)]},
+			{"open_at": 35.0, "mult": 1.5, "pts": [
+				Vector3(-16, 0, -48), Vector3(-16, 0, -34), Vector3(-8, 0, -26), Vector3(-8, 0, -12),
+				Vector3(0, 0, -4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[4, 6, 5, "arrow"], [-4, 4, 15, "arrow"], [6, -10, 35, "cannon"], [-14, -18, 20, "arrow"],
+			[0, -20, 45, "fire"], [4, -40, 25, "arrow"], [-8, -40, 40, "cannon"], [8, 0, 40, "barracks"],
+			[-12, -2, 70, "frost"], [12, -22, 60, "lightning"],
+		],
+		"bosses": [[40.0, 0], [90.0, 1], [140.0, 0], [175.0, 1]],
+		"star": Vector3(7, 0, 13), "king": Vector3(4, 0, 9),
+	},
+	{
+		"name": "왕실 금고", "new": "금고",
+		"time": 220.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 21.0, "row_start": 0.28, "row_end": 0.17,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 45.0, "giant_gap": 16.0, "healer_from": 45.0, "healer_gap": 14.0,
+		"split_from": 25.0, "split_every": 14,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-6, 0, -48), Vector3(-6, 0, -30), Vector3(-16, 0, -20), Vector3(-16, 0, -8),
+				Vector3(-6, 0, 0), Vector3(0, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.4, "pts": [
+				Vector3(6, 0, -48), Vector3(6, 0, -30), Vector3(16, 0, -20), Vector3(16, 0, -8),
+				Vector3(6, 0, 0), Vector3(0, 0, 4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[0, -10, 40, "treasury"], [-4, 8, 5, "arrow"], [4, 8, 15, "arrow"], [0, -24, 45, "cannon"],
+			[-10, -12, 20, "arrow"], [10, -12, 20, "arrow"], [-12, -34, 35, "cannon"], [12, -34, 35, "lightning"],
+			[0, -38, 60, "catapult"], [-20, -26, 45, "fire"], [20, -26, 45, "frost"], [-10, 4, 70, "barracks"],
+			[10, 4, 70, "barracks"],
+		],
+		"bosses": [[40.0, 0], [85.0, 1], [130.0, 0], [175.0, 1]],
+		"star": Vector3(-7, 0, 13), "king": Vector3(-4, 0, 9),
+	},
+	{
+		"name": "세 갈래 성벽", "new": "",
+		"time": 240.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 22.0, "row_start": 0.28, "row_end": 0.16,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 35.0, "giant_gap": 14.0, "healer_from": 35.0, "healer_gap": 14.0,
+		"split_from": 25.0, "split_every": 14,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(12, 0, -44), Vector3(12, 0, -20), Vector3(4, 0, -8), Vector3(4, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.5, "pts": [
+				Vector3(-12, 0, -44), Vector3(-12, 0, -20), Vector3(-4, 0, -8), Vector3(-4, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 70.0, "mult": 1.8, "pts": [
+				Vector3(0, 0, -48), Vector3(0, 0, -26), Vector3(-4, 0, -8), Vector3(-4, 0, 4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[0, 5, 5, "arrow"], [0, -3, 40, "barracks"], [8, 0, 15, "arrow"], [-8, 0, 15, "arrow"],
+			[5, -17, 35, "cannon"], [-7, -24, 35, "cannon"], [16, -28, 45, "fire"], [-16, -28, 45, "fire"],
+			[6, -34, 25, "arrow"], [-6, -34, 25, "arrow"], [4, -24, 70, "lightning"], [-12, -8, 60, "treasury"],
+			[0, -12, 80, "barracks"],
+		],
+		"bosses": [[40.0, 0], [90.0, 2], [140.0, 1], [190.0, 0], [215.0, 2]],
+		"star": Vector3(7, 0, 13), "king": Vector3(4, 0, 9),
+	},
+	{
+		"name": "왕좌", "new": "",
+		"time": 280.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 26.0, "row_start": 0.28, "row_end": 0.16,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 45.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 60.0, "giant_gap": 16.0, "healer_from": 60.0, "healer_gap": 14.0,
+		"split_from": 30.0, "split_every": 16,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-16, 0, -48), Vector3(-16, 0, -28), Vector3(-8, 0, -20), Vector3(-8, 0, 0),
+				Vector3(0, 0, 6), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.4, "pts": [
+				Vector3(16, 0, -48), Vector3(16, 0, -28), Vector3(8, 0, -20), Vector3(8, 0, 0),
+				Vector3(0, 0, 6), Vector3(0, 0, 12)]},
+			{"open_at": 70.0, "mult": 1.7, "pts": [
+				Vector3(0, 0, -52), Vector3(0, 0, -30), Vector3(-8, 0, -20), Vector3(-8, 0, 0),
+				Vector3(0, 0, 6), Vector3(0, 0, 12)]},
+			{"open_at": 150.0, "mult": 1.9, "pts": [
+				Vector3(0, 0, -52), Vector3(0, 0, -30), Vector3(8, 0, -20), Vector3(8, 0, 0),
+				Vector3(0, 0, 6), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[-4, 10, 5, "arrow"], [0, -6, 40, "barracks"], [-14, -8, 15, "arrow"], [14, -8, 15, "arrow"],
+			[0, -18, 60, "catapult"], [-6, -34, 35, "cannon"], [8, -36, 35, "cannon"], [-16, -18, 45, "fire"],
+			[16, -18, 45, "lightning"], [-14, 4, 70, "frost"], [14, 4, 70, "treasury"], [-8, -44, 25, "arrow"],
+			[8, -44, 25, "arrow"],
+		],
+		"bosses": [[35.0, 0], [80.0, 1], [120.0, 2], [160.0, 3], [200.0, 0], [235.0, 1], [260.0, 2]],
+		"star": Vector3(-7, 0, 13), "king": Vector3(-4, 0, 9),
 	},
 ]
