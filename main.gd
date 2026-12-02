@@ -60,7 +60,7 @@ static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.25"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.26"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -109,6 +109,8 @@ const TOWER_TINTS := [Color(0.62, 0.44, 0.28), Color(0.60, 0.60, 0.64), Color(0.
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
 const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
+const HOUSE_COSTS := [150, 250, 400]   # 울타리 안 집: 한 채씩 차례로 열린다 (최대 3채)
+const HOUSE_GEM_BONUS := 0.15          # 집 한 채마다 판 끝 보석 +15% (이기든 지든)
 
 const FIRE_SECONDS := 2.5          # 불바닥이 남는 시간
 const FIRE_TICK := 0.5             # 불바닥이 피해를 주는 간격
@@ -156,6 +158,8 @@ var elapsed := 0.0
 var kills := 0
 var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"
 var rate_bonus := 0            # 공격속도 칸을 산 횟수
+var houses_built := 0          # 이번 판에 지은 집 수
+var house_spots: Array = []    # 이번 판 집 자리 (회관 근처 빈 땅에서 자동으로 고른다)
 var boss_index := 0
 var cav_timer := 0.0            # 다음 기병 무리까지 남은 시간
 var giant_timer := 0.0          # 다음 거인까지 남은 시간
@@ -272,6 +276,9 @@ func _ready() -> void:
 		_make_plot(Vector3(def[0], 0, def[1]), int(def[2]), "build", str(def[3]), null)
 	_make_plot(stage.star, STAR_COST, "star", "", null)
 	_make_plot(_rate_pos(stage), RATE_COST, "rate", "", null)
+	house_spots = _house_spots(stage)
+	if not house_spots.is_empty():
+		_make_plot(house_spots[0], HOUSE_COSTS[0], "house", "", null)
 	_build_hud()
 	var intro := "%s  %s" % [_stage_id(current_stage), stage.name]
 	if str(stage["new"]) != "":
@@ -280,11 +287,45 @@ func _ready() -> void:
 	playing = true
 	if "--gallery" in OS.get_cmdline_user_args():
 		_build_gallery()
+	if "--icon" in OS.get_cmdline_user_args():
+		_build_icon()
 	if "--droptest" in OS.get_cmdline_user_args():
 		# 테스트용: 화면 안(왕 옆)과 화면 밖(적이 나오는 곳)에 아이템을 하나씩 떨구고, 회관 체력을 깎아둔다
 		_drop_pickup(king.position + Vector3(3, 0, -4), "hourglass")
 		_drop_pickup(lanes[0].pts[0], "torch")
 		hall_hp = int(hall_max * 0.6)
+		for k in house_spots.size():   # 집도 미리 다 지어둔다
+			_build_house(house_spots[k])
+		for i in range(plots.size() - 1, -1, -1):
+			if plots[i].kind == "house":
+				plots[i].node.queue_free()
+				plots.remove_at(i)
+
+
+## 앱 아이콘용 장면: 망루 + 왕 + 코인 더미를 가까이서 찍는다.
+## 사용: --resolution 512x512 -- --stage=1-1 --icon --shotwait=1.5 --shot=icon.png
+func _build_icon() -> void:
+	playing = false
+	hud_layer.visible = false
+	var o := Vector3(36, 0, 0)   # 맵 바깥 빈 풀밭
+	var t := _build_tower(o + Vector3(1.5, 0, -1.4), "arrow", 10)
+	_upgrade_tower(t)
+	_upgrade_tower(t)
+	king.position = o + Vector3(-1.1, 0, 0.7)
+	king.rotation.y = 0.5
+	king_ring.visible = false
+	var pile := [Vector3(0.6, 0, 1.6), Vector3(1.0, 0, 1.3), Vector3(0.2, 0, 2.0), Vector3(0.9, 0, 2.1), Vector3(1.5, 0, 1.8)]
+	for k in pile.size():
+		for h in 3 - k % 3:
+			var c := MeshInstance3D.new()
+			c.mesh = mesh_coin
+			c.material_override = mat_coin
+			c.position = o + pile[k] + Vector3(0, 0.08 + 0.14 * h, 0)
+			add_child(c)
+	var vp := get_viewport().get_visible_rect().size
+	cam.fov = 38.0 if vp.x >= vp.y else 50.0
+	cam.position = o + Vector3(0.0, 7.5, 10.5)
+	cam.look_at(o + Vector3(0.2, 2.3, -0.4))
 
 
 ## 테스트용: 왕 앞에 모든 모형을 늘어놓고 카메라를 가까이 댄다 (아트 확인용, --stage와 --shot과 같이 쓴다)
@@ -402,6 +443,10 @@ func _validate_stages() -> void:
 		spots.append(["star", Vector2(s.star.x, s.star.z)])
 		var rp := _rate_pos(s)
 		spots.append(["rate", Vector2(rp.x, rp.z)])
+		var hs := _house_spots(s)
+		if hs.size() < HOUSE_COSTS.size():
+			print("  %s: 집 자리를 %d개밖에 못 찾았다" % [_stage_id(si), hs.size()])
+			problems += 1
 		var end_pt: Vector3 = s.lanes[0].pts[s.lanes[0].pts.size() - 1]
 		for li in s.lanes.size():
 			var pts: Array = s.lanes[li].pts
@@ -427,6 +472,66 @@ func _validate_stages() -> void:
 					print("  %s: %s 와 %s 칸이 %.1f로 겹친다" % [_stage_id(si), spots[i][0], spots[j][0], d])
 					problems += 1
 	print("VALIDATE %d stages, %d problems" % [Data.STAGES.size(), problems])
+
+
+## 집 자리: 회관 둘레의 후보 중 길·칸·회관과 안 겹치는 곳을 앞에서부터 HOUSE_COSTS 개수만큼 고른다
+func _house_spots(s: Dictionary) -> Array:
+	var pts0: Array = s.lanes[0].pts
+	var hall: Vector3 = pts0[pts0.size() - 1]
+	var taken: Array = []   # 이미 쓰인 자리 (Vector2)
+	for def in s.plots:
+		taken.append(Vector2(def[0], def[1]))
+	taken.append(Vector2(s.star.x, s.star.z))
+	var rp := _rate_pos(s)
+	taken.append(Vector2(rp.x, rp.z))
+	var cands := [Vector2(-11, 1), Vector2(11, 1), Vector2(-11, -5), Vector2(11, -5), Vector2(-12, 6),
+			Vector2(12, 6), Vector2(-15, -1), Vector2(15, -1), Vector2(-6, -7), Vector2(6, -7)]
+	var out: Array = []
+	for c in cands:
+		if out.size() >= HOUSE_COSTS.size():
+			break
+		var p: Vector2 = Vector2(hall.x, hall.z) + c
+		if p.distance_to(Vector2(hall.x, hall.z + 2.5)) < 6.0 or p.distance_to(Vector2(hall.x, hall.z + HALL_BAR_BACK)) < 4.5:
+			continue   # 회관·바닥 체력바 자리
+		var ok := true
+		for lane in s.lanes:
+			var lp: Array = lane.pts
+			for i in range(1, lp.size()):
+				var q := Geometry2D.get_closest_point_to_segment(p, Vector2(lp[i - 1].x, lp[i - 1].z), Vector2(lp[i].x, lp[i].z))
+				if q.distance_to(p) < 3.2:
+					ok = false
+		for t in taken:
+			if p.distance_to(t) < 5.0:   # 칸 이름 글자가 겹치지 않게 넉넉히
+				ok = false
+		if ok:
+			out.append(Vector3(p.x, 0, p.y))
+			taken.append(p)
+	return out
+
+
+## 집 한 채를 세운다. 다음 집 자리가 남았으면 그 칸을 연다.
+func _build_house(pos: Vector3) -> void:
+	houses_built += 1
+	var roof := PrismMesh.new()
+	roof.size = Vector3(2.4, 1.0, 2.0)
+	var node := MeshInstance3D.new()
+	node.mesh = _compose([
+		[_box(2.0, 1.3, 1.6), Vector3(0, 0.65, 0), Color(0.95, 0.90, 0.80)],
+		[roof, Vector3(0, 1.8, 0), Color(0.80, 0.35, 0.22)],
+		[_box(0.45, 0.80, 0.06), Vector3(0, 0.40, 0.81), Color(0.45, 0.30, 0.18)],
+		[_box(0.35, 0.35, 0.06), Vector3(0.60, 0.85, 0.81), Color(0.55, 0.75, 0.95)],
+		[_box(0.30, 0.70, 0.30), Vector3(-0.60, 2.10, -0.30), Color(0.55, 0.45, 0.40)],
+	])
+	add_child(node)
+	node.position = pos
+	node.scale = Vector3(1, 0.1, 1)
+	create_tween().tween_property(node, "scale", Vector3.ONE * 1.3, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_spawn_flash(pos + Vector3(0, 0.3, 0), 4.0, Color(1.0, 0.85, 0.5, 0.7), true)
+	snd_build.pitch_scale = 1.2
+	snd_build.play()
+	_show_notice("집 %d채! 판이 끝나면 보석 +%d%%" % [houses_built, roundi(HOUSE_GEM_BONUS * 100.0 * houses_built)], 1.5)
+	if houses_built < house_spots.size():
+		_make_plot(house_spots[houses_built], HOUSE_COSTS[houses_built], "house", "", null)
 
 
 # ───────────── 저장 ─────────────
@@ -624,13 +729,17 @@ func _end_game(won: bool) -> void:
 		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time))
 		text = "마을 회관이 무너졌습니다\n%d초 버팀 · 처치 %d" % [int(elapsed), kills]
 		text += "\n\n보석 +%d" % earned
+	if houses_built > 0:
+		var house_gems := roundi(earned * HOUSE_GEM_BONUS * houses_built)
+		earned += house_gems
+		text += "\n집 %d채: 보석 +%d" % [houses_built, house_gems]
 	text += "\n\n" + _upgrade_summary()
 	gems += earned
 	_save_progress()
 	if test_mode:
-		print("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d coins_left=%d gems=%d" % [
+		print("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, coins, earned])
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned])
 		if test_quit:
 			get_tree().quit()
 	_build_end_overlay(text, won and has_next)
@@ -678,6 +787,8 @@ func _bot_goal() -> Vector3:
 		var p: Dictionary = plots[i]
 		if not p.armed or int(p.left) > coins:
 			continue   # armed가 false = 방금 지은 탑 위에 서 있어서 아직 결제가 안 되는 강화 칸
+		if p.kind == "house" and (coins < int(p.left) + 150 or hall_hp < hall_max * 0.8):
+			continue   # 봇은 코인이 남아돌고 회관이 멀쩡할 때만 집을 짓는다
 		if best_plot == -1 or int(p.left) < int(plots[best_plot].left):
 			best_plot = i
 	if best_plot != -1:
@@ -1279,6 +1390,10 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		prefix = "공속+ "
 		tile_color = Color(0.5, 1.0, 0.6, 0.6)
 		text_color = Color(0.55, 1.0, 0.6)
+	elif kind == "house":
+		prefix = "집 "
+		tile_color = Color(1.0, 0.80, 0.50, 0.6)
+		text_color = Color(1.0, 0.82, 0.55)
 	else:
 		prefix = "전체+1 "
 		tile_color = Color(1.0, 0.6, 0.9, 0.6)
@@ -1355,6 +1470,9 @@ func _update_plots(delta: float) -> void:
 			snd_build.play()
 			_show_notice("모든 탑 공격력 +%d" % tower_bonus, 1.5)
 			_make_plot(p.pos, int(p.cost) * 2, "star", "", null)
+			continue
+		if p.kind == "house":
+			_build_house(p.pos)
 			continue
 		if p.kind == "rate":
 			rate_bonus += 1
