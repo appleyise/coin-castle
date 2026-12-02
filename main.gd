@@ -60,7 +60,7 @@ static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.23"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.24"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -75,6 +75,8 @@ const ROW_OFFSETS := [-0.75, 0.0, 0.75]  # 한 줄에 서는 자리 (길 중심�
 const MAX_ENEMIES := 500
 const SLOW_FACTOR := 0.45          # 얼음에 맞은 적의 속도 배수
 const SLOW_SECONDS := 2.5
+const HEAL_EVERY := 2.0           # 치료사가 주변 적을 치료하는 간격(초)
+const HEAL_RADIUS := 3.0          # 치료 범위
 
 const BOSS_HP_PER_LEVEL := 40      # 보스 체력 = 이 값 x 그 시점의 쫄몹 체력
 const BOSS_SPEED := 1.4
@@ -157,6 +159,9 @@ var rate_bonus := 0            # 공격속도 칸을 산 횟수
 var boss_index := 0
 var cav_timer := 0.0            # 다음 기병 무리까지 남은 시간
 var giant_timer := 0.0          # 다음 거인까지 남은 시간
+var healer_timer := 0.0         # 다음 치료사까지 남은 시간
+var heal_timer := 0.0           # 다음 치료까지 남은 시간 (모든 치료사가 같이 친다)
+var mat_bolt: StandardMaterial3D
 
 var king: Node3D
 var king_cd := 0.0
@@ -286,13 +291,13 @@ func _build_gallery() -> void:
 	playing = false
 	lbl_center.visible = false
 	var o := Vector3(0, 0, 40)   # 맵 바깥 빈 풀밭
-	var types := ["arrow", "cannon", "fire", "frost", "catapult", "barracks"]
+	var types := ["arrow", "cannon", "fire", "frost", "catapult", "lightning", "barracks"]
 	for i in types.size():
 		for lv in 3:
 			var t := _build_tower(o + Vector3(-9 + i * 4.5, 0, -6 + lv * 4.5), types[i], 10)
 			for k in lv:
 				_upgrade_tower(t)
-	var kinds := ["grunt", "shield", "cavalry", "giant"]
+	var kinds := ["grunt", "shield", "cavalry", "giant", "healer"]
 	for i in kinds.size():
 		var n := MeshInstance3D.new()
 		n.mesh = unit_meshes[kinds[i]]
@@ -573,6 +578,7 @@ func _process(delta: float) -> void:
 	_update_patches(delta)
 	_update_soldiers(delta)
 	_update_knights(delta)
+	_update_healers(delta)
 	_update_pickups(delta)
 	_update_coins(delta)
 	_update_plots(delta)
@@ -760,6 +766,13 @@ func _spawn_enemies(delta: float) -> void:
 		if giant_timer <= 0.0:
 			giant_timer = giant_gap
 			_spawn_unit(open_lanes[randi() % open_lanes.size()], "giant", 0.0, 0.0)
+	# 치료사: healer_gap초마다 열려 있는 길 하나에 한 마리
+	var healer_gap := float(stage.get("healer_gap", 0.0))
+	if healer_gap > 0.0 and elapsed >= float(stage.get("healer_from", 0.0)) and not open_lanes.is_empty():
+		healer_timer -= delta
+		if healer_timer <= 0.0:
+			healer_timer = healer_gap
+			_spawn_unit(open_lanes[randi() % open_lanes.size()], "healer", 0.0, 0.0)
 
 
 ## 적 한 마리를 만든다. kind는 stages.gd의 UNITS에 있는 종류 이름.
@@ -1509,6 +1522,9 @@ func _towers_attack(delta: float) -> void:
 			continue
 		var info: Dictionary = t.info
 		var reach: float = info.reach
+		if t.type == "lightning":
+			_zap(t, reach)
+			continue
 		var idx := -1
 		if t.type == "arrow":
 			idx = _boss_in_range(t.pos, reach)   # 화살탑은 보스가 보이면 보스 먼저
@@ -1528,6 +1544,67 @@ func _towers_attack(delta: float) -> void:
 		var to := _lane_pos(e.lane, lead, e.side)
 		var dmg: int = int(info.damage) * int(t.level) + tower_bonus
 		_fire_shot(t.type, from, to, dmg)
+
+
+## 번개탑: 사거리 안의 가까운 적 여러 마리를 사슬처럼 한 번에 지진다 (탄 없음)
+func _zap(t: Dictionary, reach: float) -> void:
+	var r2 := reach * reach
+	var cands: Array = []
+	for e in enemies:
+		var d2: float = t.pos.distance_squared_to(e.node.position)
+		if d2 < r2:
+			cands.append([d2, e.node.position])
+	if cands.is_empty():
+		return
+	cands.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var info: Dictionary = t.info
+	t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult()
+	var n := mini(cands.size(), int(info.chain) + int(t.level) - 1)
+	var dmg: int = int(info.damage) * int(t.level) + tower_bonus
+	var from: Vector3 = t.pos + Vector3(0, 2.9 * (1.0 + 0.2 * (t.level - 1)), 0)
+	var killed := 0
+	for k in n:
+		var p: Vector3 = cands[k][1] + Vector3(0, 0.4, 0)
+		_spawn_bolt(from, p)
+		killed += _damage_area(cands[k][1], 0.45, dmg, 1, int(info.boss_mult))
+		from = p   # 다음 적으로 이어진다
+	if killed > 0:
+		_spawn_debris(cands[0][1], 4 + killed * 2, mesh_debris)
+	snd_shoot.pitch_scale = randf_range(1.6, 2.0)
+	snd_shoot.play()
+
+
+## 번개 줄기 하나 (0.15초 보였다 사라진다)
+func _spawn_bolt(a: Vector3, b: Vector3) -> void:
+	if mat_bolt == null:
+		mat_bolt = _unshaded(Color(0.85, 0.80, 1.0))
+	var bolt := MeshInstance3D.new()
+	var m := BoxMesh.new()
+	m.size = Vector3(0.14, 0.14, maxf(0.1, a.distance_to(b)))
+	bolt.mesh = m
+	bolt.material_override = mat_bolt
+	add_child(bolt)
+	bolt.look_at_from_position((a + b) * 0.5, b, Vector3.UP if absf((b - a).normalized().y) < 0.98 else Vector3.FORWARD)
+	var tw := create_tween()
+	tw.tween_property(bolt, "scale", Vector3(0.2, 0.2, 1.0), 0.15)
+	tw.tween_callback(bolt.queue_free)
+
+
+## 치료사: HEAL_EVERY초마다 주변 적(보스 빼고)의 체력을 가득 채운다. 모래시계로 멈춘 동안은 쉰다.
+func _update_healers(delta: float) -> void:
+	heal_timer -= delta
+	if heal_timer > 0.0 or freeze_left > 0.0:
+		return
+	heal_timer = HEAL_EVERY
+	var r2 := HEAL_RADIUS * HEAL_RADIUS
+	for h in enemies:
+		if h.kind != "healer" or h.dead:
+			continue
+		for e in enemies:
+			if not e.boss and e.hp < e.max_hp and h.node.position.distance_squared_to(e.node.position) < r2:
+				e.hp = e.max_hp
+				e.node.scale = _scale_of(e)
+		_spawn_flash(h.node.position + Vector3(0, 0.2, 0), HEAL_RADIUS, Color(0.4, 1.0, 0.5, 0.45), true)
 
 
 func _fire_shot(type: String, from: Vector3, to: Vector3, dmg: int) -> void:
@@ -1947,6 +2024,9 @@ func _pawn_mesh(body: Color, helmet: Color, extra: String) -> ArrayMesh:
 	elif extra == "club":
 		parts.append([_cyl(0.05, 0.09, 0.60, 6), Vector3(0.26, 0.05, 0.08), Color(0.45, 0.30, 0.18)])
 		parts.append([_ball(0.10, 6), Vector3(0.26, 0.38, 0.08), Color(0.40, 0.27, 0.16)])
+	elif extra == "staff":
+		parts.append([_box(0.04, 0.80, 0.04), Vector3(0.24, 0.05, 0.05), Color(0.55, 0.42, 0.28)])
+		parts.append([_ball(0.09, 6), Vector3(0.24, 0.48, 0.05), Color(0.45, 1.0, 0.55)])
 	elif extra == "spear":
 		parts.append([_box(0.04, 0.80, 0.04), Vector3(0.22, 0.05, 0.05), Color(0.55, 0.42, 0.28)])
 		parts.append([_cyl(0.0, 0.05, 0.12, 6), Vector3(0.22, 0.50, 0.05), Color(0.80, 0.82, 0.85)])
@@ -1973,6 +2053,7 @@ func _build_shared_resources() -> void:
 	unit_meshes["shield"] = _pawn_mesh(Data.UNITS.shield.color, Data.UNITS.shield.color.darkened(0.35), "shield")
 	unit_meshes["cavalry"] = _pawn_mesh(Data.UNITS.cavalry.color, Data.UNITS.cavalry.color.darkened(0.35), "cavalry")
 	unit_meshes["giant"] = _pawn_mesh(Data.UNITS.giant.color, Data.UNITS.giant.color.darkened(0.35), "club")
+	unit_meshes["healer"] = _pawn_mesh(Data.UNITS.healer.color, Color(0.95, 0.95, 0.90), "staff")
 	mesh_boss = _pawn_mesh(Color(0.45, 0.05, 0.12), Color(0.15, 0.12, 0.12), "horns")
 	mesh_debris = BoxMesh.new()
 	mesh_debris.size = Vector3(0.2, 0.2, 0.2)

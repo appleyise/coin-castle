@@ -4,7 +4,7 @@
 G="../Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe"
 O="${OUT:-.}/.runs"
 mkdir -p "$O"
-for s in ${STAGES:-1-1 1-2 1-3 1-4 1-5 2-1 2-2 2-3 2-4 2-5 3-1 3-2 3-3 3-4 3-5}; do
+for s in ${STAGES:-1-1 1-2 1-3 1-4 1-5 2-1 2-2 2-3 2-4 2-5 3-1 3-2 3-3 3-4 3-5 4-1 4-2 4-3 4-4 4-5}; do
   (timeout 300 "$G" --headless --path . --fixed-fps 60 -- --stage=$s --bot --quit "$@" 2>&1 | grep "RESULT\|ERROR\|SCRIPT" > "$O/r_$s.txt") &
 done
 wait
