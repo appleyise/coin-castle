@@ -60,7 +60,7 @@ static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.22"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.23"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -131,6 +131,7 @@ var playing := false
 var cleared := 0               # 앞에서부터 깬 스테이지 수 (다음 스테이지 하나가 더 열려 있다)
 var gems := 0                  # 영구 재화
 var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
+var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 받은 별 (0~3)
 
 # 영구 강화가 반영된 값 (판 시작 때 정해진다)
 var king_hits := KING_MAX_HITS
@@ -226,10 +227,12 @@ var lbl_info: Label
 var lbl_center: Label
 var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자
 var refund_armed := false       # 보석 되돌리기: 한 번 누르면 확인 상태, 한 번 더 누르면 실행
+var btn_speed: Button           # 판 안의 배속 버튼 (x1 / x2)
 
 
 func _ready() -> void:
 	randomize()
+	Engine.time_scale = 1.0   # 배속은 판마다 x1에서 시작
 	font = SystemFont.new()
 	font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "sans-serif"])
 	_parse_test_args()
@@ -432,6 +435,11 @@ func _load_progress() -> void:
 		cleared = int(cfg.get_value("progress", "unlocked", 1)) - 1
 	cleared = clampi(cleared, 0, Data.STAGES.size())
 	gems = int(cfg.get_value("progress", "gems", 0))
+	for i in Data.STAGES.size():
+		var st := clampi(int(cfg.get_value("stars", str(i), 0)), 0, 3)
+		if st == 0 and i < cleared:
+			st = 1   # v0.22까지의 저장 파일: 별이 없었다. 깬 스테이지는 별 1개로 옮긴다
+		stars[i] = st
 	for key in Data.UPGRADES:
 		upgrades[key] = clampi(int(cfg.get_value("upgrades", key, 0)), 0, Data.UPGRADES[key].costs.size())
 	# v0.16에서 "왕 공격 범위"를 "왕이 한 번에 베는 적"으로 바꿨다. 가격이 같아서 단계를 그대로 옮긴다.
@@ -452,6 +460,9 @@ func _save_progress() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "cleared", cleared)
 	cfg.set_value("progress", "gems", gems)
+	for i in stars:
+		if int(stars[i]) > 0:
+			cfg.set_value("stars", str(i), stars[i])
 	for key in upgrades:
 		cfg.set_value("upgrades", key, upgrades[key])
 	cfg.save(SAVE_PATH)
@@ -475,12 +486,14 @@ func _gem_reward(index: int, first_clear: bool) -> int:
 
 # ───────────── 화면 전환 ─────────────
 func _start_stage(index: int) -> void:
+	get_tree().paused = false
 	current_stage = index
 	show_menu = false
 	get_tree().reload_current_scene()
 
 
 func _go_menu() -> void:
+	get_tree().paused = false
 	show_menu = true
 	menu_page = "stages"
 	menu_world = current_stage / Data.STAGES_PER_WORLD
@@ -586,8 +599,14 @@ func _end_game(won: bool) -> void:
 		var first_clear := current_stage >= cleared
 		earned = _gem_reward(current_stage, first_clear)
 		cleared = maxi(cleared, current_stage + 1)
-		text = "버텨냈습니다!\n처치 %d · 남은 회관 체력 %d" % [kills, hall_hp]
-		text += "\n\n보석 +%d%s" % [earned, "  (첫 클리어 2배)" if first_clear else ""]
+		var got := _star_count()
+		var had := int(stars.get(current_stage, 0))
+		var star_gems := maxi(0, got - had) * Data.GEM_PER_STAR   # 처음 받는 별마다 보석
+		stars[current_stage] = maxi(got, had)
+		earned += star_gems
+		text = "버텨냈습니다!\n%s\n처치 %d · 남은 회관 체력 %d" % [_star_text(got), kills, hall_hp]
+		text += "\n\n보석 +%d%s%s" % [earned, "  (첫 클리어 2배)" if first_clear else "",
+				("  (새 별 +%d)" % star_gems) if star_gems > 0 else ""]
 		if has_next:
 			var nxt := str(Data.STAGES[current_stage + 1]["new"])
 			if nxt != "":
@@ -602,8 +621,8 @@ func _end_game(won: bool) -> void:
 	gems += earned
 	_save_progress()
 	if test_mode:
-		print("RESULT %s won=%s hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d coins_left=%d gems=%d" % [
-				_stage_id(current_stage), won, hall_hp, hall_max, int(elapsed), int(stage.time), kills,
+		print("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d coins_left=%d gems=%d" % [
+				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
 				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, coins, earned])
 		if test_quit:
 			get_tree().quit()
@@ -2292,6 +2311,10 @@ func _build_hud() -> void:
 	lbl_coins.pivot_offset = Vector2(296, 33)
 	hud_layer.add_child(lbl_coins)
 
+	# 코인 숫자 아래: 배속(x1/x2), 일시정지
+	btn_speed = _hud_button("x1", _toggle_speed, Vector2(-196, 92))
+	_hud_button("II", _pause_game, Vector2(-104, 92))
+
 	lbl_center = _make_label("", 36, Color(1, 1, 1))
 	lbl_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2303,6 +2326,46 @@ func _build_hud() -> void:
 	joy_knob = _make_circle(70.0, Color(1, 1, 1, 0.55))
 	hud_layer.add_child(joy_ring)
 	hud_layer.add_child(joy_knob)
+
+
+## 판 안의 작은 버튼 (오른쪽 위 기준 위치). 누르는 입력은 조이스틱으로 가지 않는다.
+func _hud_button(text: String, on_press: Callable, offset: Vector2) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", font)
+	b.add_theme_font_size_override("font_size", 30)
+	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_left = offset.x
+	b.offset_right = offset.x + 80.0
+	b.offset_top = offset.y
+	b.offset_bottom = offset.y + 64.0
+	b.pressed.connect(on_press)
+	hud_layer.add_child(b)
+	return b
+
+
+func _toggle_speed() -> void:
+	Engine.time_scale = 1.0 if Engine.time_scale > 1.0 else 2.0
+	btn_speed.text = "x%d" % int(Engine.time_scale)
+
+
+func _pause_game() -> void:
+	if not playing:
+		return
+	_release_joystick()
+	get_tree().paused = true
+	var box := _make_overlay(Color(0, 0, 0, 0.6))
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS   # 멈춘 동안에도 버튼이 눌려야 한다
+	box.add_child(_centered_label("일시정지", 48, Color(1, 1, 1)))
+	box.add_child(_make_button("계속하기", _resume_game, false))
+	box.add_child(_make_button("다시 하기", _start_stage.bind(current_stage), false))
+	box.add_child(_make_button("스테이지 선택", _go_menu, false))
+
+
+func _resume_game() -> void:
+	get_tree().paused = false
+	menu_layer.queue_free()
 
 
 ## 화면 가운데 세로로 쌓이는 상자를 만들어 돌려준다 (메뉴·결과 화면 공용)
@@ -2388,8 +2451,8 @@ func _build_stage_page(box: VBoxContainer) -> void:
 			var s: Dictionary = Data.STAGES[i]
 			disabled = false
 			text = "%s   %s" % [_stage_id(i), s.name]
-			if i < cleared:
-				text += "  ✔"
+			if int(stars.get(i, 0)) > 0:
+				text += "  " + _star_text(int(stars[i]))
 		var btn := _make_button(text, _start_stage.bind(i), disabled)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
@@ -2445,6 +2508,20 @@ func _upgrade_summary() -> String:
 		parts.append("%s %d/%d" % [name, int(upgrades.get(key, 0)), Data.UPGRADES[key].costs.size()])
 	var half := ceili(parts.size() / 2.0)
 	return "강화 (보석 %d 투자)\n%s\n%s" % [_spent_gems(), " · ".join(parts.slice(0, half)), " · ".join(parts.slice(half))]
+
+
+## 이긴 판의 별: 남은 회관 체력 비율로 1~3개 (기준은 stages.gd의 STAR_HP_RATIOS)
+func _star_count() -> int:
+	var r := float(hall_hp) / maxf(1.0, float(hall_max))
+	var n := 1
+	for need in Data.STAR_HP_RATIOS:
+		if r >= float(need):
+			n += 1
+	return n
+
+
+func _star_text(n: int) -> String:
+	return "★".repeat(n) + "☆".repeat(3 - n)
 
 
 ## 지금까지 강화에 쓴 보석 합계

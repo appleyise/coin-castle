@@ -85,6 +85,9 @@ const REMOVED_MAGNET_COSTS := [10, 25, 45, 70]
 const GEM_WIN_BASE := 8
 const GEM_WIN_STEP := 4
 const GEM_LOSE_RATE := 0.4
+# 별: 이기면 1개, 남은 회관 체력이 이 비율 이상이면 하나씩 더 (최대 3개). 처음 받는 별마다 보석 GEM_PER_STAR개
+const STAR_HP_RATIOS := [0.4, 0.8]
+const GEM_PER_STAR := 3
 
 # ───────────── 월드 ─────────────
 # 스테이지 번호는 "월드-칸" (1-1 ~ 5-5). 월드 하나에 스테이지 5개.
