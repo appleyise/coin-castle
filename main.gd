@@ -43,6 +43,7 @@ static var show_menu := true    # true면 홈 화면을 띄운다
 static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터)
 static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
+static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 
 # 테스트용 명령줄 옵션. Godot 실행 명령 끝에 -- 를 쓰고 그 뒤에 붙인다. 예:
 #   Godot..._console.exe --headless --path . --fixed-fps 60 -- --stage=1-3 --bot --quit
@@ -70,7 +71,7 @@ static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 
 static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
 
-const VERSION := "v0.28"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.29"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
@@ -124,6 +125,9 @@ const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 �
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
 const HOUSE_COSTS := [150, 250, 400]   # 울타리 안 집: 한 채씩 차례로 열린다 (최대 3채)
 const HOUSE_GEM_BONUS := 0.15          # 집 한 채마다 판 끝 보석 +15% (이기든 지든)
+const ENDLESS_BOSS_GAP := 35.0         # 끝없는 판: 적힌 보스가 다 나온 뒤에는 이 간격으로 길을 돌아가며 보스가 나온다
+const ENDLESS_GEM_CAP := 1.5           # 끝없는 판 보석: 진 판과 같은 식(버틴 시간 비율)인데 비율을 이 값까지만 쳐준다
+const ENDLESS_RAMP := 15.0             # 끝없는 판: 스테이지 시간을 넘긴 뒤 적 체력이 (넘긴 초 / 이 값)의 제곱만큼 더 오른다
 
 const FIRE_SECONDS := 2.5          # 불바닥이 남는 시간
 const FIRE_TICK := 0.5             # 불바닥이 피해를 주는 간격
@@ -299,6 +303,9 @@ var snd_shoot: AudioStreamPlayer
 var snd_win: AudioStreamPlayer     # 클리어 징글 (수식으로 만든 임시음)
 var snd_lose: AudioStreamPlayer    # 실패 징글
 var sound_on := true              # 소리 켜짐 여부. 저장 파일 [settings] sound
+var shadows_on := true            # 그림자 켜짐 여부. 저장 파일 [settings] shadows. 폰에서 느리면 끈다
+var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 번호(0부터) -> 버틴 시간(초). 저장 파일 [endless]
+var endless_boss_at := 0.0        # 끝없는 판: 스테이지에 적힌 보스가 다 나온 뒤 다음 보스가 나올 시각
 
 # HUD
 var hud_layer: CanvasLayer
@@ -366,11 +373,17 @@ func _ready() -> void:
 	var intro := "%s  %s" % [_stage_id(current_stage), stage.name]
 	if str(stage["new"]) != "":
 		intro += "\n%s: %s" % ["새 탑" if _new_is_tower(str(stage["new"])) else "새 적", stage["new"]]
-	if current_stage == 0 and cleared == 0:
+	if current_stage == 0 and cleared == 0 and not endless:
 		_start_tutorial()   # 처음 하는 사람: 조작법은 아래쪽 안내가 단계별로 알려준다
 		_show_notice(intro, 2.0)
 	else:
 		_show_notice(intro + "\n\n화면을 누르고 끌어서 이동", 3.0)
+	if endless:
+		_show_notice("%s  %s\n끝없는 판: 회관이 무너질 때까지" % [_stage_id(current_stage), stage.name], 3.0)
+		var last_boss := 0.0
+		for b in stage.bosses:
+			last_boss = maxf(last_boss, float(b[0]))
+		endless_boss_at = last_boss + ENDLESS_BOSS_GAP
 	playing = true
 	if "--gallery" in OS.get_cmdline_user_args():
 		_build_gallery()
@@ -494,6 +507,8 @@ func _parse_test_args() -> void:
 			test_overrides[kv[0]] = float(kv[1])
 		elif arg.begins_with("--seed="):
 			test_seed = int(arg.substr(7))
+		elif arg == "--endless":
+			endless = true
 		elif arg == "--perf":
 			test_perf = true
 		elif arg == "--validate":
@@ -645,6 +660,11 @@ func _load_progress() -> void:
 	cleared = clampi(cleared, 0, Data.STAGES.size())
 	gems = int(cfg.get_value("progress", "gems", 0))
 	sound_on = bool(cfg.get_value("settings", "sound", true))
+	shadows_on = bool(cfg.get_value("settings", "shadows", true))
+	for i in Data.STAGES.size():
+		var best := int(cfg.get_value("endless", str(i), 0))
+		if best > 0:
+			endless_best[i] = best
 	for i in Data.STAGES.size():
 		var st := clampi(int(cfg.get_value("stars", str(i), 0)), 0, 3)
 		if st == 0 and i < cleared:
@@ -672,6 +692,9 @@ func _save_progress() -> void:
 	cfg.set_value("progress", "cleared", cleared)
 	cfg.set_value("progress", "gems", gems)
 	cfg.set_value("settings", "sound", sound_on)
+	cfg.set_value("settings", "shadows", shadows_on)
+	for i in endless_best:
+		cfg.set_value("endless", str(i), endless_best[i])
 	for i in stars:
 		if int(stars[i]) > 0:
 			cfg.set_value("stars", str(i), stars[i])
@@ -775,7 +798,11 @@ func _process(delta: float) -> void:
 	if boss_index < stage.bosses.size() and elapsed >= float(stage.bosses[boss_index][0]):
 		_spawn_boss(int(stage.bosses[boss_index][1]))
 		boss_index += 1
-	if elapsed >= float(stage.time):
+	elif endless and elapsed >= endless_boss_at:
+		_spawn_boss(boss_index % lanes.size())   # 끝없는 판: 길을 돌아가며 계속 나온다
+		boss_index += 1
+		endless_boss_at += ENDLESS_BOSS_GAP
+	if not endless and elapsed >= float(stage.time):
 		_end_game(true)
 		return
 	_move_king(delta)
@@ -845,6 +872,17 @@ func _end_game(won: bool) -> void:
 				text += "\n다음 스테이지에 새로 등장: %s" % nxt
 		else:
 			text += "\n지금 있는 스테이지를 모두 깼습니다"
+	elif endless:
+		var secs := int(elapsed)
+		var best := int(endless_best.get(current_stage, 0))
+		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * minf(elapsed / float(stage.time), ENDLESS_GEM_CAP))
+		text = "끝없는 판 · %d초 버팀\n처치 %d" % [secs, kills]
+		if secs > best:
+			text += "\n새 기록!" + ((" (전 기록 %d초)" % best) if best > 0 else "")
+			endless_best[current_stage] = secs
+		else:
+			text += "\n최고 기록 %d초" % best
+		text += "\n\n보석 +%d" % earned
 	else:
 		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time))
 		text = "마을 회관이 무너졌습니다\n%d초 버팀 · 처치 %d" % [int(elapsed), kills]
@@ -857,9 +895,9 @@ func _end_game(won: bool) -> void:
 	gems += earned
 	_save_progress()
 	if test_mode:
-		print("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
+		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned])
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else ""))
 		if test_perf and perf.frames > 0:
 			print("PERF %s frames=%d avg_ms=%.2f max_ms=%.2f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
 					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms,
@@ -868,7 +906,7 @@ func _end_game(won: bool) -> void:
 			get_tree().quit()
 	_end_tutorial()
 	(snd_win if won else snd_lose).play()
-	_build_end_overlay(text, won and has_next)
+	_build_end_overlay(text, won and has_next and not endless)
 
 
 func _total_tower_levels() -> int:
@@ -962,7 +1000,12 @@ func _king_attack(delta: float) -> void:
 # ───────────── 적 ─────────────
 ## 지금 나오는 쫄몹의 체력
 func _hp_level() -> int:
-	return int(stage.hp_start) + int(elapsed / float(stage.hp_ramp))
+	var level := int(stage.hp_start) + int(elapsed / float(stage.hp_ramp))
+	if endless and elapsed > float(stage.time):
+		# 끝없는 판: 원래 스테이지 시간을 넘기면 넘긴 시간의 제곱으로 더 오른다 (언젠가는 반드시 무너지게)
+		var over := (elapsed - float(stage.time)) / ENDLESS_RAMP
+		level += int(over * over)
+	return level
 
 
 ## 이 스테이지에 어떤 적이 어떻게 섞여 나오는지 정리해 둔다 (판 시작 때 한 번).
@@ -2508,7 +2551,7 @@ func _build_world() -> void:
 	sun.rotation_degrees = Vector3(-55, -35, 0)
 	sun.light_energy = 1.1
 	sun.light_color = Color(1.0, 0.95, 0.85)   # 살짝 따뜻한 햇빛
-	sun.shadow_enabled = true                  # 모형 아래 그림자 (미니어처 느낌의 절반은 그림자)
+	sun.shadow_enabled = shadows_on                # 모형 아래 그림자 (미니어처 느낌의 절반은 그림자)
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 
@@ -2852,9 +2895,7 @@ func _pause_game() -> void:
 	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS   # 멈춘 동안에도 버튼이 눌려야 한다
 	box.add_child(_centered_label("일시정지", 48, Color(1, 1, 1)))
 	box.add_child(_make_button("계속하기", _resume_game, false))
-	var snd := _make_button(_sound_text(), _toggle_sound, false)
-	snd.pressed.connect(func() -> void: snd.text = _sound_text())
-	box.add_child(snd)
+	box.add_child(_settings_row())
 	box.add_child(_make_button("다시 하기", _start_stage.bind(current_stage), false))
 	box.add_child(_make_button("스테이지 선택", _go_menu, false))
 
@@ -2937,6 +2978,13 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	nxt.custom_minimum_size = Vector2(88, 72)
 	row.add_child(nxt)
 	box.add_child(row)
+	# 보통 판 / 끝없는 판 바꾸기
+	var mode_btn := _make_button("끝없는 판 (깬 스테이지에서 얼마나 버티나)" if endless else "보통 판 (누르면 끝없는 판)", _toggle_endless, false)
+	mode_btn.custom_minimum_size = Vector2(480, 60)
+	mode_btn.add_theme_font_size_override("font_size", 24)
+	if endless:
+		mode_btn.add_theme_color_override("font_color", Color(1.0, 0.80, 0.45))
+	box.add_child(mode_btn)
 	# 이 월드의 스테이지 5칸
 	for k in Data.STAGES_PER_WORLD:
 		var i: int = menu_world * Data.STAGES_PER_WORLD + k
@@ -2951,17 +2999,17 @@ func _build_stage_page(box: VBoxContainer) -> void:
 			disabled = false
 			# 별을 이름 앞에 둔다 (뒤에 두면 오른쪽의 "새 탑·새 적" 딱지에 가린다)
 			text = "%s %s %s" % [_stage_id(i), _star_text(int(stars.get(i, 0))), s.name]
+			if endless:
+				var best := int(endless_best.get(i, 0))
+				disabled = int(stars.get(i, 0)) == 0   # 보통 판으로 먼저 깨야 열린다
+				text = "%s %s   %s" % [_stage_id(i), s.name, "(먼저 깨야 열림)" if disabled else (("최고 %d초" % best) if best > 0 else "기록 없음")]
 		var btn := _make_button(text, _start_stage.bind(i), disabled)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
+		if not endless and i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
 			btn.add_child(_new_badge(str(Data.STAGES[i]["new"])))
 		box.add_child(btn)
 	box.add_child(_make_button("◆ 강화", _show_menu_page.bind("upgrades", menu_world), false))
-	var snd := _make_button(_sound_text(), _toggle_sound, false)
-	snd.custom_minimum_size = Vector2(480, 60)
-	snd.add_theme_font_size_override("font_size", 24)
-	snd.pressed.connect(func() -> void: snd.text = _sound_text())
-	box.add_child(snd)
+	box.add_child(_settings_row())
 	if cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
 		var cheat := _make_button("전부 열기 (테스트용)", _unlock_all, false)
 		cheat.custom_minimum_size = Vector2(480, 56)
@@ -3118,8 +3166,8 @@ func _update_hud() -> void:
 	lbl_coins.text = "● %d" % coins
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)
 	_update_hall_bar()
-	lbl_info.text = "%s   회관 %d/%d   남은 %d초\n적 체력 %d   탑 +%d   공속 +%d%%   처치 %d" % [
-			_stage_id(current_stage), hall_hp, hall_max, maxi(0, int(float(stage.time) - elapsed)),
+	lbl_info.text = "%s   회관 %d/%d   %s %d초\n적 체력 %d   탑 +%d   공속 +%d%%   처치 %d" % [
+			_stage_id(current_stage), hall_hp, hall_max, "버틴" if endless else "남은", int(elapsed) if endless else maxi(0, int(float(stage.time) - elapsed)),
 			_hp_level(), tower_bonus, roundi(RATE_STEP * 100.0 * rate_bonus), kills]
 
 
@@ -3234,3 +3282,36 @@ func _on_version_tap(event: InputEvent) -> void:
 		cheat_taps += 1
 		if cheat_taps == 5:
 			_show_menu_page(menu_page, menu_world)
+
+
+## 소리·그림자 버튼 한 줄 (홈 화면과 일시정지 화면 공용)
+func _settings_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	var snd := _make_button(_sound_text(), _toggle_sound, false)
+	snd.pressed.connect(func() -> void: snd.text = _sound_text())
+	var shd := _make_button(_shadow_text(), _toggle_shadows, false)
+	shd.pressed.connect(func() -> void: shd.text = _shadow_text())
+	for b in [snd, shd]:
+		b.custom_minimum_size = Vector2(234, 60)
+		b.add_theme_font_size_override("font_size", 24)
+		row.add_child(b)
+	return row
+
+
+func _shadow_text() -> String:
+	return "그림자: 켜짐" if shadows_on else "그림자: 꺼짐"
+
+
+## 그림자를 끄면 그리기 명령이 거의 절반으로 준다 (폰에서 버벅일 때)
+func _toggle_shadows() -> void:
+	shadows_on = not shadows_on
+	if sun != null:
+		sun.shadow_enabled = shadows_on
+	_save_progress()
+
+
+func _toggle_endless() -> void:
+	endless = not endless
+	_show_menu_page("stages", menu_world)
