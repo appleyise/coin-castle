@@ -42,6 +42,7 @@ static var current_stage := 0   # 지금 할 스테이지 번호 (0부터. 0 = 1
 static var show_menu := true    # true면 홈 화면을 띄운다
 static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터)
 static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화
+static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
 
 # 테스트용 명령줄 옵션. Godot 실행 명령 끝에 -- 를 쓰고 그 뒤에 붙인다. 예:
 #   Godot..._console.exe --headless --path . --fixed-fps 60 -- --stage=1-3 --bot --quit
@@ -69,11 +70,11 @@ static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 
 static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
 
-const VERSION := "v0.27"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.28"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
-const SAVE_VERSION := 1
+const SAVE_VERSION := 1   # v0.28: [settings] sound 추가 (없으면 켜짐으로 읽으므로 번호는 그대로)
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
 const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
@@ -295,6 +296,9 @@ var snd_swing: AudioStreamPlayer
 var snd_tick: AudioStreamPlayer
 var snd_build: AudioStreamPlayer
 var snd_shoot: AudioStreamPlayer
+var snd_win: AudioStreamPlayer     # 클리어 징글 (수식으로 만든 임시음)
+var snd_lose: AudioStreamPlayer    # 실패 징글
+var sound_on := true              # 소리 켜짐 여부. 저장 파일 [settings] sound
 
 # HUD
 var hud_layer: CanvasLayer
@@ -303,6 +307,14 @@ var lbl_info: Label
 var lbl_center: Label
 var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자
 var refund_armed := false       # 보석 되돌리기: 한 번 누르면 확인 상태, 한 번 더 누르면 실행
+
+# 첫 판 안내 (1-1을 아직 못 깬 사람에게만). 단계: 0 움직이기 -> 1 코인 줍기 -> 2 칸에 서기 -> 3 강화 안내 -> 끝(-1)
+var tut_step := -1
+var tut_timer := 0.0
+var tut_start := Vector3.ZERO      # 안내를 시작할 때 왕이 있던 자리 (움직였는지 보려고)
+var tut_label: Label
+var tut_arrow: Polygon2D           # 지을 칸을 가리키는 화살표 (보스 아이템 화살표와 같은 것)
+var tut_finger: Panel              # 끄는 손가락 흉내 (좌우로 움직이는 동그라미)
 var btn_speed: Button           # 판 안의 배속 버튼 (x1 / x2)
 var perf := {"frames": 0, "sum_ms": 0.0, "max_ms": 0.0, "enemies": 0, "coins": 0, "draws": 0, "nodes": 0}   # --perf 측정값
 
@@ -322,6 +334,7 @@ func _ready() -> void:
 			upgrades[key] = mini(int(test_upg_overrides[key]), Data.UPGRADES[key].costs.size())
 	else:
 		_load_progress()
+		AudioServer.set_bus_mute(0, not sound_on)
 	if show_menu:
 		_build_menu()
 		return
@@ -353,7 +366,11 @@ func _ready() -> void:
 	var intro := "%s  %s" % [_stage_id(current_stage), stage.name]
 	if str(stage["new"]) != "":
 		intro += "\n%s: %s" % ["새 탑" if _new_is_tower(str(stage["new"])) else "새 적", stage["new"]]
-	_show_notice(intro + "\n\n화면을 누르고 끌어서 이동", 3.0)
+	if current_stage == 0 and cleared == 0:
+		_start_tutorial()   # 처음 하는 사람: 조작법은 아래쪽 안내가 단계별로 알려준다
+		_show_notice(intro, 2.0)
+	else:
+		_show_notice(intro + "\n\n화면을 누르고 끌어서 이동", 3.0)
 	playing = true
 	if "--gallery" in OS.get_cmdline_user_args():
 		_build_gallery()
@@ -627,6 +644,7 @@ func _load_progress() -> void:
 		cleared = int(cfg.get_value("progress", "unlocked", 1)) - 1
 	cleared = clampi(cleared, 0, Data.STAGES.size())
 	gems = int(cfg.get_value("progress", "gems", 0))
+	sound_on = bool(cfg.get_value("settings", "sound", true))
 	for i in Data.STAGES.size():
 		var st := clampi(int(cfg.get_value("stars", str(i), 0)), 0, 3)
 		if st == 0 and i < cleared:
@@ -653,6 +671,7 @@ func _save_progress() -> void:
 	cfg.set_value("meta", "save_version", SAVE_VERSION)
 	cfg.set_value("progress", "cleared", cleared)
 	cfg.set_value("progress", "gems", gems)
+	cfg.set_value("settings", "sound", sound_on)
 	for i in stars:
 		if int(stars[i]) > 0:
 			cfg.set_value("stars", str(i), stars[i])
@@ -776,6 +795,7 @@ func _process(delta: float) -> void:
 	_update_dusk()
 	_update_camera(delta)
 	_update_hud()
+	_update_tutorial(delta)
 	_draw_flashes(delta)
 	if test_perf:
 		_perf_sample()
@@ -846,6 +866,8 @@ func _end_game(won: bool) -> void:
 					perf.enemies, perf.coins, perf.draws, perf.nodes])
 		if test_quit:
 			get_tree().quit()
+	_end_tutorial()
+	(snd_win if won else snd_lose).play()
 	_build_end_overlay(text, won and has_next)
 
 
@@ -2217,6 +2239,31 @@ func _make_sound(freq: float, dur: float, noise: float) -> AudioStreamWAV:
 	return wav
 
 
+## 음 몇 개를 차례로 울리는 짧은 가락. notes = 음높이(Hz) 목록, note_dur = 한 음 길이(초). 마지막 음은 두 배로 길게 끈다.
+## (_make_sound와 달리 난수를 쓰지 않는다. --seed로 돌린 결과가 안 바뀌게)
+func _make_jingle(notes: Array, note_dur: float) -> AudioStreamWAV:
+	var rate := 22050
+	var per := int(rate * note_dur)
+	var n := per * (notes.size() + 1)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var k := mini(i / per, notes.size() - 1)
+		var into := i - k * per   # 이 음이 시작된 뒤 지난 샘플 수
+		var length := per * (2 if k == notes.size() - 1 else 1)
+		var t := float(into) / float(rate)
+		var envelope := pow(1.0 - float(into) / float(length), 1.5) * minf(1.0, into / 60.0)
+		var f := float(notes[k])
+		var s := sin(TAU * f * t) * 0.65 + sin(TAU * f * 2.0 * t) * 0.25 + sin(TAU * f * 3.0 * t) * 0.10
+		data.encode_s16(i * 2, int(clampf(s * envelope, -1.0, 1.0) * 12000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
 func _make_player(stream: AudioStream, volume_db: float, polyphony: int) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
@@ -2233,6 +2280,9 @@ func _build_sounds() -> void:
 	snd_tick = _make_player(_make_sound(660.0, 0.04, 0.1), -16.0, 4)
 	snd_build = _make_player(_make_sound(196.0, 0.35, 0.25), -6.0, 2)
 	snd_shoot = _make_player(_make_sound(520.0, 0.05, 0.7), -20.0, 4)
+	# 징글: 이기면 도-미-솔-높은 도로 올라가고, 지면 솔-미-도-낮은 솔로 내려간다
+	snd_win = _make_player(_make_jingle([523.25, 659.25, 783.99, 1046.5], 0.13), -8.0, 1)
+	snd_lose = _make_player(_make_jingle([392.0, 329.63, 261.63, 196.0], 0.20), -8.0, 1)
 
 
 # ───────────── 세상 만들기 (시작할 때 한 번) ─────────────
@@ -2802,6 +2852,9 @@ func _pause_game() -> void:
 	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS   # 멈춘 동안에도 버튼이 눌려야 한다
 	box.add_child(_centered_label("일시정지", 48, Color(1, 1, 1)))
 	box.add_child(_make_button("계속하기", _resume_game, false))
+	var snd := _make_button(_sound_text(), _toggle_sound, false)
+	snd.pressed.connect(func() -> void: snd.text = _sound_text())
+	box.add_child(snd)
 	box.add_child(_make_button("다시 하기", _start_stage.bind(current_stage), false))
 	box.add_child(_make_button("스테이지 선택", _go_menu, false))
 
@@ -2850,6 +2903,9 @@ func _build_menu() -> void:
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	ver.offset_top = -64
 	ver.offset_bottom = -24
+	# 버전 글자를 5번 누르면 테스트용 "전부 열기" 버튼이 나타난다
+	ver.mouse_filter = Control.MOUSE_FILTER_STOP
+	ver.gui_input.connect(_on_version_tap)
 	menu_layer.add_child(ver)
 
 
@@ -2893,16 +2949,20 @@ func _build_stage_page(box: VBoxContainer) -> void:
 		else:
 			var s: Dictionary = Data.STAGES[i]
 			disabled = false
-			text = "%s   %s" % [_stage_id(i), s.name]
-			if int(stars.get(i, 0)) > 0:
-				text += "  " + _star_text(int(stars[i]))
+			# 별을 이름 앞에 둔다 (뒤에 두면 오른쪽의 "새 탑·새 적" 딱지에 가린다)
+			text = "%s %s %s" % [_stage_id(i), _star_text(int(stars.get(i, 0))), s.name]
 		var btn := _make_button(text, _start_stage.bind(i), disabled)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
 			btn.add_child(_new_badge(str(Data.STAGES[i]["new"])))
 		box.add_child(btn)
 	box.add_child(_make_button("◆ 강화", _show_menu_page.bind("upgrades", menu_world), false))
-	if _unlocked_count() < Data.STAGES.size():
+	var snd := _make_button(_sound_text(), _toggle_sound, false)
+	snd.custom_minimum_size = Vector2(480, 60)
+	snd.add_theme_font_size_override("font_size", 24)
+	snd.pressed.connect(func() -> void: snd.text = _sound_text())
+	box.add_child(snd)
+	if cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
 		var cheat := _make_button("전부 열기 (테스트용)", _unlock_all, false)
 		cheat.custom_minimum_size = Vector2(480, 56)
 		cheat.add_theme_font_size_override("font_size", 20)
@@ -3061,3 +3121,116 @@ func _update_hud() -> void:
 	lbl_info.text = "%s   회관 %d/%d   남은 %d초\n적 체력 %d   탑 +%d   공속 +%d%%   처치 %d" % [
 			_stage_id(current_stage), hall_hp, hall_max, maxi(0, int(float(stage.time) - elapsed)),
 			_hp_level(), tower_bonus, roundi(RATE_STEP * 100.0 * rate_bonus), kills]
+
+
+# ───────────── 첫 판 안내 ─────────────
+## 1-1을 아직 못 깬 사람에게만, 화면 아래쪽에 지금 할 일을 한 가지씩 보여준다.
+## 보여주기만 하고 게임 진행에는 손대지 않는다 (봇 결과가 안 바뀐다).
+func _start_tutorial() -> void:
+	tut_step = 0
+	tut_timer = 0.0
+	tut_start = king.position
+	tut_label = _centered_label("", 30, Color(1, 1, 1))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.10, 0.16, 0.78)
+	sb.set_corner_radius_all(16)
+	sb.content_margin_left = 20
+	sb.content_margin_right = 20
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	tut_label.add_theme_stylebox_override("normal", sb)
+	tut_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tut_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	tut_label.offset_left = 40
+	tut_label.offset_right = -40
+	tut_label.offset_top = -330
+	tut_label.offset_bottom = -220
+	tut_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hud_layer.add_child(tut_label)
+	tut_arrow = _make_pickup_arrow(Color(1.0, 0.88, 0.25))
+	tut_arrow.visible = false
+	tut_finger = _make_circle(64.0, Color(1, 1, 1, 0.75))
+	hud_layer.add_child(tut_finger)
+	_set_tutorial_text()
+
+
+func _set_tutorial_text() -> void:
+	var texts := [
+		"화면을 누른 채 끌면\n그 방향으로 왕이 움직입니다",
+		"적에게 다가가면 왕이 알아서 벱니다\n떨어진 코인을 주우세요",
+		"숫자가 적힌 칸 위에 서 있으면\n코인을 내고 탑을 짓습니다",
+		"탑 옆의 '강화' 칸을 밟으면 더 세집니다\n시간이 끝날 때까지 회관을 지키세요",
+	]
+	tut_label.text = texts[tut_step]
+
+
+## 가장 싼 건설 칸 (안내 화살표가 가리킬 곳). 없으면 -1.
+func _cheapest_build_plot() -> int:
+	var best := -1
+	for i in plots.size():
+		if plots[i].kind == "build" and (best == -1 or int(plots[i].left) < int(plots[best].left)):
+			best = i
+	return best
+
+
+func _update_tutorial(delta: float) -> void:
+	if tut_step < 0:
+		return
+	tut_timer += delta
+	var next := false
+	var target := _cheapest_build_plot()
+	if tut_step == 0:
+		# 손가락 흉내: 화면 아래쪽에서 좌우로 오간다
+		var vp := get_viewport().get_visible_rect().size
+		tut_finger.visible = true
+		tut_finger.position = Vector2(vp.x * 0.5 + sin(tut_timer * 2.5) * 110.0, vp.y * 0.60) - tut_finger.size * 0.5
+		next = king.position.distance_to(tut_start) > 3.0
+	elif tut_step == 1:
+		next = not towers.is_empty() or (target != -1 and coins >= int(plots[target].left))
+	elif tut_step == 2:
+		tut_arrow.visible = target != -1 and towers.is_empty()
+		if tut_arrow.visible:
+			_place_pickup_arrow(tut_arrow, plots[target].pos, tut_timer)
+		next = not towers.is_empty()
+	else:
+		next = tut_timer > 7.0
+	if not next:
+		return
+	tut_finger.visible = false
+	tut_arrow.visible = false
+	tut_timer = 0.0
+	tut_step += 1
+	if tut_step > 3:
+		_end_tutorial()
+	else:
+		_set_tutorial_text()
+
+
+func _end_tutorial() -> void:
+	if tut_label == null:
+		return
+	tut_step = -1
+	tut_label.queue_free()
+	tut_arrow.queue_free()
+	tut_finger.queue_free()
+	tut_label = null
+
+
+# ───────────── 소리 켜고 끄기 · 숨긴 버튼 ─────────────
+func _sound_text() -> String:
+	return "소리: 켜짐" if sound_on else "소리: 꺼짐"
+
+
+## 모든 소리가 지나가는 통로(0번 = Master)를 통째로 막는다. 설정은 저장 파일에 남는다.
+func _toggle_sound() -> void:
+	sound_on = not sound_on
+	AudioServer.set_bus_mute(0, not sound_on)
+	_save_progress()
+
+
+## 홈 화면 맨 아래 버전 글자를 5번 누르면 "전부 열기 (테스트용)" 버튼이 나타난다
+func _on_version_tap(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		cheat_taps += 1
+		if cheat_taps == 5:
+			_show_menu_page(menu_page, menu_world)
