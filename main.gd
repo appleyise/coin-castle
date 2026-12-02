@@ -60,7 +60,7 @@ static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.21"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.22"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -155,6 +155,7 @@ var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N
 var rate_bonus := 0            # 공격속도 칸을 산 횟수
 var boss_index := 0
 var cav_timer := 0.0            # 다음 기병 무리까지 남은 시간
+var giant_timer := 0.0          # 다음 거인까지 남은 시간
 
 var king: Node3D
 var king_cd := 0.0
@@ -282,13 +283,13 @@ func _build_gallery() -> void:
 	playing = false
 	lbl_center.visible = false
 	var o := Vector3(0, 0, 40)   # 맵 바깥 빈 풀밭
-	var types := ["arrow", "cannon", "fire", "frost", "barracks"]
+	var types := ["arrow", "cannon", "fire", "frost", "catapult", "barracks"]
 	for i in types.size():
 		for lv in 3:
 			var t := _build_tower(o + Vector3(-9 + i * 4.5, 0, -6 + lv * 4.5), types[i], 10)
 			for k in lv:
 				_upgrade_tower(t)
-	var kinds := ["grunt", "shield", "cavalry"]
+	var kinds := ["grunt", "shield", "cavalry", "giant"]
 	for i in kinds.size():
 		var n := MeshInstance3D.new()
 		n.mesh = unit_meshes[kinds[i]]
@@ -733,6 +734,13 @@ func _spawn_enemies(delta: float) -> void:
 			var cav_lane: Dictionary = open_lanes[randi() % open_lanes.size()]
 			for k in cav_count:
 				_spawn_unit(cav_lane, "cavalry", -1.8 * k, randf_range(-0.5, 0.5))   # 음수 = 길 시작점보다 뒤에서 출발
+	# 거인: giant_gap초마다 열려 있는 길 하나에 한 마리
+	var giant_gap := float(stage.get("giant_gap", 0.0))
+	if giant_gap > 0.0 and elapsed >= float(stage.get("giant_from", 0.0)) and not open_lanes.is_empty():
+		giant_timer -= delta
+		if giant_timer <= 0.0:
+			giant_timer = giant_gap
+			_spawn_unit(open_lanes[randi() % open_lanes.size()], "giant", 0.0, 0.0)
 
 
 ## 적 한 마리를 만든다. kind는 stages.gd의 UNITS에 있는 종류 이름.
@@ -804,7 +812,7 @@ func _move_enemies(delta: float) -> void:
 			e.dead = true
 			e.node.queue_free()
 			enemies.remove_at(i)
-			_hit_hall(BOSS_HALL_DAMAGE if e.boss else 1)
+			_hit_hall(BOSS_HALL_DAMAGE if e.boss else int(Data.UNITS[e.kind].get("hall_dmg", 1)))
 			continue
 		var pos := _lane_pos(e.lane, e.dist, e.side)
 		pos.y += 0.35 * (e.node.scale.y - 1.0)   # 큰 적이 땅에 파묻히지 않게
@@ -935,6 +943,16 @@ func _nearest_enemy(from: Vector3, max_range: float) -> int:
 			best_d = d
 			best = i
 	return best
+
+
+## 사거리 안의 보스나 거인 (투석기 조준용)
+func _big_in_range(from: Vector3, max_range: float) -> int:
+	var r2 := max_range * max_range
+	for i in enemies.size():
+		var e: Dictionary = enemies[i]
+		if (e.boss or e.kind == "giant") and from.distance_squared_to(e.node.position) < r2:
+			return i
+	return -1
 
 
 func _boss_in_range(from: Vector3, max_range: float) -> int:
@@ -1475,6 +1493,8 @@ func _towers_attack(delta: float) -> void:
 		var idx := -1
 		if t.type == "arrow":
 			idx = _boss_in_range(t.pos, reach)   # 화살탑은 보스가 보이면 보스 먼저
+		elif t.type == "catapult":
+			idx = _big_in_range(t.pos, reach)   # 투석기는 거인·보스 먼저
 		if idx == -1:
 			idx = _nearest_enemy(t.pos, reach)
 		if idx == -1:
@@ -1507,7 +1527,7 @@ func _fire_shot(type: String, from: Vector3, to: Vector3, dmg: int) -> void:
 	tw.tween_method(_shot_step.bind(shot, from, to, float(info.arc)), 0.0, 1.0, float(info.fly))
 	tw.tween_callback(_shot_impact.bind(to, type, dmg))
 	tw.tween_callback(shot.queue_free)
-	snd_shoot.pitch_scale = randf_range(0.9, 1.2) * (0.6 if type == "cannon" else 1.0)
+	snd_shoot.pitch_scale = randf_range(0.9, 1.2) * (0.6 if type == "cannon" else (0.45 if type == "catapult" else 1.0))
 	snd_shoot.play()
 
 
@@ -1537,6 +1557,11 @@ func _shot_impact(pos: Vector3, type: String, dmg: int) -> void:
 		_spawn_flash(pos + Vector3(0, -0.2, 0), blast * 1.5, Color(1.0, 0.9, 0.5, 0.5), true)
 		shake = maxf(shake, 0.2)
 		pitch = 0.6
+	elif type == "catapult":
+		_spawn_flash(pos, blast, Color(0.85, 0.65, 0.40, 0.9), false)
+		_spawn_flash(pos + Vector3(0, -0.2, 0), blast * 1.4, Color(0.75, 0.65, 0.55, 0.5), true)
+		shake = maxf(shake, 0.3)
+		pitch = 0.45
 	elif type == "fire":
 		_spawn_flash(pos, blast * 0.8, Color(1.0, 0.4, 0.05, 0.9), false)
 		_add_patch(pos, blast, dmg)
@@ -1701,7 +1726,7 @@ func _update_dusk() -> void:
 	var t := clampf((elapsed - total * 0.75) / (total * 0.25), 0.0, 1.0)
 	if t <= 0.0:
 		return
-	env.background_color = Color(0.55, 0.75, 0.90).lerp(Color(0.10, 0.12, 0.28), t)
+	env.background_color = _theme().sky.lerp(Color(0.10, 0.12, 0.28), t)
 	env.ambient_light_color = Color(1, 1, 1).lerp(Color(0.55, 0.62, 1.0), t)
 	env.ambient_light_energy = lerpf(0.45, 0.35, t)
 	sun.light_energy = lerpf(1.1, 0.25, t)
@@ -1900,6 +1925,9 @@ func _pawn_mesh(body: Color, helmet: Color, extra: String) -> ArrayMesh:
 	elif extra == "cavalry":
 		parts.append([_box(0.30, 0.18, 0.50), Vector3(0, -0.18, 0.0), Color(0.45, 0.30, 0.18)])   # 말 몸
 		parts.append([_box(0.14, 0.20, 0.14), Vector3(0, -0.02, 0.28), Color(0.40, 0.26, 0.15)])  # 말 머리
+	elif extra == "club":
+		parts.append([_cyl(0.05, 0.09, 0.60, 6), Vector3(0.26, 0.05, 0.08), Color(0.45, 0.30, 0.18)])
+		parts.append([_ball(0.10, 6), Vector3(0.26, 0.38, 0.08), Color(0.40, 0.27, 0.16)])
 	elif extra == "spear":
 		parts.append([_box(0.04, 0.80, 0.04), Vector3(0.22, 0.05, 0.05), Color(0.55, 0.42, 0.28)])
 		parts.append([_cyl(0.0, 0.05, 0.12, 6), Vector3(0.22, 0.50, 0.05), Color(0.80, 0.82, 0.85)])
@@ -1925,6 +1953,7 @@ func _build_shared_resources() -> void:
 	unit_meshes["grunt"] = _pawn_mesh(Data.UNITS.grunt.color, Data.UNITS.grunt.color.darkened(0.35), "")
 	unit_meshes["shield"] = _pawn_mesh(Data.UNITS.shield.color, Data.UNITS.shield.color.darkened(0.35), "shield")
 	unit_meshes["cavalry"] = _pawn_mesh(Data.UNITS.cavalry.color, Data.UNITS.cavalry.color.darkened(0.35), "cavalry")
+	unit_meshes["giant"] = _pawn_mesh(Data.UNITS.giant.color, Data.UNITS.giant.color.darkened(0.35), "club")
 	mesh_boss = _pawn_mesh(Color(0.45, 0.05, 0.12), Color(0.15, 0.12, 0.12), "horns")
 	mesh_debris = BoxMesh.new()
 	mesh_debris.size = Vector3(0.2, 0.2, 0.2)
@@ -1955,11 +1984,17 @@ func _build_shared_resources() -> void:
 		shot_mats[type] = _unshaded(Data.TOWERS[type].color)
 
 
+## 지금 월드의 땅·흙길·하늘 색 (stages.gd의 WORLD_THEMES)
+func _theme() -> Dictionary:
+	var w := current_stage / Data.STAGES_PER_WORLD
+	return Data.WORLD_THEMES[w] if w < Data.WORLD_THEMES.size() else Data.WORLD_THEMES[0]
+
+
 func _build_world() -> void:
 	# 하늘색·조명
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.75, 0.90)
+	env.background_color = _theme().sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(1, 1, 1)
 	env.ambient_light_energy = 0.45
@@ -1981,12 +2016,12 @@ func _build_world() -> void:
 	var gm := PlaneMesh.new()
 	gm.size = Vector2(bounds_max.x - bounds_min.x + 80.0, bounds_max.z - bounds_min.z + 80.0)
 	ground.mesh = gm
-	ground.material_override = _mat(Color(0.30, 0.45, 0.21))
+	ground.material_override = _mat(_theme().ground)
 	ground.position = (bounds_min + bounds_max) * 0.5
 	add_child(ground)
 
 	# 흙길: 꺾이는 점 사이마다 납작한 상자 하나 + 꺾이는 점마다 원판 하나
-	var dirt := _mat(Color(0.60, 0.48, 0.33))
+	var dirt := _mat(_theme().dirt)
 	for lane in lanes:
 		var pts: PackedVector3Array = lane.pts
 		for i in range(1, pts.size()):
