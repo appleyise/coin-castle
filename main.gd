@@ -47,6 +47,7 @@ static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이
 #   --quit        판이 끝나면 결과를 한 줄 찍고 종료
 #   --validate    모든 스테이지의 칸 배치를 검사하고 종료
 #   --upgrades=N  모든 영구 강화를 N단계로 놓고 시작 (기본 0. 저장 파일은 읽지도 쓰지도 않는다)
+#   --upg=키:N    강화 하나만 N단계로 (예: --upg=knights:2). --upgrades와 같이 쓰면 이쪽이 우선
 #   --set=키:값   그 스테이지의 숫자 하나를 바꿔서 시작. 예: --set=hp_ramp:10 --set=row_end:0.15
 #   --shot=경로   잠시 뒤 화면을 PNG로 저장하고 종료 (--headless 없이). --page=upgrades 와 같이 쓰면 강화 화면
 # 10개를 한 번에 돌리려면 tools/run_all.sh (Git Bash에서: sh tools/run_all.sh)
@@ -56,9 +57,10 @@ static var test_mode := false
 static var test_bot := false
 static var test_quit := false
 static var test_upgrades := 0
+static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.18"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.19"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -82,8 +84,19 @@ const BOSS_COINS := 30
 const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 끌려온다 (직접 걸어가서 먹는다)
 const COIN_PICKUP_RANGE := 0.8
 const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인이 사라진다
-const MAGNET_PICKUP_RANGE := 1.3   # 보스가 떨군 자석을 줍는 거리
-const MAGNET_PULL_SPEED := 32.0    # 자석으로 끌려오는 코인 속도
+
+# 보스가 떨구는 아이템 (둘 중 하나가 랜덤으로 나온다)
+const PICKUP_RANGE := 1.3          # 아이템을 줍는 거리
+const HOURGLASS_SECONDS := 3.5     # 모래시계: 화면의 모든 적이 멈춰 있는 시간
+const TORCH_SECONDS := 9.0         # 횃불: 왕 주변에 불 오라가 도는 시간
+const TORCH_RADIUS := 3.2          # 불 오라 반지름
+const TORCH_TICK := 0.4            # 불 오라 피해 간격. 피해 = 지금 쫄몹 체력 (쫄몹은 한 방)
+
+# 기사 (보석 강화로 늘어난다. 왕을 따라다니며 근처 적을 친다)
+const KNIGHT_INTERVAL := 1.1       # 기사 한 명의 공격 간격. 피해 = 지금 쫄몹 체력, 한 번에 한 마리
+const KNIGHT_LEASH := 4.5          # 왕에게서 이 거리 안의 적만 쫓는다
+const KNIGHT_HIT_RANGE := 1.3
+const KNIGHT_SPEED_MULT := 1.15    # 왕보다 조금 빨라야 뒤처지지 않는다
 
 const PLOT_RADIUS := 1.5           # 칸 위에 섰다고 치는 거리
 const PLOT_PAY_RATE := 30.0        # 칸에 처음 올라섰을 때 초당 빠져나가는 코인 수
@@ -92,6 +105,8 @@ const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 �
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
 const TOWER_TINTS := [Color(0.62, 0.44, 0.28), Color(0.60, 0.60, 0.64), Color(0.95, 0.82, 0.50)]   # 단계별 몸통 색 (나무, 돌, 금빛 돌)
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
+const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
+const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
 
 const FIRE_SECONDS := 2.5          # 불바닥이 남는 시간
 const FIRE_TICK := 0.5             # 불바닥이 피해를 주는 간격
@@ -119,7 +134,13 @@ var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
 var king_hits := KING_MAX_HITS
 var king_speed := KING_SPEED
 var king_ring: MeshInstance3D  # 왕 발밑의 공격 범위 표시
-var magnets: Array = []        # 보스가 떨군 자석 {node, age}
+var pay_mult := 1.0            # 칸 결제 속도 배수 (강화)
+var pickups: Array = []        # 보스가 떨군 아이템 {node, age, kind} kind = "hourglass" / "torch"
+var freeze_left := 0.0         # 모래시계: 적이 멈춰 있는 남은 시간
+var torch_left := 0.0          # 횃불: 불 오라 남은 시간
+var torch_tick := 0.0
+var torch_ring: MeshInstance3D # 왕 발밑의 불 고리 (횃불 켜져 있을 때만 보인다)
+var knights: Array = []        # {node, angle, cd, retarget, target}
 var menu_layer: CanvasLayer    # 홈 화면 (쪽을 바꿀 때 지우고 다시 만든다)
 
 var coins := 0
@@ -129,6 +150,7 @@ var hall_top := Vector3.ZERO     # 회관 체력바를 띄울 위치 (회관 지
 var elapsed := 0.0
 var kills := 0
 var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"
+var rate_bonus := 0            # 공격속도 칸을 산 횟수
 var boss_index := 0
 var cav_timer := 0.0            # 다음 기병 무리까지 남은 시간
 
@@ -177,6 +199,7 @@ var mesh_debris: BoxMesh
 var mesh_spark: BoxMesh
 var mesh_arrow: BoxMesh
 var mesh_soldier: Mesh
+var mesh_knight: Mesh
 var mat_coin: StandardMaterial3D
 var mat_white: StandardMaterial3D
 var mat_ice: StandardMaterial3D
@@ -210,6 +233,8 @@ func _ready() -> void:
 	if test_mode:
 		for key in Data.UPGRADES:
 			upgrades[key] = mini(test_upgrades, Data.UPGRADES[key].costs.size())
+		for key in test_upg_overrides:
+			upgrades[key] = mini(int(test_upg_overrides[key]), Data.UPGRADES[key].costs.size())
 	else:
 		_load_progress()
 	if show_menu:
@@ -224,14 +249,17 @@ func _ready() -> void:
 	coins = int(_upgrade_value("start_coins"))
 	king_hits = KING_MAX_HITS + int(_upgrade_value("king_hits"))
 	king_speed = KING_SPEED + _upgrade_value("king_speed")
+	pay_mult = 1.0 + _upgrade_value("pay_speed") / 100.0
 	_build_shared_resources()
 	_build_sounds()
 	_build_lanes()
 	_build_world()
 	_build_king()
+	_add_knights(int(_upgrade_value("knights")))
 	for def in stage.plots:
 		_make_plot(Vector3(def[0], 0, def[1]), int(def[2]), "build", str(def[3]), null)
 	_make_plot(stage.star, STAR_COST, "star", "", null)
+	_make_plot(_rate_pos(stage), RATE_COST, "rate", "", null)
 	_build_hud()
 	var intro := "%s  %s" % [_stage_id(current_stage), stage.name]
 	if str(stage["new"]) != "":
@@ -271,8 +299,15 @@ func _build_gallery() -> void:
 	s.position = o + Vector3(7, 0.56, 8)
 	add_child(s)
 	king.position = o + Vector3(9.5, 0, 8)
-	_drop_magnet(o)
-	magnets.back().node.position = o + Vector3(5.5, 1.0, 12)   # 진열용: 맵 범위 밖이라 직접 옮긴다
+	_drop_pickup(o, "hourglass")
+	pickups.back().node.position = o + Vector3(4.0, 1.0, 12)   # 진열용: 맵 범위 밖이라 직접 옮긴다
+	_drop_pickup(o, "torch")
+	pickups.back().node.position = o + Vector3(7.0, 1.0, 12)
+	var kn := MeshInstance3D.new()
+	kn.mesh = mesh_knight
+	kn.scale = Vector3.ONE * 1.6 * 1.2
+	kn.position = o + Vector3(1.0, 0.6, 12)
+	add_child(kn)
 	cam.position = o + Vector3(0, 20, 22)
 	cam.look_at(o + Vector3(0, 0, 2), Vector3.UP)
 
@@ -306,6 +341,9 @@ func _parse_test_args() -> void:
 			menu_page = arg.substr(7)
 		elif arg.begins_with("--shot="):
 			_take_screenshot_later(arg.substr(7))
+		elif arg.begins_with("--upg="):
+			var uv := arg.substr(6).split(":")
+			test_upg_overrides[uv[0]] = int(uv[1])
 		elif arg.begins_with("--set="):
 			var kv := arg.substr(6).split(":")
 			test_overrides[kv[0]] = float(kv[1])
@@ -345,6 +383,8 @@ func _validate_stages() -> void:
 		for def in s.plots:
 			spots.append(["%s(%d,%d)" % [def[3], def[0], def[1]], Vector2(def[0], def[1])])
 		spots.append(["star", Vector2(s.star.x, s.star.z)])
+		var rp := _rate_pos(s)
+		spots.append(["rate", Vector2(rp.x, rp.z)])
 		var end_pt: Vector3 = s.lanes[0].pts[s.lanes[0].pts.size() - 1]
 		for li in s.lanes.size():
 			var pts: Array = s.lanes[li].pts
@@ -511,7 +551,8 @@ func _process(delta: float) -> void:
 	_towers_attack(delta)
 	_update_patches(delta)
 	_update_soldiers(delta)
-	_update_magnets(delta)
+	_update_knights(delta)
+	_update_pickups(delta)
 	_update_coins(delta)
 	_update_plots(delta)
 	_update_dusk()
@@ -552,9 +593,9 @@ func _end_game(won: bool) -> void:
 	gems += earned
 	_save_progress()
 	if test_mode:
-		print("RESULT %s won=%s hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d coins_left=%d gems=%d" % [
+		print("RESULT %s won=%s hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, coins, earned])
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, coins, earned])
 		if test_quit:
 			get_tree().quit()
 	_build_end_overlay(text, won and has_next)
@@ -595,7 +636,7 @@ func _move_king(delta: float) -> void:
 
 
 ## 자동 플레이 봇이 갈 곳. 사람보다 단순하게 판단하므로, 봇이 남긴 회관 체력은 난이도의 "상대 비교"용이다.
-## 우선순위: 살 수 있는 칸(남은 가격이 가장 싼 것) -> 가장 가까운 코인 -> 회관에 가장 가까이 온 적 -> 시작 위치
+## 우선순위: 살 수 있는 칸(남은 가격이 가장 싼 것) -> 보스 아이템 -> 가장 가까운 코인 -> 회관에 가장 가까이 온 적 -> 시작 위치
 func _bot_goal() -> Vector3:
 	var best_plot := -1
 	for i in plots.size():
@@ -606,8 +647,8 @@ func _bot_goal() -> Vector3:
 			best_plot = i
 	if best_plot != -1:
 		return plots[best_plot].pos
-	if not magnets.is_empty():
-		return magnets[0].node.position
+	if not pickups.is_empty():
+		return pickups[0].node.position
 	var best_coin: Variant = null
 	var best_d := 1e12
 	for c in coin_list:
@@ -740,13 +781,14 @@ func _spawn_boss(lane_idx: int) -> void:
 
 func _move_enemies(delta: float) -> void:
 	# 뒤에서부터 도는 이유: 도는 중에 배열에서 빼도 인덱스가 안 꼬인다
+	var frozen := freeze_left > 0.0   # 모래시계: 모든 적이 제자리에 멈춘다 (얼음 둔화 시간도 흐르지 않는다)
 	for i in range(enemies.size() - 1, -1, -1):
 		var e: Dictionary = enemies[i]
 		if e.flash > 0.0:
 			e.flash -= delta
-		if e.slow > 0.0:
+		if e.slow > 0.0 and not frozen:
 			e.slow -= delta
-		var step: float = e.speed * delta
+		var step: float = 0.0 if frozen else e.speed * delta
 		if e.slow > 0.0:
 			step *= SLOW_FACTOR
 		e.dist += step
@@ -758,7 +800,8 @@ func _move_enemies(delta: float) -> void:
 			continue
 		var pos := _lane_pos(e.lane, e.dist, e.side)
 		pos.y += 0.35 * (e.node.scale.y - 1.0)   # 큰 적이 땅에 파묻히지 않게
-		pos.y += absf(sin(elapsed * (4.0 if e.boss else 9.0) + e.phase)) * 0.22   # 통통 튀는 행군
+		if not frozen:
+			pos.y += absf(sin(elapsed * (4.0 if e.boss else 9.0) + e.phase)) * 0.22   # 통통 튀는 행군
 		e.node.position = pos
 		if e.kind != "grunt" and not e.boss:
 			e.node.rotation.y = _lane_yaw(e.lane, e.dist)   # 길쭉한 적은 가는 방향을 보게
@@ -766,7 +809,7 @@ func _move_enemies(delta: float) -> void:
 		var want: Material = null
 		if e.flash > 0.0:
 			want = mat_white
-		elif e.slow > 0.0:
+		elif e.slow > 0.0 or frozen:
 			want = mat_ice
 		if e.node.material_override != want:
 			e.node.material_override = want
@@ -851,8 +894,9 @@ func _kill_enemy(idx: int, hit_from: Vector3) -> void:
 		_spawn_flash(p, 5.0, Color(1.0, 0.5, 0.1, 0.9), false)
 		_spawn_debris(p, 24, mesh_debris)
 		shake = maxf(shake, 0.35)
-		_show_notice("보스 처치! 자석을 주우세요", 1.5)
-		_drop_magnet(p)
+		var kind := "hourglass" if randf() < 0.5 else "torch"
+		_show_notice("보스 처치! %s을 주우세요" % ("모래시계" if kind == "hourglass" else "횃불"), 1.5)
+		_drop_pickup(p, kind)
 	for k in coin_count:
 		_drop_coin(p)
 	node.material_override = mat_white
@@ -908,22 +952,35 @@ func _drop_coin(pos: Vector3) -> void:
 		"vel": Vector3(randf_range(-2.6, 2.6), randf_range(5.0, 7.5), randf_range(-2.6, 2.6)),
 		"landed": false,
 		"age": 0.0,
-		"pulled": false,   # 자석에 끌려오는 중이면 거리와 상관없이 왕에게 날아온다
 	})
 
 
-## 보스가 죽은 자리에 자석을 떨군다. 왕이 주우면 바닥의 코인이 전부 날아온다.
-func _drop_magnet(pos: Vector3) -> void:
+# ───────────── 보스 아이템 (모래시계·횃불) ─────────────
+## 보스가 죽은 자리에 아이템을 떨군다. kind = "hourglass"(적 전체 정지) / "torch"(왕 주변 불 오라)
+func _drop_pickup(pos: Vector3, kind: String) -> void:
 	var node := MeshInstance3D.new()
-	var red := Color(0.85, 0.12, 0.12)
-	var tip := Color(0.85, 0.87, 0.92)
-	node.mesh = _compose([   # 말굽 자석 (U자)
-		[_box(0.22, 0.70, 0.22), Vector3(-0.30, 0.35, 0), red],
-		[_box(0.22, 0.70, 0.22), Vector3(0.30, 0.35, 0), red],
-		[_box(0.82, 0.22, 0.22), Vector3(0, 0.0, 0), red],
-		[_box(0.23, 0.18, 0.23), Vector3(-0.30, 0.78, 0), tip],
-		[_box(0.23, 0.18, 0.23), Vector3(0.30, 0.78, 0), tip],
-	])
+	var glow_color: Color
+	if kind == "hourglass":
+		var wood := Color(0.55, 0.38, 0.20)
+		var glass := Color(0.80, 0.92, 1.0)
+		var sand := Color(0.95, 0.80, 0.40)
+		node.mesh = _compose([   # 모래시계: 위아래 나무판 + 유리 원뿔 두 개 + 모래
+			[_cyl(0.34, 0.34, 0.08, 10), Vector3(0, 0.80, 0), wood],
+			[_cyl(0.34, 0.34, 0.08, 10), Vector3(0, 0.0, 0), wood],
+			[_cyl(0.28, 0.04, 0.36, 10), Vector3(0, 0.58, 0), glass],
+			[_cyl(0.04, 0.28, 0.36, 10), Vector3(0, 0.22, 0), sand],
+			[_box(0.05, 0.80, 0.05), Vector3(0.30, 0.40, 0), wood],
+			[_box(0.05, 0.80, 0.05), Vector3(-0.30, 0.40, 0), wood],
+		])
+		glow_color = Color(0.6, 0.85, 1.0, 0.7)
+	else:
+		node.mesh = _compose([   # 횃불: 나무 자루 + 천 감은 머리 + 불꽃
+			[_cyl(0.06, 0.08, 0.80, 8), Vector3(0, 0.20, 0), Color(0.45, 0.30, 0.18)],
+			[_cyl(0.13, 0.11, 0.18, 8), Vector3(0, 0.66, 0), Color(0.35, 0.28, 0.22)],
+			[_ball(0.20, 8), Vector3(0, 0.86, 0), Color(1.0, 0.55, 0.10)],
+			[_ball(0.12, 8), Vector3(0, 1.00, 0), Color(1.0, 0.90, 0.40)],
+		])
+		glow_color = Color(1.0, 0.55, 0.15, 0.7)
 	add_child(node)
 	node.position = Vector3(clampf(pos.x, bounds_min.x, bounds_max.x), 1.0, clampf(pos.z, bounds_min.z, bounds_max.z))
 	node.scale = Vector3.ONE * 1.4
@@ -936,34 +993,116 @@ func _drop_magnet(pos: Vector3) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.5, 0.85, 1.0, 0.7)
+	m.albedo_color = glow_color
 	glow.material_override = m
 	glow.position = Vector3(0, -0.68, 0)
 	glow.scale = Vector3(1, 0.08, 1)
 	node.add_child(glow)
-	magnets.append({"node": node, "age": 0.0})
+	pickups.append({"node": node, "age": 0.0, "kind": kind})
 
 
-func _update_magnets(delta: float) -> void:
-	for i in range(magnets.size() - 1, -1, -1):
-		var g: Dictionary = magnets[i]
+## 떨어진 아이템을 돌리고, 왕이 주우면 효과를 켠다. 켜진 효과(정지·불 오라)의 남은 시간도 여기서 줄인다.
+func _update_pickups(delta: float) -> void:
+	for i in range(pickups.size() - 1, -1, -1):
+		var g: Dictionary = pickups[i]
 		var node: Node3D = g.node
 		g.age += delta
 		node.rotation.y += delta * 2.5
 		node.position.y = 1.0 + 0.2 * sin(g.age * 4.0)
 		var flat := Vector3(node.position.x - king.position.x, 0, node.position.z - king.position.z)
-		if g.age > 0.4 and flat.length() < MAGNET_PICKUP_RANGE:
+		if g.age > 0.4 and flat.length() < PICKUP_RANGE:
 			node.queue_free()
-			magnets.remove_at(i)
-			for c in coin_list:
-				c.pulled = true
-				c.landed = true
-			_spawn_flash(king.position + Vector3(0, 0.3, 0), 6.0, Color(0.5, 0.85, 1.0, 0.6), true)
-			_show_notice("자석! 코인이 모두 모입니다", 1.2)
+			pickups.remove_at(i)
+			if g.kind == "hourglass":
+				freeze_left = HOURGLASS_SECONDS
+				_spawn_flash(king.position + Vector3(0, 0.3, 0), 8.0, Color(0.6, 0.85, 1.0, 0.6), true)
+				_show_notice("모래시계! 적이 %d초 동안 멈춥니다" % int(HOURGLASS_SECONDS), 1.2)
+			else:
+				torch_left = TORCH_SECONDS
+				torch_tick = 0.0
+				_spawn_flash(king.position + Vector3(0, 0.3, 0), TORCH_RADIUS * 1.5, Color(1.0, 0.55, 0.15, 0.7), true)
+				_show_notice("횃불! %d초 동안 왕 주변이 불탑니다" % int(TORCH_SECONDS), 1.2)
+			snd_build.pitch_scale = 1.8
+			snd_build.play()
+	if freeze_left > 0.0:
+		freeze_left -= delta
+	torch_ring.visible = torch_left > 0.0
+	if torch_left > 0.0:
+		torch_left -= delta
+		torch_ring.rotation.y += delta * 6.0
+		torch_tick -= delta
+		if torch_tick <= 0.0:
+			torch_tick = TORCH_TICK
+			var killed := _damage_area(king.position, TORCH_RADIUS, _hp_level(), 999, 1)
+			_spawn_flash(king.position + Vector3(0, 0.2, 0), TORCH_RADIUS, Color(1.0, 0.45, 0.08, 0.45), true)
+			if killed > 0:
+				_spawn_debris(king.position + Vector3(0, 0.5, 0), 3 + killed, mesh_debris)
+
+
+# ───────────── 기사 (보석 강화) ─────────────
+func _add_knights(count: int) -> void:
+	for k in count:
+		var node := MeshInstance3D.new()
+		node.mesh = mesh_knight
+		node.scale = Vector3.ONE * 1.6   # 병사보다 크게: 왕 옆에서 잘 보이게
+		add_child(node)
+		var angle := TAU * float(k) / float(maxi(count, 1)) + PI * 0.5
+		node.position = king.position + Vector3(cos(angle), 0.0, sin(angle)) * 1.6 + Vector3(0, 0.8, 0)
+		knights.append({"node": node, "angle": angle, "cd": randf_range(0.0, KNIGHT_INTERVAL), "retarget": 0.0, "target": null})
+
+
+## 기사는 왕 둘레의 제자리를 따라다니다가, 왕 가까이(KNIGHT_LEASH)에 적이 있으면 달려가서 친다.
+func _update_knights(delta: float) -> void:
+	var speed := king_speed * KNIGHT_SPEED_MULT
+	for kn in knights:
+		var node: Node3D = kn.node
+		kn.retarget -= delta
+		var has_target: bool = kn.target != null and not kn.target.dead
+		if kn.retarget <= 0.0 or not has_target:
+			kn.retarget = 0.3
+			kn.target = _soldier_target(node.position, king.position, KNIGHT_LEASH)
+			has_target = kn.target != null
+		var goal: Vector3
+		if has_target:
+			goal = kn.target.node.position
+		else:
+			goal = king.position + Vector3(cos(kn.angle), 0.0, sin(kn.angle)) * 1.6
+		goal.y = 0.8
+		var dist := node.position.distance_to(goal)
+		var stop := 0.9 if has_target else 0.05
+		if dist > stop:
+			var d := goal - node.position
+			node.position = node.position.move_toward(goal, minf(speed * delta, dist - stop))
+			node.rotation.y = atan2(d.x, d.z)
+		kn.cd -= delta
+		if has_target and dist < KNIGHT_HIT_RANGE and kn.cd <= 0.0:
+			kn.cd = KNIGHT_INTERVAL
+			var idx := _index_of(kn.target)
+			if idx != -1:
+				var p: Vector3 = kn.target.node.position
+				if _apply_damage(idx, _hp_level(), node.position, 1):
+					_spawn_debris(p, 4, mesh_debris)
+				else:
+					_spawn_debris(p, 2, mesh_spark)
+
+
+# ───────────── 공격속도 칸 ─────────────
+## 탑·병사 공격 간격을 나누는 값 (공격속도 칸을 살수록 커진다)
+func _rate_mult() -> float:
+	return 1.0 + RATE_STEP * rate_bonus
+
+
+## 공격속도 칸 위치. stages.gd에 "rate"가 있으면 그 자리, 없으면 회관을 사이에 두고 전체+1 칸의 좌우 반대편.
+func _rate_pos(s: Dictionary) -> Vector3:
+	if s.has("rate"):
+		return s.rate
+	var pts: Array = s.lanes[0].pts
+	var hall_pos: Vector3 = pts[pts.size() - 1]
+	return Vector3(2.0 * hall_pos.x - s.star.x, 0.0, s.star.z)
 
 
 func _update_coins(delta: float) -> void:
-	var target := king.position + Vector3(0, 0.6, 0)
+	var target := king.position + Vector3(0, 0.8, 0)
 	for i in range(coin_list.size() - 1, -1, -1):
 		var c: Dictionary = coin_list[i]
 		var node: Node3D = c.node
@@ -987,8 +1126,6 @@ func _update_coins(delta: float) -> void:
 			node.queue_free()
 			coin_list.remove_at(i)
 			_gain_coins(1, true)
-		elif c.pulled:
-			node.position = node.position.move_toward(target, MAGNET_PULL_SPEED * delta)
 		elif d < COIN_PULL_RANGE:
 			c.landed = true
 			node.position = node.position.move_toward(target, 10.0 * delta)
@@ -1007,7 +1144,7 @@ func _gain_coins(n: int, with_sound: bool) -> void:
 
 
 # ───────────── 칸 ─────────────
-## kind: "build" = type 종류의 새 탑 / "upgrade" = tower를 강화 / "star" = 모든 탑 공격력 +1
+## kind: "build" = type 종류의 새 탑 / "upgrade" = tower를 강화 / "star" = 모든 탑 공격력 +1 / "rate" = 모든 탑 공격속도 +10%
 func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Variant) -> void:
 	var prefix := ""
 	var tile_color := Color(1, 1, 1, 0.55)
@@ -1020,6 +1157,10 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		tile_color = Color(0.6, 0.85, 1.0, 0.5)
 		text_color = Color(0.6, 0.9, 1.0)
 		label_y = 4.6
+	elif kind == "rate":
+		prefix = "공속+ "
+		tile_color = Color(0.5, 1.0, 0.6, 0.6)
+		text_color = Color(0.55, 1.0, 0.6)
 	else:
 		prefix = "전체+1 "
 		tile_color = Color(1.0, 0.6, 0.9, 0.6)
@@ -1072,7 +1213,7 @@ func _update_plots(delta: float) -> void:
 		p.stand += delta
 		if p.stand < PLOT_PAY_DELAY:
 			continue
-		p.acc += delta * PLOT_PAY_RATE * (1.0 + PLOT_PAY_ACCEL * (p.stand - PLOT_PAY_DELAY))
+		p.acc += delta * PLOT_PAY_RATE * pay_mult * (1.0 + PLOT_PAY_ACCEL * (p.stand - PLOT_PAY_DELAY))
 		var whole := int(p.acc)
 		p.acc -= float(whole)
 		var n: int = mini(whole, mini(coins, int(p.left)))
@@ -1096,6 +1237,14 @@ func _update_plots(delta: float) -> void:
 			snd_build.play()
 			_show_notice("모든 탑 공격력 +%d" % tower_bonus, 1.5)
 			_make_plot(p.pos, int(p.cost) * 2, "star", "", null)
+			continue
+		if p.kind == "rate":
+			rate_bonus += 1
+			_spawn_flash(p.pos + Vector3(0, 0.3, 0), 6.0, Color(0.5, 1.0, 0.6, 0.7), true)
+			snd_build.pitch_scale = 1.7
+			snd_build.play()
+			_show_notice("모든 탑 공격속도 +%d%%" % roundi(RATE_STEP * 100.0 * rate_bonus), 1.5)
+			_make_plot(p.pos, int(p.cost) * 2, "rate", "", null)
 			continue
 		var tower: Dictionary
 		if p.kind == "build":
@@ -1274,7 +1423,7 @@ func _towers_attack(delta: float) -> void:
 			idx = _nearest_enemy(t.pos, reach)
 		if idx == -1:
 			continue
-		t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1))
+		t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult()
 		var e: Dictionary = enemies[idx]
 		var s: float = 1.0 + 0.2 * (t.level - 1)
 		var from: Vector3 = t.pos + Vector3(0, 2.9 * s, 0)
@@ -1415,7 +1564,7 @@ func _update_soldiers(delta: float) -> void:
 			node.position = node.position.move_toward(goal, minf(SOLDIER_SPEED * delta, dist - stop))
 		s.cd -= delta
 		if has_target and dist < SOLDIER_HIT_RANGE and s.cd <= 0.0:
-			s.cd = SOLDIER_INTERVAL
+			s.cd = SOLDIER_INTERVAL / _rate_mult()
 			var idx := _index_of(s.target)
 			if idx != -1:
 				var dmg: int = int(tower.info.damage) * int(tower.level) + tower_bonus
@@ -1740,6 +1889,7 @@ func _build_shared_resources() -> void:
 	mesh_ball.radial_segments = 16
 	mesh_ball.rings = 8
 	mesh_soldier = _pawn_mesh(Color(0.25, 0.45, 0.95), Color(0.78, 0.80, 0.85), "spear")
+	mesh_knight = _pawn_mesh(Color(0.78, 0.79, 0.84), Color(0.95, 0.78, 0.30), "shield")   # 기사: 은빛 갑옷 + 금 투구 + 방패
 	mat_white = _unshaded(Color(1, 1, 1))
 	mat_ice = _mat(Color(0.55, 0.8, 1.0))
 	mesh_arrow = BoxMesh.new()
@@ -1930,6 +2080,34 @@ func _build_king() -> void:
 	king_ring.position = Vector3(0, 0.06, 0)
 	king_ring.scale = Vector3(1, 0.05, 1)
 	king.add_child(king_ring)
+	# 횃불 오라: 불 오라 범위의 주황 고리 + 둘레의 불꽃 8개 (횃불을 주웠을 때만 보인다)
+	torch_ring = MeshInstance3D.new()
+	var flames := []
+	for k in 8:
+		var a := TAU * k / 8.0
+		flames.append([_ball(0.28, 6), Vector3(cos(a), 0.3, sin(a)) * TORCH_RADIUS, Color(1.0, 0.5, 0.08)])
+		flames.append([_ball(0.16, 6), Vector3(cos(a) * TORCH_RADIUS, 0.6, sin(a) * TORCH_RADIUS), Color(1.0, 0.9, 0.4)])
+	torch_ring.mesh = _compose(flames)
+	var flame_mat := _unshaded(Color(1, 1, 1))
+	flame_mat.vertex_color_use_as_albedo = true
+	torch_ring.material_override = flame_mat
+	var fire_line := MeshInstance3D.new()
+	var ft := TorusMesh.new()
+	ft.inner_radius = TORCH_RADIUS - 0.12
+	ft.outer_radius = TORCH_RADIUS
+	ft.rings = 48
+	fire_line.mesh = ft
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(1.0, 0.45, 0.08, 0.7)
+	fire_line.material_override = fm
+	fire_line.scale = Vector3(1, 0.05, 1)
+	fire_line.position.y = 0.08
+	torch_ring.add_child(fire_line)
+	torch_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	torch_ring.visible = false
+	king.add_child(torch_ring)
 	# 카메라: 비스듬히 내려다본다. 적이 위에서 오니까 왕보다 조금 위쪽(-z)을 바라본다.
 	cam_base = king.position + Vector3(0, 30, 15)
 	cam.position = cam_base
@@ -2186,9 +2364,9 @@ func _update_camera(delta: float) -> void:
 ## 회관 체력바를 회관 지붕 위 화면 위치로 옮긴다. 회관이 화면 밖이면 가장 가까운 화면 가장자리에 붙인다.
 func _place_hall_bar() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	var p := cam.unproject_position(hall_top)
-	if cam.is_position_behind(hall_top):
-		p = Vector2(vp.x * 0.5, vp.y)
+	var p := Vector2(vp.x * 0.5, vp.y)
+	if not cam.is_position_behind(hall_top):
+		p = cam.unproject_position(hall_top)
 	var half := HALL_BAR_SIZE * 0.5
 	p.x = clampf(p.x, half.x + 8.0, vp.x - half.x - 8.0)
 	p.y = clampf(p.y, 120.0, vp.y - 40.0)   # 위쪽은 글자·코인 표시와 겹치지 않게 비운다
@@ -2227,6 +2405,6 @@ func _update_hud() -> void:
 	bar_hall.value = hall_hp
 	lbl_hall.text = "회관 %d" % hall_hp
 	_place_hall_bar()
-	lbl_info.text = "%s   회관 %d/%d   남은 %d초\n적 체력 %d   탑 +%d   처치 %d" % [
+	lbl_info.text = "%s   회관 %d/%d   남은 %d초\n적 체력 %d   탑 +%d   공속 +%d%%   처치 %d" % [
 			_stage_id(current_stage), hall_hp, hall_max, maxi(0, int(float(stage.time) - elapsed)),
-			_hp_level(), tower_bonus, kills]
+			_hp_level(), tower_bonus, roundi(RATE_STEP * 100.0 * rate_bonus), kills]

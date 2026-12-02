@@ -66,6 +66,8 @@ const UPGRADES := {
 	"hall_hp":     {"label": "회관 체력", "per": 10.0, "unit": "", "costs": [15, 30, 50, 75, 105]},
 	"king_hits":   {"label": "한 번에 베는 적", "per": 1.0, "unit": "마리", "costs": [40, 80, 130, 190]},
 	"king_speed":  {"label": "왕 이동 속도", "per": 0.6, "unit": "m/s", "costs": [10, 25, 45, 70]},
+	"pay_speed":   {"label": "칸 결제 속도", "per": 25.0, "unit": "%", "costs": [10, 25, 45, 70]},
+	"knights":     {"label": "기사", "per": 1.0, "unit": "명", "costs": [50, 100, 160, 230]},
 }
 # v0.13까지 있던 "코인 자석 범위" 강화의 가격. 옛 저장 파일을 불러올 때 쓴 보석을 돌려준다.
 const REMOVED_MAGNET_COSTS := [10, 25, 45, 70]
