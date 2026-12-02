@@ -58,7 +58,7 @@ static var test_quit := false
 static var test_upgrades := 0
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.17"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.18"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -104,6 +104,7 @@ const SOLDIER_HIT_RANGE := 1.5
 const FENCE_MAX_DIST := 14.0       # 이 거리 안의 가장 가까운 탑과 울타리로 이어진다
 
 const JOY_RADIUS := 80.0           # 조이스틱 반지름(화면 픽셀)
+const HALL_BAR_SIZE := Vector2(200, 28)   # 회관 위 체력바 크기(화면 픽셀). 회관이 화면 밖이면 화면 가장자리에 붙는다
 
 # ───────────── 게임 상태 ─────────────
 var stage: Dictionary          # 지금 스테이지 데이터 (stages.gd의 한 덩어리)
@@ -124,6 +125,7 @@ var menu_layer: CanvasLayer    # 홈 화면 (쪽을 바꿀 때 지우고 다시 
 var coins := 0
 var hall_hp := 100
 var hall_max := 100
+var hall_top := Vector3.ZERO     # 회관 체력바를 띄울 위치 (회관 지붕 위)
 var elapsed := 0.0
 var kills := 0
 var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"
@@ -197,6 +199,7 @@ var lbl_coins: Label
 var lbl_info: Label
 var lbl_center: Label
 var bar_hall: ProgressBar
+var lbl_hall: Label             # 회관 체력바 위의 숫자
 
 
 func _ready() -> void:
@@ -232,7 +235,7 @@ func _ready() -> void:
 	_build_hud()
 	var intro := "%s  %s" % [_stage_id(current_stage), stage.name]
 	if str(stage["new"]) != "":
-		intro += "\n새로 등장: %s" % stage["new"]
+		intro += "\n%s: %s" % ["새 탑" if _new_is_tower(str(stage["new"])) else "새 적", stage["new"]]
 	_show_notice(intro + "\n\n화면을 누르고 끌어서 이동", 3.0)
 	playing = true
 	if "--gallery" in OS.get_cmdline_user_args():
@@ -1822,6 +1825,7 @@ func _build_world() -> void:
 	var hall := MeshInstance3D.new()
 	hall.mesh = _compose(parts)
 	hall.position = hall_pos + Vector3(0, 0, 2.5)
+	hall_top = hall_pos + Vector3(0, 9.5, 1.0)
 	add_child(hall)
 
 	_scatter_decor(hall_pos)
@@ -1975,16 +1979,27 @@ func _build_hud() -> void:
 	bar_hall.max_value = hall_max
 	bar_hall.value = hall_max
 	bar_hall.show_percentage = false
-	bar_hall.position = Vector2(24, 28)
-	bar_hall.size = Vector2(300, 26)
+	bar_hall.size = HALL_BAR_SIZE   # 위치는 매 프레임 회관 위로 옮긴다 (_update_hud)
 	bar_hall.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.25, 0.55, 0.95)
 	bar_hall.add_theme_stylebox_override("fill", fill)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.08, 0.08, 0.10, 0.85)
+	back.set_border_width_all(2)
+	back.border_color = Color(0, 0, 0, 0.9)
+	bar_hall.add_theme_stylebox_override("background", back)
+	lbl_hall = _make_label("", 19, Color(1, 1, 1))
+	lbl_hall.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_hall.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl_hall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lbl_hall.add_theme_constant_override("outline_size", 4)
+	lbl_hall.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	bar_hall.add_child(lbl_hall)
 	hud_layer.add_child(bar_hall)
 
 	lbl_info = _make_label("", 20, Color(1, 1, 1))
-	lbl_info.position = Vector2(24, 62)
+	lbl_info.position = Vector2(24, 24)
 	hud_layer.add_child(lbl_info)
 
 	lbl_coins = _make_label("", 48, Color(1.0, 0.86, 0.25))
@@ -2091,11 +2106,13 @@ func _build_stage_page(box: VBoxContainer) -> void:
 			var s: Dictionary = Data.STAGES[i]
 			disabled = false
 			text = "%s   %s" % [_stage_id(i), s.name]
-			if str(s["new"]) != "":
-				text += "   +%s" % s["new"]
 			if i < cleared:
-				text += "  (클리어)"
-		box.add_child(_make_button(text, _start_stage.bind(i), disabled))
+				text += "  ✔"
+		var btn := _make_button(text, _start_stage.bind(i), disabled)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
+			btn.add_child(_new_badge(str(Data.STAGES[i]["new"])))
+		box.add_child(btn)
 	box.add_child(_make_button("◆ 강화", _show_menu_page.bind("upgrades", menu_world), false))
 	if _unlocked_count() < Data.STAGES.size():
 		var cheat := _make_button("전부 열기 (테스트용)", _unlock_all, false)
@@ -2166,10 +2183,50 @@ func _update_camera(delta: float) -> void:
 	cam.position = cam_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake
 
 
+## 회관 체력바를 회관 지붕 위 화면 위치로 옮긴다. 회관이 화면 밖이면 가장 가까운 화면 가장자리에 붙인다.
+func _place_hall_bar() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var p := cam.unproject_position(hall_top)
+	if cam.is_position_behind(hall_top):
+		p = Vector2(vp.x * 0.5, vp.y)
+	var half := HALL_BAR_SIZE * 0.5
+	p.x = clampf(p.x, half.x + 8.0, vp.x - half.x - 8.0)
+	p.y = clampf(p.y, 120.0, vp.y - 40.0)   # 위쪽은 글자·코인 표시와 겹치지 않게 비운다
+	bar_hall.position = p - half
+
+
+## 스테이지 버튼 오른쪽에 붙는 딱지. 새 탑은 초록 "새 탑 · 화살탑", 새 적은 빨강 "새 적 · 방패병".
+func _new_badge(what: String) -> Label:
+	var tower := _new_is_tower(what)
+	var lb := _make_label("%s · %s" % ["새 탑" if tower else "새 적", what], 22, Color(1, 1, 1))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.55, 0.25) if tower else Color(0.70, 0.18, 0.16)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	lb.add_theme_stylebox_override("normal", sb)
+	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lb.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+	lb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	return lb
+
+
+## 스테이지의 "new"(처음 나오는 것)가 탑이면 true, 적이면 false. 탑 이름은 "화살탑"처럼 label + "탑"이거나 "병영".
+func _new_is_tower(what: String) -> bool:
+	for t in Data.TOWERS.values():
+		if what == str(t.label) or what == str(t.label) + "탑":
+			return true
+	return false
+
+
 func _update_hud() -> void:
 	lbl_coins.text = "● %d" % coins
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)
 	bar_hall.value = hall_hp
+	lbl_hall.text = "회관 %d" % hall_hp
+	_place_hall_bar()
 	lbl_info.text = "%s   회관 %d/%d   남은 %d초\n적 체력 %d   탑 +%d   처치 %d" % [
 			_stage_id(current_stage), hall_hp, hall_max, maxi(0, int(float(stage.time) - elapsed)),
 			_hp_level(), tower_bonus, kills]
