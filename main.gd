@@ -60,7 +60,7 @@ static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.20"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.21"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -597,6 +597,7 @@ func _end_game(won: bool) -> void:
 		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time))
 		text = "마을 회관이 무너졌습니다\n%d초 버팀 · 처치 %d" % [int(elapsed), kills]
 		text += "\n\n보석 +%d" % earned
+	text += "\n\n" + _upgrade_summary()
 	gems += earned
 	_save_progress()
 	if test_mode:
@@ -2396,6 +2397,19 @@ func _build_upgrade_page(box: VBoxContainer) -> void:
 		rb.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
 	box.add_child(rb)
 	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
+
+
+## 결과 화면 아래에 붙는 이번 판의 강화 단계. 준기님이 결과 화면을 찍어 보내면 어떤 강화로 깼는지 바로 알 수 있게.
+## 예: "강화 (보석 520 투자)\n코인 2/5 · 체력 1/5 · 베기 4/4\n이동 2/4 · 결제 0/4 · 기사 0/4"
+func _upgrade_summary() -> String:
+	var short := {"start_coins": "코인", "hall_hp": "체력", "king_hits": "베기",
+			"king_speed": "이동", "pay_speed": "결제", "knights": "기사"}
+	var parts: Array = []
+	for key in Data.UPGRADES:
+		var name: String = short.get(key, str(Data.UPGRADES[key].label))
+		parts.append("%s %d/%d" % [name, int(upgrades.get(key, 0)), Data.UPGRADES[key].costs.size()])
+	var half := ceili(parts.size() / 2.0)
+	return "강화 (보석 %d 투자)\n%s\n%s" % [_spent_gems(), " · ".join(parts.slice(0, half)), " · ".join(parts.slice(half))]
 
 
 ## 지금까지 강화에 쓴 보석 합계
