@@ -1,6 +1,7 @@
 extends RefCounted
-## 스테이지·탑 데이터. 로직은 없고 숫자와 좌표만 있다.
+## 스테이지·탑·적 데이터. 로직은 없고 숫자와 좌표만 있다.
 ## 맵 모양, 난이도, 탑 성능, 영구 강화를 바꾸려면 이 파일만 고치면 된다.
+## 새 탑·새 적도 대부분 여기에 한 덩어리를 더하면 된다 (아래 각 표의 설명 참고).
 ##
 ## 좌표계: x = 좌우(+가 오른쪽), z = 앞뒤(-가 화면 위쪽, +가 화면 아래쪽).
 ## 세로 화면 기준으로 적은 위에서 내려오고 마을 회관은 아래에 있다.
@@ -14,54 +15,71 @@ extends RefCounted
 # damage    1단계 피해. 실제 피해 = damage x 단계 + (전체 강화 횟수)
 # boss_mult 보스에게만 곱해지는 배수
 # fly / arc 탄이 날아가는 시간(초) / 포물선 높이,  shot_size  탄 크기
+#
+# 아래는 없으면 기본값을 쓰는 것들 (탑의 "성격"을 정한다. main.gd는 탑 이름을 보지 않고 이 값만 본다)
+# mode      "shot"(기본: 탄을 쏜다) / "chain"(탄 없이 가까운 적 chain마리를 지진다) /
+#           "coins"(쏘지 않고 코인 coins개를 떨군다) / "soldiers"(병사가 나와 싸운다)
+# first     먼저 노리는 적: "boss"(보스) / "big"(거인·보스). 없으면 가장 가까운 적
+# shot_shape  "arrow"면 화살 모양 탄, 없으면 공 모양
+# shoot_pitch 쏘는 소리 높낮이 배수 (기본 1)
+# 착탄: hit_flash 섬광 색(hit_flash_scale = blast의 몇 배, 기본 1) · hit_ring 바닥에 퍼지는 고리 색(hit_ring_scale)
+#       hit_shake 화면 흔들림 · hit_pitch 터지는 소리 높낮이 · burn = true면 불바닥을 남긴다 · slow = true면 느리게 한다
 const TOWERS := {
 	"arrow": {
 		"label": "화살", "color": Color(0.30, 0.45, 0.85),
 		"reach": 9.0, "interval": 0.8, "interval_step": 0.1,
 		"blast": 1.2, "damage": 1, "boss_mult": 3,
 		"fly": 0.30, "arc": 2.2, "shot_size": 1.0,
+		"first": "boss", "shot_shape": "arrow", "hit_flash": Color(1.0, 0.55, 0.1, 0.9),
 	},
 	"cannon": {   # 느리지만 넓게 터진다. 줄을 뭉텅이로 지운다
 		"label": "대포", "color": Color(0.25, 0.25, 0.30),
 		"reach": 11.0, "interval": 1.9, "interval_step": 0.2,
 		"blast": 2.6, "damage": 2, "boss_mult": 1,
 		"fly": 0.50, "arc": 4.0, "shot_size": 0.45,
+		"shoot_pitch": 0.6, "hit_pitch": 0.6, "hit_shake": 0.2,
+		"hit_flash": Color(1.0, 0.5, 0.1, 0.9), "hit_ring": Color(1.0, 0.9, 0.5, 0.5), "hit_ring_scale": 1.5,
 	},
 	"fire": {     # 떨어진 자리에 불바닥이 남아 지나가는 적을 계속 태운다
 		"label": "화염", "color": Color(1.0, 0.45, 0.10),
 		"reach": 8.0, "interval": 2.6, "interval_step": 0.2,
 		"blast": 2.0, "damage": 1, "boss_mult": 1,
 		"fly": 0.45, "arc": 3.0, "shot_size": 0.38,
+		"burn": true, "hit_pitch": 1.3, "hit_flash": Color(1.0, 0.4, 0.05, 0.9), "hit_flash_scale": 0.8,
 	},
 	"frost": {    # 피해는 약하지만 맞은 적을 2.5초간 느리게 한다
 		"label": "얼음", "color": Color(0.45, 0.85, 1.0),
 		"reach": 8.0, "interval": 1.4, "interval_step": 0.1,
 		"blast": 2.4, "damage": 1, "boss_mult": 1,
 		"fly": 0.35, "arc": 2.0, "shot_size": 0.32,
+		"slow": true, "hit_pitch": 1.6,
+		"hit_flash": Color(0.6, 0.9, 1.0, 0.8), "hit_ring": Color(0.8, 0.95, 1.0, 0.5), "hit_ring_scale": 1.2,
 	},
 	"catapult": { # 월드 3. 사거리가 아주 길고 크게 터진다. 거인·보스를 먼저 노린다
 		"label": "투석기", "color": Color(0.55, 0.42, 0.30),
 		"reach": 16.0, "interval": 3.2, "interval_step": 0.3,
 		"blast": 3.2, "damage": 3, "boss_mult": 2,
 		"fly": 0.90, "arc": 7.0, "shot_size": 0.70,
+		"first": "big", "shoot_pitch": 0.45, "hit_pitch": 0.45, "hit_shake": 0.3,
+		"hit_flash": Color(0.85, 0.65, 0.40, 0.9), "hit_ring": Color(0.75, 0.65, 0.55, 0.5), "hit_ring_scale": 1.4,
 	},
 	"lightning": { # 월드 4. 탄이 없다. 사거리 안의 가까운 적 (chain + 단계 - 1)마리를 한 번에 지진다
 		"label": "번개", "color": Color(0.70, 0.60, 1.0),
 		"reach": 9.0, "interval": 1.8, "interval_step": 0.15,
 		"blast": 0.0, "damage": 1, "boss_mult": 2, "chain": 3,
-		"fly": 0.0, "arc": 0.0, "shot_size": 0.0,
+		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "chain",
 	},
 	"treasury": { # 월드 5. 쏘지 않는다. interval초마다 발밑에 코인 (coins + 단계 - 1)개를 떨군다
 		"label": "금고", "color": Color(1.0, 0.80, 0.20),
 		"reach": 0.0, "interval": 6.0, "interval_step": 0.0,
 		"blast": 0.0, "damage": 0, "boss_mult": 1, "coins": 3,
-		"fly": 0.0, "arc": 0.0, "shot_size": 0.0,
+		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "coins",
 	},
 	"barracks": { # 쏘지 않는다. 파란 병사가 나와서 근처 적과 직접 싸운다 (단계마다 3명)
 		"label": "병영", "color": Color(0.20, 0.45, 0.95),
 		"reach": 8.0, "interval": 0.0, "interval_step": 0.0,
 		"blast": 0.0, "damage": 1, "boss_mult": 2,
-		"fly": 0.0, "arc": 0.0, "shot_size": 0.0,
+		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "soldiers",
 	},
 }
 
@@ -69,29 +87,44 @@ const TOWERS := {
 # speed    이동 속도 (m/s)
 # hp_mult  체력 배수. 실제 체력 = 그 시점 쫄몹 체력 x hp_mult (올림)
 # shape    모양 배수 (좌우, 높이, 앞뒤). 보병이 (1,1,1)
+# color    몸통 색 (투구는 helmet이 없으면 몸통 색을 어둡게 한 것)
+# extra    모형에 덧붙는 것: "shield" 방패 / "cavalry" 말 / "club" 몽둥이 / "staff" 지팡이 (main.gd의 _pawn_mesh)
 # hall_dmg 회관에 닿았을 때 깎는 체력 (없으면 1)
-# 치료사(healer)는 HEAL_EVERY초마다 주변 HEAL_RADIUS 안의 적(보스 빼고) 체력을 가득 채운다 (main.gd 상수)
-# 분열병(splitter)은 쓰러지면 그 자리에서 보병 3마리로 갈라진다
+#
+# 나오는 방식 (spawn). 스테이지에는 "<key>_from" 같은 이름으로 숫자를 적는다. 그 숫자가 없는 스테이지에는 안 나온다.
+#   없음      기본 줄. 한 줄에 3마리씩 계속 나온다 (보병)
+#   "row"     <key>_from초부터, <key>_every줄마다 한 줄이 이 적의 줄이 된다. row_phase = 몇 번째 줄인지(나머지).
+#             두 종류가 같은 줄에 겹치면 이 표에서 아래에 있는 쪽이 이긴다
+#   "timed"   <key>_from초부터, <key>_gap초마다 열린 길 하나에 <key>_count마리(없으면 1). spacing = 앞뒤 간격, jitter = 좌우로 흩어지는 폭
+#
+# 성질: big = true면 투석기가 먼저 노린다 · heals = true면 HEAL_EVERY초마다 주변 HEAL_RADIUS 안의 적(보스 빼고) 체력을 가득 채운다
+#       split_into = 쓰러지면 그 자리에서 이 종류 한 줄(3마리)로 갈라진다
 # 왕은 항상 보병을 한 방에 잡는다. 방패병은 3번, 기병은 2번, 거인은 10번 쳐야 한다.
+# 순서를 바꾸면 봇을 --seed로 돌린 결과가 달라진다 (난수를 쓰는 순서가 바뀌므로).
 const UNITS := {
-	"giant":   {"speed": 1.3, "hp_mult": 10.0, "shape": Vector3(2.4, 2.4, 2.4), "color": Color(0.38, 0.20, 0.14), "hall_dmg": 3},
-	"healer":  {"speed": 2.0, "hp_mult": 2.0, "shape": Vector3(1.1, 1.2, 1.1), "color": Color(0.20, 0.60, 0.35)},
-	"splitter": {"speed": 2.2, "hp_mult": 3.0, "shape": Vector3(1.4, 1.3, 1.4), "color": Color(0.55, 0.15, 0.55)},
 	"grunt":   {"speed": 2.4, "hp_mult": 1.0, "shape": Vector3(1.0, 1.0, 1.0), "color": Color(0.86, 0.16, 0.16)},
-	"shield":  {"speed": 1.5, "hp_mult": 3.0, "shape": Vector3(1.6, 1.3, 0.9), "color": Color(0.50, 0.12, 0.30)},
-	"cavalry": {"speed": 5.0, "hp_mult": 1.5, "shape": Vector3(0.9, 1.1, 2.0), "color": Color(0.95, 0.50, 0.10)},
+	"shield":  {"speed": 1.5, "hp_mult": 3.0, "shape": Vector3(1.6, 1.3, 0.9), "color": Color(0.50, 0.12, 0.30), "extra": "shield",
+			"spawn": "row", "key": "shield", "row_phase": 0},
+	"cavalry": {"speed": 5.0, "hp_mult": 1.5, "shape": Vector3(0.9, 1.1, 2.0), "color": Color(0.95, 0.50, 0.10), "extra": "cavalry",
+			"spawn": "timed", "key": "cav", "spacing": 1.8, "jitter": 0.5},
+	"giant":   {"speed": 1.3, "hp_mult": 10.0, "shape": Vector3(2.4, 2.4, 2.4), "color": Color(0.38, 0.20, 0.14), "extra": "club",
+			"spawn": "timed", "key": "giant", "hall_dmg": 3, "big": true},
+	"healer":  {"speed": 2.0, "hp_mult": 2.0, "shape": Vector3(1.1, 1.2, 1.1), "color": Color(0.20, 0.60, 0.35), "extra": "staff",
+			"helmet": Color(0.95, 0.95, 0.90), "spawn": "timed", "key": "healer", "heals": true},
+	"splitter": {"speed": 2.2, "hp_mult": 3.0, "shape": Vector3(1.4, 1.3, 1.4), "color": Color(0.55, 0.15, 0.55),
+			"spawn": "row", "key": "split", "row_phase": 1, "split_into": "grunt"},
 }
 
 # ───────────── 영구 강화 (보석으로 산다) ─────────────
 # 판이 끝날 때마다 보석을 받고, 홈 화면의 "강화"에서 쓴다. 강화는 모든 스테이지에 적용된다.
-# label  표시 이름,  per  한 단계당 오르는 양,  unit  표시 단위,  costs  단계별 가격 (개수 = 최대 단계)
+# label  표시 이름,  short  결과 화면에 쓰는 짧은 이름,  per  한 단계당 오르는 양,  unit  표시 단위,  costs  단계별 가격 (개수 = 최대 단계)
 const UPGRADES := {
-	"start_coins": {"label": "시작 코인", "per": 10.0, "unit": "개", "costs": [10, 20, 35, 55, 80]},
-	"hall_hp":     {"label": "회관 체력", "per": 10.0, "unit": "", "costs": [15, 30, 50, 75, 105]},
-	"king_hits":   {"label": "한 번에 베는 적", "per": 1.0, "unit": "마리", "costs": [40, 80, 130, 190]},
-	"king_speed":  {"label": "왕 이동 속도", "per": 0.6, "unit": "m/s", "costs": [10, 25, 45, 70]},
-	"pay_speed":   {"label": "칸 결제 속도", "per": 25.0, "unit": "%", "costs": [10, 25, 45, 70]},
-	"knights":     {"label": "기사", "per": 1.0, "unit": "명", "costs": [50, 100, 160, 230]},
+	"start_coins": {"label": "시작 코인", "short": "코인", "per": 10.0, "unit": "개", "costs": [10, 20, 35, 55, 80]},
+	"hall_hp":     {"label": "회관 체력", "short": "체력", "per": 10.0, "unit": "", "costs": [15, 30, 50, 75, 105]},
+	"king_hits":   {"label": "한 번에 베는 적", "short": "베기", "per": 1.0, "unit": "마리", "costs": [40, 80, 130, 190]},
+	"king_speed":  {"label": "왕 이동 속도", "short": "이동", "per": 0.6, "unit": "m/s", "costs": [10, 25, 45, 70]},
+	"pay_speed":   {"label": "칸 결제 속도", "short": "결제", "per": 25.0, "unit": "%", "costs": [10, 25, 45, 70]},
+	"knights":     {"label": "기사", "short": "기사", "per": 1.0, "unit": "명", "costs": [50, 100, 160, 230]},
 }
 # v0.13까지 있던 "코인 자석 범위" 강화의 가격. 옛 저장 파일을 불러올 때 쓴 보석을 돌려준다.
 const REMOVED_MAGNET_COSTS := [10, 25, 45, 70]
