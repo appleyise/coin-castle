@@ -60,7 +60,7 @@ static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 
-const VERSION := "v0.19"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.20"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
@@ -119,7 +119,9 @@ const SOLDIER_HIT_RANGE := 1.5
 const FENCE_MAX_DIST := 14.0       # 이 거리 안의 가장 가까운 탑과 울타리로 이어진다
 
 const JOY_RADIUS := 80.0           # 조이스틱 반지름(화면 픽셀)
-const HALL_BAR_SIZE := Vector2(200, 28)   # 회관 위 체력바 크기(화면 픽셀). 회관이 화면 밖이면 화면 가장자리에 붙는다
+const HALL_BAR_LEN := 6.0          # 회관 뒤(적이 오는 반대편) 바닥에 깔린 체력바 길이(월드 단위)
+const HALL_BAR_BACK := 6.6         # 회관 문 쪽 끝에서 체력바까지 거리(+z, 화면 아래쪽)
+const ARROW_EDGE := 56.0           # 아이템 화살표가 화면 가장자리에서 떨어진 거리(픽셀)
 
 # ───────────── 게임 상태 ─────────────
 var stage: Dictionary          # 지금 스테이지 데이터 (stages.gd의 한 덩어리)
@@ -146,7 +148,7 @@ var menu_layer: CanvasLayer    # 홈 화면 (쪽을 바꿀 때 지우고 다시 
 var coins := 0
 var hall_hp := 100
 var hall_max := 100
-var hall_top := Vector3.ZERO     # 회관 체력바를 띄울 위치 (회관 지붕 위)
+var hall_bar_fill: MeshInstance3D  # 회관 뒤 바닥 체력바의 채워진 부분 (scale.x = 남은 비율)
 var elapsed := 0.0
 var kills := 0
 var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"
@@ -221,8 +223,8 @@ var hud_layer: CanvasLayer
 var lbl_coins: Label
 var lbl_info: Label
 var lbl_center: Label
-var bar_hall: ProgressBar
-var lbl_hall: Label             # 회관 체력바 위의 숫자
+var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자
+var refund_armed := false       # 보석 되돌리기: 한 번 누르면 확인 상태, 한 번 더 누르면 실행
 
 
 func _ready() -> void:
@@ -268,6 +270,11 @@ func _ready() -> void:
 	playing = true
 	if "--gallery" in OS.get_cmdline_user_args():
 		_build_gallery()
+	if "--droptest" in OS.get_cmdline_user_args():
+		# 테스트용: 화면 안(왕 옆)과 화면 밖(적이 나오는 곳)에 아이템을 하나씩 떨구고, 회관 체력을 깎아둔다
+		_drop_pickup(king.position + Vector3(3, 0, -4), "hourglass")
+		_drop_pickup(lanes[0].pts[0], "torch")
+		hall_hp = int(hall_max * 0.6)
 
 
 ## 테스트용: 왕 앞에 모든 모형을 늘어놓고 카메라를 가까이 댄다 (아트 확인용, --stage와 --shot과 같이 쓴다)
@@ -998,7 +1005,51 @@ func _drop_pickup(pos: Vector3, kind: String) -> void:
 	glow.position = Vector3(0, -0.68, 0)
 	glow.scale = Vector3(1, 0.08, 1)
 	node.add_child(glow)
-	pickups.append({"node": node, "age": 0.0, "kind": kind})
+	pickups.append({"node": node, "age": 0.0, "kind": kind, "arrow": _make_pickup_arrow(glow_color)})
+
+
+## 아이템을 가리키는 화면 화살표 (뱀서처럼). 화면 안이면 아이템 위에서 아래를 가리키고, 밖이면 화면 가장자리에서 그쪽을 가리킨다.
+func _make_pickup_arrow(color: Color) -> Polygon2D:
+	if hud_layer == null:
+		return null
+	var shape := PackedVector2Array([Vector2(26, 0), Vector2(-16, -20), Vector2(-6, 0), Vector2(-16, 20)])
+	var arrow := Polygon2D.new()
+	arrow.polygon = shape
+	arrow.color = Color(color, 1.0)
+	var edge := Polygon2D.new()   # 검은 테두리: 같은 모양을 조금 크게 뒤에 깐다
+	var big := PackedVector2Array()
+	for v in shape:
+		big.append(v * 1.3 + Vector2(-2, 0))
+	edge.polygon = big
+	edge.color = Color(0, 0, 0, 0.85)
+	edge.show_behind_parent = true
+	arrow.add_child(edge)
+	hud_layer.add_child(arrow)
+	return arrow
+
+
+func _place_pickup_arrow(arrow: Polygon2D, world: Vector3, age: float) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var lo := Vector2(ARROW_EDGE, 120.0)   # 위쪽은 글자·코인 표시를 피한다
+	var hi := vp - Vector2(ARROW_EDGE, ARROW_EDGE)
+	var above := world + Vector3(0, 1.8, 0)
+	if not cam.is_position_behind(above):
+		var sp := cam.unproject_position(above)
+		if sp.x > lo.x and sp.x < hi.x and sp.y > lo.y and sp.y < hi.y:
+			arrow.rotation = PI * 0.5   # 아래를 가리킨다
+			arrow.position = sp - Vector2(0, 34.0 + 10.0 * sin(age * 6.0))
+			return
+	# 화면 밖: 화면 가운데에서 아이템 쪽으로 뻗은 선이 가장자리와 만나는 곳
+	var center := (lo + hi) * 0.5
+	var target := cam.unproject_position(world) if not cam.is_position_behind(world) \
+			else center + Vector2(world.x - king.position.x, world.z - king.position.z) * 100.0
+	var dir := (target - center).normalized()
+	if dir == Vector2.ZERO:
+		dir = Vector2.DOWN
+	var half := (hi - lo) * 0.5
+	var t := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+	arrow.rotation = dir.angle()
+	arrow.position = center + dir * t - dir * (6.0 * sin(age * 6.0))   # 살짝 들락날락
 
 
 ## 떨어진 아이템을 돌리고, 왕이 주우면 효과를 켠다. 켜진 효과(정지·불 오라)의 남은 시간도 여기서 줄인다.
@@ -1010,8 +1061,12 @@ func _update_pickups(delta: float) -> void:
 		node.rotation.y += delta * 2.5
 		node.position.y = 1.0 + 0.2 * sin(g.age * 4.0)
 		var flat := Vector3(node.position.x - king.position.x, 0, node.position.z - king.position.z)
+		if g.arrow != null:
+			_place_pickup_arrow(g.arrow, node.position, g.age)
 		if g.age > 0.4 and flat.length() < PICKUP_RANGE:
 			node.queue_free()
+			if g.arrow != null:
+				g.arrow.queue_free()
 			pickups.remove_at(i)
 			if g.kind == "hourglass":
 				freeze_left = HOURGLASS_SECONDS
@@ -1975,8 +2030,8 @@ func _build_world() -> void:
 	var hall := MeshInstance3D.new()
 	hall.mesh = _compose(parts)
 	hall.position = hall_pos + Vector3(0, 0, 2.5)
-	hall_top = hall_pos + Vector3(0, 9.5, 1.0)
 	add_child(hall)
+	_build_hall_bar(hall_pos + Vector3(0, 0, HALL_BAR_BACK))
 
 	_scatter_decor(hall_pos)
 
@@ -1986,6 +2041,40 @@ func _build_world() -> void:
 
 
 ## 길·칸·회관을 피해서 나무와 바위를 흩뿌린다. 스테이지마다 같은 배치가 나오도록 스테이지 번호를 씨앗으로 쓴다.
+## 회관 뒤 바닥에 깔린 체력바: 어두운 판 + 파란 막대 + 바닥에 누운 숫자
+func _build_hall_bar(at: Vector3) -> void:
+	var plate := MeshInstance3D.new()
+	plate.mesh = _box(HALL_BAR_LEN + 0.4, 0.10, 1.3)
+	plate.material_override = _unshaded(Color(0.10, 0.10, 0.12))
+	plate.position = at + Vector3(0, 0.05, 0)
+	add_child(plate)
+	hall_bar_fill = MeshInstance3D.new()
+	hall_bar_fill.mesh = _box(HALL_BAR_LEN, 0.12, 0.95)
+	hall_bar_fill.material_override = _unshaded(Color(0.25, 0.55, 0.95))
+	hall_bar_fill.position = at + Vector3(0, 0.07, 0)
+	add_child(hall_bar_fill)
+	lbl_hall = Label3D.new()
+	lbl_hall.font = font
+	lbl_hall.font_size = 72
+	lbl_hall.outline_size = 18
+	lbl_hall.pixel_size = 0.011
+	lbl_hall.rotation_degrees.x = -90.0   # 바닥에 눕힌다 (글자 위쪽이 화면 위쪽)
+	lbl_hall.position = at + Vector3(0, 0.16, 0)
+	add_child(lbl_hall)
+
+
+## 남은 체력에 맞춰 바닥 체력바를 줄인다 (왼쪽 끝 고정)
+func _update_hall_bar() -> void:
+	var r := clampf(float(hall_hp) / maxf(1.0, float(hall_max)), 0.0, 1.0)
+	var left := lbl_hall.position.x - HALL_BAR_LEN * 0.5
+	hall_bar_fill.visible = r > 0.0
+	hall_bar_fill.scale.x = maxf(r, 0.001)
+	hall_bar_fill.position.x = left + HALL_BAR_LEN * r * 0.5
+	var mat := hall_bar_fill.material_override as StandardMaterial3D
+	mat.albedo_color = Color(0.25, 0.55, 0.95) if r > 0.3 else Color(0.90, 0.25, 0.20)
+	lbl_hall.text = "회관 %d" % hall_hp
+
+
 func _scatter_decor(hall_pos: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1000 + current_stage
@@ -2153,29 +2242,6 @@ func _build_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
 
-	bar_hall = ProgressBar.new()
-	bar_hall.max_value = hall_max
-	bar_hall.value = hall_max
-	bar_hall.show_percentage = false
-	bar_hall.size = HALL_BAR_SIZE   # 위치는 매 프레임 회관 위로 옮긴다 (_update_hud)
-	bar_hall.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.25, 0.55, 0.95)
-	bar_hall.add_theme_stylebox_override("fill", fill)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.08, 0.08, 0.10, 0.85)
-	back.set_border_width_all(2)
-	back.border_color = Color(0, 0, 0, 0.9)
-	bar_hall.add_theme_stylebox_override("background", back)
-	lbl_hall = _make_label("", 19, Color(1, 1, 1))
-	lbl_hall.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_hall.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl_hall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lbl_hall.add_theme_constant_override("outline_size", 4)
-	lbl_hall.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-	bar_hall.add_child(lbl_hall)
-	hud_layer.add_child(bar_hall)
-
 	lbl_info = _make_label("", 20, Color(1, 1, 1))
 	lbl_info.position = Vector2(24, 24)
 	hud_layer.add_child(lbl_info)
@@ -2247,6 +2313,8 @@ func _build_menu() -> void:
 
 func _show_menu_page(page: String, world: int) -> void:
 	menu_page = page
+	if page != "upgrades":
+		refund_armed = false
 	menu_world = world
 	menu_layer.queue_free()
 	_build_menu()
@@ -2320,7 +2388,38 @@ func _build_upgrade_page(box: VBoxContainer) -> void:
 		var b := _make_button(text, _buy_upgrade.bind(key), disabled)
 		b.add_theme_font_size_override("font_size", 26)
 		box.add_child(b)
+	var spent := _spent_gems()
+	var refund_text := "정말 되돌릴까요? 한 번 더 누르세요" if refund_armed else "강화 되돌리기 (◆%d 돌려받기)" % spent
+	var rb := _make_button(refund_text, _refund_upgrades, spent == 0)
+	rb.add_theme_font_size_override("font_size", 24)
+	if refund_armed:
+		rb.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
+	box.add_child(rb)
 	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
+
+
+## 지금까지 강화에 쓴 보석 합계
+func _spent_gems() -> int:
+	var total := 0
+	for key in Data.UPGRADES:
+		var costs: Array = Data.UPGRADES[key].costs
+		for k in mini(int(upgrades.get(key, 0)), costs.size()):
+			total += int(costs[k])
+	return total
+
+
+## 강화를 전부 0단계로 되돌리고 쓴 보석을 다 돌려준다. 실수 방지로 두 번 눌러야 한다.
+func _refund_upgrades() -> void:
+	if not refund_armed:
+		refund_armed = true
+		_show_menu_page("upgrades", menu_world)
+		return
+	refund_armed = false
+	gems += _spent_gems()
+	for key in Data.UPGRADES:
+		upgrades[key] = 0
+	_save_progress()
+	_show_menu_page("upgrades", menu_world)
 
 
 ## 0.25 -> "0.25", 10.0 -> "10"
@@ -2337,6 +2436,7 @@ func _buy_upgrade(key: String) -> void:
 		return
 	gems -= int(costs[level])
 	upgrades[key] = level + 1
+	refund_armed = false
 	_save_progress()
 	_show_menu_page("upgrades", menu_world)
 
@@ -2359,18 +2459,6 @@ func _update_camera(delta: float) -> void:
 	var want := king.position + Vector3(0, 30, 15)
 	cam_base = cam_base.lerp(want, clampf(delta * 5.0, 0.0, 1.0))
 	cam.position = cam_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake
-
-
-## 회관 체력바를 회관 지붕 위 화면 위치로 옮긴다. 회관이 화면 밖이면 가장 가까운 화면 가장자리에 붙인다.
-func _place_hall_bar() -> void:
-	var vp := get_viewport().get_visible_rect().size
-	var p := Vector2(vp.x * 0.5, vp.y)
-	if not cam.is_position_behind(hall_top):
-		p = cam.unproject_position(hall_top)
-	var half := HALL_BAR_SIZE * 0.5
-	p.x = clampf(p.x, half.x + 8.0, vp.x - half.x - 8.0)
-	p.y = clampf(p.y, 120.0, vp.y - 40.0)   # 위쪽은 글자·코인 표시와 겹치지 않게 비운다
-	bar_hall.position = p - half
 
 
 ## 스테이지 버튼 오른쪽에 붙는 딱지. 새 탑은 초록 "새 탑 · 화살탑", 새 적은 빨강 "새 적 · 방패병".
@@ -2402,9 +2490,7 @@ func _new_is_tower(what: String) -> bool:
 func _update_hud() -> void:
 	lbl_coins.text = "● %d" % coins
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)
-	bar_hall.value = hall_hp
-	lbl_hall.text = "회관 %d" % hall_hp
-	_place_hall_bar()
+	_update_hall_bar()
 	lbl_info.text = "%s   회관 %d/%d   남은 %d초\n적 체력 %d   탑 +%d   공속 +%d%%   처치 %d" % [
 			_stage_id(current_stage), hall_hp, hall_max, maxi(0, int(float(stage.time) - elapsed)),
 			_hp_level(), tower_bonus, roundi(RATE_STEP * 100.0 * rate_bonus), kills]
