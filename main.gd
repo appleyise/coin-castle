@@ -44,6 +44,8 @@ static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터
 static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
+static var test_cam_at := Vector3.ZERO   # --camat=x:z : 카메라가 왕 대신 이 자리를 비춘다 (화면 찍기용)
+static var test_cam_on := false
 
 # 테스트용 명령줄 옵션. Godot 실행 명령 끝에 -- 를 쓰고 그 뒤에 붙인다. 예:
 #   Godot..._console.exe --headless --path . --fixed-fps 60 -- --stage=1-3 --bot --quit
@@ -71,7 +73,7 @@ static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 
 static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
 
-const VERSION := "v0.29"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.30"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
@@ -145,7 +147,13 @@ const HALL_BAR_BACK := 6.6         # 회관 문 쪽 끝에서 체력바까지 �
 const ARROW_EDGE := 56.0           # 아이템 화살표가 화면 가장자리에서 떨어진 거리(픽셀)
 
 # ───────────── 한꺼번에 그리기용 ─────────────
-const DYING_SLOTS := 96            # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
+const PILE_CELL := 0.8             # 코인 무더기: 바닥을 이 크기 칸으로 나눠 같은 칸의 코인을 위로 쌓는다
+const PILE_MAX := 30               # 한 무더기에 쌓이는 높이 한도(개). 넘는 코인은 맨 위에 겹쳐 그린다
+# 울타리 등급: 양쪽 탑의 단계 중 낮은 쪽을 따른다. [두께, 높이, 색] (1단계 나무, 2단계 돌, 3단계 금빛 돌)
+const FENCE_STYLES := [
+	[0.22, 1.0, Color(0.45, 0.30, 0.18)], [0.55, 1.5, Color(0.62, 0.63, 0.68)], [0.60, 1.7, Color(0.90, 0.68, 0.20)],
+]
+const DYING_SLOTS := 96           # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
 const FLASH_SLOTS := 160           # 동시에 보이는 섬광 수의 한도
 const DEATH_SECONDS := 0.17        # 쓰러진 적이 튕겨 오르며 사라지는 시간
 const FLASH_SECONDS := 0.18        # 섬광이 커지며 사라지는 시간
@@ -247,7 +255,11 @@ var unit_kinds: Array = []         # 적 종류 이름 (stages.gd UNITS의 순�
 var unit_mm: Array = []            # 종류별 MultiMesh
 var unit_alive := PackedInt32Array()   # 이번 프레임에 종류별로 그린 살아 있는 적 수
 var dying: Array = []              # 쓰러지는 연출 중인 쫄몹 {ki, from, to, sc, rot, t}
-var coin_mm: MultiMesh
+var coin_mm: MultiMesh             # 날아가는·끌려오는 코인
+var pile_mm: MultiMesh             # 바닥에 쌓인 코인
+var pile_heights := {}             # 이번 프레임에 바닥 칸마다 쌓은 코인 수 (칸 번호 -> 개수)
+var hall_fence: Node3D             # 회관 둘레 울타리 (건설 칸을 다 지으면 생긴다)
+var hall_fence_tier := 0           # 지금 회관 울타리 등급 (0 = 없음, 1 나무, 2 돌, 3 금)
 var coin_mat: ShaderMaterial
 var coin_serial := 0               # 코인마다 도는 각도를 다르게 하려고 센다
 var flash_mm: MultiMesh
@@ -507,6 +519,10 @@ func _parse_test_args() -> void:
 			test_overrides[kv[0]] = float(kv[1])
 		elif arg.begins_with("--seed="):
 			test_seed = int(arg.substr(7))
+		elif arg.begins_with("--camat="):
+			var cv := arg.substr(8).split(":")
+			test_cam_at = Vector3(float(cv[0]), 0, float(cv[1]))
+			test_cam_on = true
 		elif arg == "--endless":
 			endless = true
 		elif arg == "--perf":
@@ -1377,6 +1393,7 @@ func _drop_coin(pos: Vector3) -> void:
 		"landed": false,
 		"age": 0.0,
 		"basis": Basis(Vector3.UP, coin_serial * 1.7),   # 코인마다 다른 각도에서 돌기 시작한다
+		"jit": Vector3(cos(coin_serial * 2.4), 0.0, sin(coin_serial * 2.4)) * 0.13,   # 무더기 안에서 살짝 어긋나게 (난수를 쓰지 않는다)
 	})
 
 
@@ -1576,7 +1593,9 @@ func _rate_pos(s: Dictionary) -> Vector3:
 
 func _update_coins(delta: float) -> void:
 	var target := king.position + Vector3(0, 0.8, 0)
-	var drawn := 0
+	var drawn := 0    # 날아가거나 끌려오는 코인 (세워서 빙글 돈다)
+	var piled := 0    # 바닥에 놓인 코인 (눕혀서 쌓는다)
+	pile_heights.clear()
 	for i in range(coin_list.size() - 1, -1, -1):
 		var c: Dictionary = coin_list[i]
 		var pos: Vector3 = c.pos
@@ -1594,6 +1613,7 @@ func _update_coins(delta: float) -> void:
 				pos.y = 0.25
 				c.landed = true
 			c.pos = pos
+		var pulled := false
 		if age >= 0.25:
 			var d := pos.distance_to(target)
 			if d < COIN_PICKUP_RANGE:
@@ -1602,11 +1622,26 @@ func _update_coins(delta: float) -> void:
 				continue
 			elif d < COIN_PULL_RANGE:
 				c.landed = true
+				pulled = true
 				pos = pos.move_toward(target, 10.0 * delta)
 				c.pos = pos
-		coin_mm.set_instance_transform(drawn, Transform3D(c.basis, pos))
-		drawn += 1
+		if c.landed and not pulled:
+			# 무더기: 바닥을 PILE_CELL 크기 칸으로 나눠, 같은 칸에 놓인 코인은 눕혀서 위로 쌓아 그린다.
+			# 그리는 자리만 바꾼다. 줍는 판정은 여전히 c.pos로 하므로 규칙은 그대로다.
+			var cx := floori(pos.x / PILE_CELL)
+			var cz := floori(pos.z / PILE_CELL)
+			var key := cx * 4096 + cz
+			var h: int = pile_heights.get(key, 0)
+			pile_heights[key] = h + 1
+			var jit: Vector3 = c.jit
+			pile_mm.set_instance_transform(piled, Transform3D(c.basis, Vector3(
+					(cx + 0.5) * PILE_CELL + jit.x, 0.07 + 0.09 * mini(h, PILE_MAX), (cz + 0.5) * PILE_CELL + jit.z)))
+			piled += 1
+		else:
+			coin_mm.set_instance_transform(drawn, Transform3D(c.basis, pos))
+			drawn += 1
 	coin_mm.visible_instance_count = drawn
+	pile_mm.visible_instance_count = piled
 	coin_mat.set_shader_parameter("spin", elapsed * 5.0)   # 모든 코인이 같은 속도로 돈다 (도는 계산은 셰이더가 한다)
 
 
@@ -1863,6 +1898,7 @@ func _refresh_fences() -> void:
 	for node in fences:
 		node.queue_free()
 	fences.clear()
+	var lowest := FENCE_STYLES.size()   # 지금 서 있는 울타리 중 가장 낮은 등급
 	var done := {}
 	for i in towers.size():
 		var best := -1
@@ -1882,17 +1918,62 @@ func _refresh_fences() -> void:
 		done[key] = true
 		var a: Vector3 = towers[i].pos
 		var b: Vector3 = towers[best].pos
-		var stone: bool = towers[i].level >= 2 and towers[best].level >= 2
-		var h := 1.5 if stone else 1.0
-		var seg := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.55 if stone else 0.22, h, a.distance_to(b))
-		seg.mesh = sm
-		seg.material_override = _mat(Color(0.62, 0.63, 0.68) if stone else Color(0.45, 0.30, 0.18))
+		# 등급 = 양쪽 탑 단계 중 낮은 쪽 (둘 다 2단계면 돌벽, 둘 다 3단계면 금빛 벽)
+		var tier := clampi(mini(int(towers[i].level), int(towers[best].level)), 1, FENCE_STYLES.size())
+		lowest = mini(lowest, tier)
+		var seg := _fence_segment(a, b, tier)
 		add_child(seg)
-		var up := Vector3(0, h * 0.5, 0)
-		seg.look_at_from_position((a + b) * 0.5 + up, b + up, Vector3.UP)
 		fences.append(seg)
+	# 회관 둘레 울타리: 건설 칸을 다 지었으면, 울타리 중 가장 낮은 등급으로 두른다 (전부 돌이어야 돌, 전부 금이어야 금)
+	var all_built := not fences.is_empty()
+	for p in plots:
+		if p.kind == "build":
+			all_built = false
+	if all_built and lowest != hall_fence_tier:
+		_build_hall_fence(lowest)
+
+
+## 울타리 한 구간 (a에서 b까지). tier = 1 나무 / 2 돌 / 3 금빛 돌
+func _fence_segment(a: Vector3, b: Vector3, tier: int) -> MeshInstance3D:
+	var style: Array = FENCE_STYLES[tier - 1]
+	var h: float = style[1]
+	var seg := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(style[0], h, a.distance_to(b))
+	seg.mesh = sm
+	seg.material_override = _mat(style[2])
+	var up := Vector3(0, h * 0.5, 0)
+	seg.look_at_from_position((a + b) * 0.5 + up, b + up, Vector3.UP)
+	return seg
+
+
+## 회관을 옆과 뒤에서 감싸는 울타리 (ㄷ자). 적이 들어오는 앞쪽은 열어 둔다. 등급이 오르면 새로 짓는다.
+func _build_hall_fence(tier: int) -> void:
+	if hall_fence != null:
+		hall_fence.queue_free()
+	var first_time := hall_fence_tier == 0
+	hall_fence_tier = tier
+	var pts: PackedVector3Array = lanes[0].pts
+	hall_fence = Node3D.new()
+	hall_fence.position = pts[pts.size() - 1]
+	add_child(hall_fence)
+	var style: Array = FENCE_STYLES[tier - 1]
+	var x := 4.4
+	var front := 1.2
+	var back := 5.5
+	var corners := [Vector3(-x, 0, front), Vector3(-x, 0, back), Vector3(x, 0, back), Vector3(x, 0, front)]
+	for k in corners.size():
+		if k > 0:
+			hall_fence.add_child(_fence_segment(corners[k - 1], corners[k], tier))
+		var post := MeshInstance3D.new()   # 모서리 기둥
+		post.mesh = _box(float(style[0]) + 0.35, float(style[1]) + 0.35, float(style[0]) + 0.35)
+		post.material_override = _mat((style[2] as Color).darkened(0.12))
+		post.position = corners[k] + Vector3(0, (float(style[1]) + 0.35) * 0.5, 0)
+		hall_fence.add_child(post)
+	hall_fence.scale = Vector3(1, 0.1, 1)
+	create_tween().tween_property(hall_fence, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var names := ["나무 울타리", "돌벽", "금빛 성벽"]
+	_show_notice(("마을 완성! 회관에 %s" if first_time else "회관 울타리가 %s으로") % names[tier - 1], 1.5)
 
 
 func _towers_attack(delta: float) -> void:
@@ -2410,7 +2491,7 @@ func _ball(r: float, seg: int = 10) -> SphereMesh:
 
 
 ## 졸병 모형 (말판 위의 체스 말 같은 모양). 높이 약 0.7, 앞이 +z.
-func _pawn_mesh(body: Color, helmet: Color, extra: String) -> ArrayMesh:
+func _pawn_parts(body: Color, helmet: Color, extra: String) -> Array:
 	var skin := Color(0.93, 0.78, 0.62)
 	var parts := [
 		[_cyl(0.26, 0.28, 0.06, 12), Vector3(0, -0.32, 0), Color(0.30, 0.25, 0.20)],   # 받침
@@ -2436,7 +2517,22 @@ func _pawn_mesh(body: Color, helmet: Color, extra: String) -> ArrayMesh:
 	elif extra == "horns":
 		parts.append([_cyl(0.0, 0.05, 0.18, 6), Vector3(-0.12, 0.40, 0), Color(0.95, 0.90, 0.80)])
 		parts.append([_cyl(0.0, 0.05, 0.18, 6), Vector3(0.12, 0.40, 0), Color(0.95, 0.90, 0.80)])
-	return _compose(parts)
+	return parts
+
+
+func _pawn_mesh(body: Color, helmet: Color, extra: String) -> ArrayMesh:
+	return _compose(_pawn_parts(body, helmet, extra))
+
+
+## 작은 졸병 여럿을 한 덩어리로 묶은 모형 (병영의 병사 한 "명"이 작은 부대처럼 보이게. 보이는 것만 바뀐다).
+## offsets = 한 명씩 설 자리, size = 한 명의 크기 배수
+func _squad_mesh(body: Color, helmet: Color, extra: String, offsets: Array, size: float) -> ArrayMesh:
+	var all := []
+	for off in offsets:
+		for part in _pawn_parts(body, helmet, extra):
+			var at: Vector3 = part[1]
+			all.append([part[0], off + at * size, part[2], Vector3.ONE * size])
+	return _compose(all)
 
 
 ## 나무 한 그루 (줄기 + 뾰족한 잎 두 겹)
@@ -2469,7 +2565,9 @@ func _build_shared_resources() -> void:
 	mesh_ball.height = 2.0
 	mesh_ball.radial_segments = 16
 	mesh_ball.rings = 8
-	mesh_soldier = _pawn_mesh(Color(0.25, 0.45, 0.95), Color(0.78, 0.80, 0.85), "spear")
+	# 병사: 작은 창병 셋이 한 조 (세모꼴). 병영 하나에 최대 9조 = 27명이 둘러선다
+	mesh_soldier = _squad_mesh(Color(0.25, 0.45, 0.95), Color(0.78, 0.80, 0.85), "spear",
+			[Vector3(0, -0.1, 0.30), Vector3(-0.28, -0.1, -0.18), Vector3(0.28, -0.1, -0.18)], 0.7)
 	mesh_knight = _pawn_mesh(Color(0.78, 0.79, 0.84), Color(0.95, 0.78, 0.30), "shield")   # 기사: 은빛 갑옷 + 금 투구 + 방패
 	mat_white = _unshaded(Color(1, 1, 1))
 	mat_ice = _mat(Color(0.55, 0.8, 1.0))
@@ -2496,6 +2594,7 @@ func _build_shared_resources() -> void:
 	coin_mat.shader = Shader.new()
 	coin_mat.shader.code = COIN_SHADER
 	coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, coin_mat, false, false)
+	pile_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, mat_coin, false, false)
 	# 섬광: 공 하나를 색·크기만 바꿔 가며 그린다 (색은 묶음 안의 번호마다 따로 준다)
 	var flash_mat := _unshaded(Color(1, 1, 1))
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -3131,7 +3230,7 @@ func _update_camera(delta: float) -> void:
 	# 세로 화면은 좌우가 좁으니 시야각을 넓힌다
 	var vp := get_viewport().get_visible_rect().size
 	cam.fov = 60.0 if vp.x < vp.y else 42.0
-	var want := king.position + Vector3(0, 30, 15)
+	var want := (test_cam_at if test_cam_on else king.position) + Vector3(0, 30, 15)   # --camat=x:z 이면 그 자리를 비춘다 (화면 찍기용)
 	cam_base = cam_base.lerp(want, clampf(delta * 5.0, 0.0, 1.0))
 	cam.position = cam_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake
 
