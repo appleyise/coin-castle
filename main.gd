@@ -44,6 +44,7 @@ static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터
 static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
+static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
 static var test_cam_at := Vector3.ZERO   # --camat=x:z : 카메라가 왕 대신 이 자리를 비춘다 (화면 찍기용)
 static var test_cam_on := false
 
@@ -59,6 +60,7 @@ static var test_cam_on := false
 #   --shot=경로   잠시 뒤 화면을 PNG로 저장하고 종료 (--headless 없이). --page=upgrades 와 같이 쓰면 강화 화면
 #   --seed=N      난수 씨앗 고정. --fixed-fps 60과 같이 쓰면 같은 판이 그대로 다시 나온다 (RESULT 줄이 글자까지 같다).
 #                 로직을 안 바꾸는 정리·최적화를 한 뒤에는 고치기 전후의 RESULT 줄을 diff로 비교한다
+#   --hard        어려움 판으로 (--endless와 같이 쓰지 않는다)
 #   --perf        판이 끝날 때 PERF 한 줄: 프레임당 스크립트 시간(avg_ms, --headless에서만 믿을 만하다),
 #                 최대 적·코인 수, 그리기 명령 수(peak_draws, 창을 띄워야 나온다), 노드 수
 # 10개를 한 번에 돌리려면 tools/run_all.sh (Git Bash에서: sh tools/run_all.sh)
@@ -73,11 +75,11 @@ static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 
 static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
 
-const VERSION := "v0.30"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.31"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
-const SAVE_VERSION := 1   # v0.28: [settings] sound 추가 (없으면 켜짐으로 읽으므로 번호는 그대로)
+const SAVE_VERSION := 2   # v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음)
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
 const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
@@ -318,6 +320,9 @@ var sound_on := true              # 소리 켜짐 여부. 저장 파일 [setting
 var shadows_on := true            # 그림자 켜짐 여부. 저장 파일 [settings] shadows. 폰에서 느리면 끈다
 var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 번호(0부터) -> 버틴 시간(초). 저장 파일 [endless]
 var endless_boss_at := 0.0        # 끝없는 판: 스테이지에 적힌 보스가 다 나온 뒤 다음 보스가 나올 시각
+var hard_stars := {}              # 어려움 판 별: 스테이지 번호(0부터) -> 1~3 (없으면 안 깸). 저장 파일 [hard]
+var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
+var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다: 다음 칸 처리 때 남은 건설 칸을 닫는다
 
 # HUD
 var hud_layer: CanvasLayer
@@ -360,10 +365,12 @@ func _ready() -> void:
 	stage = Data.STAGES[current_stage].duplicate()
 	for key in test_overrides:
 		stage[key] = test_overrides[key]
-	# 영구 강화 반영
-	hall_max = int(stage.hall_hp) + int(_upgrade_value("hall_hp"))
+	if hard:
+		rules = Data.HARD[current_stage]
+	# 영구 강화 반영 (어려움 판 조건이 있으면 그 위에 덮는다)
+	hall_max = maxi(1, roundi((int(stage.hall_hp) + int(_upgrade_value("hall_hp"))) * float(rules.get("hall", 1.0))))
 	hall_hp = hall_max
-	coins = int(_upgrade_value("start_coins"))
+	coins = int(rules.get("start_coins", _upgrade_value("start_coins")))
 	king_hits = KING_MAX_HITS + int(_upgrade_value("king_hits"))
 	king_speed = KING_SPEED + _upgrade_value("king_speed")
 	pay_mult = 1.0 + _upgrade_value("pay_speed") / 100.0
@@ -373,8 +380,11 @@ func _ready() -> void:
 	_build_lanes()
 	_build_world()
 	_build_king()
-	_add_knights(int(_upgrade_value("knights")))
+	if not rules.has("no_knights"):
+		_add_knights(int(_upgrade_value("knights")))
 	for def in stage.plots:
+		if str(def[3]) == str(rules.get("ban", "")):
+			continue   # 어려움 판: 이 탑 종류는 칸이 없다
 		_make_plot(Vector3(def[0], 0, def[1]), int(def[2]), "build", str(def[3]), null)
 	_make_plot(stage.star, STAR_COST, "star", "", null)
 	_make_plot(_rate_pos(stage), RATE_COST, "rate", "", null)
@@ -390,6 +400,8 @@ func _ready() -> void:
 		_show_notice(intro, 2.0)
 	else:
 		_show_notice(intro + "\n\n화면을 누르고 끌어서 이동", 3.0)
+	if hard:
+		_show_notice("%s  %s  (어려움)\n%s" % [_stage_id(current_stage), stage.name, _rules_text(rules)], 3.5)
 	if endless:
 		_show_notice("%s  %s\n끝없는 판: 회관이 무너질 때까지" % [_stage_id(current_stage), stage.name], 3.0)
 		var last_boss := 0.0
@@ -525,6 +537,8 @@ func _parse_test_args() -> void:
 			test_cam_on = true
 		elif arg == "--endless":
 			endless = true
+		elif arg == "--hard":
+			hard = true
 		elif arg == "--perf":
 			test_perf = true
 		elif arg == "--validate":
@@ -600,6 +614,25 @@ func _validate_stages() -> void:
 				if d < 3.2:
 					print("  %s: %s 와 %s 칸이 %.1f로 겹친다" % [_stage_id(si), spots[i][0], spots[j][0], d])
 					problems += 1
+	# 어려움 판 조건: 개수, 조건 이름, 금지한 탑이 그 맵에 있는지, 탑 개수 제한이 칸 수보다 작은지
+	if Data.HARD.size() != Data.STAGES.size():
+		print("  HARD가 %d개, STAGES가 %d개다" % [Data.HARD.size(), Data.STAGES.size()])
+		problems += 1
+	for si in mini(Data.HARD.size(), Data.STAGES.size()):
+		var r: Dictionary = Data.HARD[si]
+		var types: Array = []
+		for def in Data.STAGES[si].plots:
+			types.append(str(def[3]))
+		for key in r:
+			if not Data.HARD_RULES.has(key):
+				print("  %s: 어려움 조건 \"%s\"가 HARD_RULES에 없다" % [_stage_id(si), key])
+				problems += 1
+		if r.has("ban") and (not types.has(str(r.ban)) or types.count(str(r.ban)) == types.size()):
+			print("  %s: 어려움 금지 탑 \"%s\"가 맵에 없거나 칸이 전부 그 탑이다" % [_stage_id(si), r.ban])
+			problems += 1
+		if r.has("max_towers") and int(r.max_towers) >= types.size():
+			print("  %s: 어려움 탑 개수 제한 %d가 칸 수 %d보다 작지 않다" % [_stage_id(si), r.max_towers, types.size()])
+			problems += 1
 	print("VALIDATE %d stages, %d problems" % [Data.STAGES.size(), problems])
 
 
@@ -682,6 +715,10 @@ func _load_progress() -> void:
 		if best > 0:
 			endless_best[i] = best
 	for i in Data.STAGES.size():
+		var hs := clampi(int(cfg.get_value("hard", str(i), 0)), 0, 3)   # v0.31부터. 옛 파일에는 없다 (= 안 깸)
+		if hs > 0:
+			hard_stars[i] = hs
+	for i in Data.STAGES.size():
 		var st := clampi(int(cfg.get_value("stars", str(i), 0)), 0, 3)
 		if st == 0 and i < cleared:
 			st = 1   # v0.22까지의 저장 파일: 별이 없었다. 깬 스테이지는 별 1개로 옮긴다
@@ -714,6 +751,8 @@ func _save_progress() -> void:
 	for i in stars:
 		if int(stars[i]) > 0:
 			cfg.set_value("stars", str(i), stars[i])
+	for i in hard_stars:
+		cfg.set_value("hard", str(i), hard_stars[i])
 	for key in upgrades:
 		cfg.set_value("upgrades", key, upgrades[key])
 	cfg.save(SAVE_PATH)
@@ -722,6 +761,29 @@ func _save_progress() -> void:
 ## 열려 있는 스테이지 수 (깬 것 + 다음 하나)
 func _unlocked_count() -> int:
 	return mini(cleared + 1, Data.STAGES.size())
+
+
+## 어려움 판 i가 열렸나: 보통으로 깼고, 어려움 바로 앞 판을 깼다 (어려움 1-1은 보통 1-1만 깨면 된다)
+func _hard_open(i: int) -> bool:
+	if i >= Data.STAGES.size() or i >= cleared:
+		return false
+	return i == 0 or int(hard_stars.get(i - 1, 0)) > 0
+
+
+## 도전 조건 목록 -> "적 속도 x1.3 · 탑 5개까지" (문구는 stages.gd HARD_RULES)
+func _rules_text(r: Dictionary) -> String:
+	var parts: Array = []
+	for key in r:
+		var v: Variant = r[key]
+		var shown := ""
+		if v is String:
+			shown = str(Data.TOWERS[v].label) if Data.TOWERS.has(v) else str(v)
+		elif v is float:
+			shown = _fmt_amount(v)
+		else:
+			shown = str(v)
+		parts.append(str(Data.HARD_RULES[key].text).replace("%s", shown))
+	return " · ".join(parts)
 
 
 ## 강화 key가 지금 단계에서 더해주는 양
@@ -870,7 +932,18 @@ func _end_game(won: bool) -> void:
 	var has_next := current_stage + 1 < Data.STAGES.size()
 	var text := ""
 	var earned := 0
-	if won:
+	if won and hard:
+		var had := int(hard_stars.get(current_stage, 0))
+		var first_clear := had == 0
+		var got := _star_count()
+		earned = int(_gem_reward(current_stage, first_clear) * Data.HARD_GEM_MULT)
+		var star_gems := maxi(0, got - had) * Data.GEM_PER_STAR
+		hard_stars[current_stage] = maxi(got, had)
+		earned += star_gems
+		text = "어려움 클리어!\n%s\n처치 %d · 남은 회관 체력 %d" % [_star_text(got), kills, hall_hp]
+		text += "\n\n보석 +%d%s%s" % [earned, "  (어려움 2배, 첫 클리어 2배)" if first_clear else "  (어려움 2배)",
+				("  (새 별 +%d)" % star_gems) if star_gems > 0 else ""]
+	elif won:
 		var first_clear := current_stage >= cleared
 		earned = _gem_reward(current_stage, first_clear)
 		cleared = maxi(cleared, current_stage + 1)
@@ -900,7 +973,7 @@ func _end_game(won: bool) -> void:
 			text += "\n최고 기록 %d초" % best
 		text += "\n\n보석 +%d" % earned
 	else:
-		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time))
+		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (Data.HARD_GEM_MULT if hard else 1.0))
 		text = "마을 회관이 무너졌습니다\n%d초 버팀 · 처치 %d" % [int(elapsed), kills]
 		text += "\n\n보석 +%d" % earned
 	if houses_built > 0:
@@ -913,7 +986,7 @@ func _end_game(won: bool) -> void:
 	if test_mode:
 		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else ""))
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else ""))
 		if test_perf and perf.frames > 0:
 			print("PERF %s frames=%d avg_ms=%.2f max_ms=%.2f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
 					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms,
@@ -922,7 +995,7 @@ func _end_game(won: bool) -> void:
 			get_tree().quit()
 	_end_tutorial()
 	(snd_win if won else snd_lose).play()
-	_build_end_overlay(text, won and has_next and not endless)
+	_build_end_overlay(text, won and has_next and not endless and (not hard or _hard_open(current_stage + 1)))
 
 
 func _total_tower_levels() -> int:
@@ -1021,6 +1094,8 @@ func _hp_level() -> int:
 		# 끝없는 판: 원래 스테이지 시간을 넘기면 넘긴 시간의 제곱으로 더 오른다 (언젠가는 반드시 무너지게)
 		var over := (elapsed - float(stage.time)) / ENDLESS_RAMP
 		level += int(over * over)
+	if rules.has("hp"):
+		level = ceili(level * float(rules.hp))   # 어려움 판. 왕·기사·횃불 피해도 이 값이라 쫄몹은 여전히 한 방. 탑만 힘들어진다
 	return level
 
 
@@ -1098,7 +1173,7 @@ func _spawn_unit(lane: Dictionary, kind: String, dist: float, side: float) -> vo
 	var e := {
 		"lane": lane, "dist": dist, "seg": 1, "hp": hp, "max_hp": hp,
 		"side": side, "phase": randf_range(0.0, TAU), "flash": 0.0, "slow": 0.0,
-		"speed": float(unit.speed), "boss": false, "dead": false,
+		"speed": float(unit.speed) * float(rules.get("speed", 1.0)), "boss": false, "dead": false,
 		"kind": kind, "ki": unit_kinds.find(kind), "unit": unit, "hp_mult": float(unit.hp_mult), "shape": unit.shape,
 		"big": unit.has("big"),       # 투석기가 먼저 노린다
 		"turns": unit.has("extra"),   # 방패·말처럼 앞뒤가 있는 모형은 가는 방향을 본다
@@ -1110,14 +1185,14 @@ func _spawn_unit(lane: Dictionary, kind: String, dist: float, side: float) -> vo
 
 func _spawn_boss(lane_idx: int) -> void:
 	var lane: Dictionary = lanes[mini(lane_idx, lanes.size() - 1)]
-	var hp := BOSS_HP_PER_LEVEL * _hp_level()
+	var hp := roundi(BOSS_HP_PER_LEVEL * _hp_level() * float(rules.get("boss_hp", 1.0)))
 	var node := MeshInstance3D.new()
 	node.mesh = mesh_boss
 	add_child(node)
 	var e := {
 		"lane": lane, "dist": 0.0, "seg": 1, "hp": hp, "max_hp": hp,
 		"side": 0.0, "phase": 0.0, "flash": 0.0, "slow": 0.0,
-		"speed": BOSS_SPEED, "boss": true, "dead": false,
+		"speed": BOSS_SPEED * float(rules.get("speed", 1.0)), "boss": true, "dead": false,
 		"kind": "boss", "ki": -1, "unit": {}, "hp_mult": 1.0, "shape": Vector3.ONE,
 		"big": true, "turns": false,
 		"pos": _lane_pos(lane, 0.0, 0.0), "scale": Vector3.ONE, "node": node,
@@ -1321,6 +1396,10 @@ func _kill_enemy(idx: int, hit_from: Vector3) -> void:
 		pending_splits.append([e.lane, e.dist, e.unit.split_into])
 		_spawn_flash(p, 2.0, Color(0.8, 0.3, 0.9, 0.7), false)
 	var coin_count := BOSS_COINS if is_boss else int(ceil(float(e.max_hp) / 2.0))
+	if rules.has("hp") or rules.has("coins"):
+		# 어려움 판: 체력 배수만큼 나눠 보통 판과 같은 코인으로 맞춘 뒤 "코인" 조건을 곱한다
+		var cm := float(rules.get("coins", 1.0))
+		coin_count = roundi(BOSS_COINS * cm) if is_boss else maxi(1, ceili(float(e.max_hp) / 2.0 / float(rules.get("hp", 1.0)) * cm))
 	e.dead = true
 	enemies.remove_at(idx)
 	kills += 1
@@ -1717,6 +1796,9 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 
 
 func _update_plots(delta: float) -> void:
+	if close_builds:
+		close_builds = false
+		_close_build_plots()
 	for i in range(plots.size() - 1, -1, -1):
 		var p: Dictionary = plots[i]
 		var on_plot: bool = Vector2(king.position.x - p.pos.x, king.position.z - p.pos.z).length() < PLOT_RADIUS
@@ -1770,6 +1852,8 @@ func _update_plots(delta: float) -> void:
 		var tower: Dictionary
 		if p.kind == "build":
 			tower = _build_tower(p.pos, p.type, p.cost)
+			if rules.has("max_towers") and towers.size() >= int(rules.max_towers):
+				close_builds = true   # 남은 건설 칸은 이 반복이 끝난 뒤 닫는다 (도는 중에 목록을 지우지 않게)
 		else:
 			tower = p.tower
 			_upgrade_tower(tower)
@@ -1777,6 +1861,16 @@ func _update_plots(delta: float) -> void:
 			var next_cost: int = tower.base_cost * (2 if tower.level == 1 else 4)
 			_make_plot(tower.pos, next_cost, "upgrade", tower.type, tower)
 		_refresh_fences()
+
+
+## 어려움 판 "탑 N개까지": 다 지었으면 남은 건설 칸을 없앤다 (이미 지은 탑의 강화 칸은 남는다)
+func _close_build_plots() -> void:
+	for i in range(plots.size() - 1, -1, -1):
+		if plots[i].kind == "build":
+			plots[i].node.queue_free()
+			plots.remove_at(i)
+	_show_notice("탑 %d개를 다 지었습니다\n남은 칸은 닫힙니다 (강화는 됩니다)" % towers.size(), 2.0)
+	_refresh_fences()
 
 
 # ───────────── 탑 ─────────────
@@ -3077,12 +3171,19 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	nxt.custom_minimum_size = Vector2(88, 72)
 	row.add_child(nxt)
 	box.add_child(row)
-	# 보통 판 / 끝없는 판 바꾸기
-	var mode_btn := _make_button("끝없는 판 (깬 스테이지에서 얼마나 버티나)" if endless else "보통 판 (누르면 끝없는 판)", _toggle_endless, false)
+	# 보통 판 -> 어려움 판 -> 끝없는 판 -> 보통 판 ... (누를 때마다 바뀐다)
+	var mode_text := "보통 판 (누르면 어려움)"
+	if hard:
+		mode_text = "어려움 판 (조건이 붙음, 보석 2배)"
+	elif endless:
+		mode_text = "끝없는 판 (깬 스테이지에서 얼마나 버티나)"
+	var mode_btn := _make_button(mode_text, _cycle_mode, false)
 	mode_btn.custom_minimum_size = Vector2(480, 60)
 	mode_btn.add_theme_font_size_override("font_size", 24)
 	if endless:
 		mode_btn.add_theme_color_override("font_color", Color(1.0, 0.80, 0.45))
+	elif hard:
+		mode_btn.add_theme_color_override("font_color", Color(1.0, 0.55, 0.55))
 	box.add_child(mode_btn)
 	# 이 월드의 스테이지 5칸
 	for k in Data.STAGES_PER_WORLD:
@@ -3102,9 +3203,21 @@ func _build_stage_page(box: VBoxContainer) -> void:
 				var best := int(endless_best.get(i, 0))
 				disabled = int(stars.get(i, 0)) == 0   # 보통 판으로 먼저 깨야 열린다
 				text = "%s %s   %s" % [_stage_id(i), s.name, "(먼저 깨야 열림)" if disabled else (("최고 %d초" % best) if best > 0 else "기록 없음")]
+		if hard and i < Data.STAGES.size():
+			# 어려움 판: 별은 따로 센다. 두 번째 줄에 도전 조건
+			disabled = not _hard_open(i)
+			var why := ""
+			if i >= cleared:
+				why = "  (보통 먼저)"
+			elif disabled:
+				why = "  (앞 판 먼저)"
+			text = "%s %s %s%s\n   %s" % [_stage_id(i), _star_text(int(hard_stars.get(i, 0))), Data.STAGES[i].name, why, _rules_text(Data.HARD[i])]
 		var btn := _make_button(text, _start_stage.bind(i), disabled)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if not endless and i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
+		if hard:
+			btn.add_theme_font_size_override("font_size", 25)
+			btn.custom_minimum_size = Vector2(480, 96)
+		if not endless and not hard and i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
 			btn.add_child(_new_badge(str(Data.STAGES[i]["new"])))
 		box.add_child(btn)
 	box.add_child(_make_button("◆ 강화", _show_menu_page.bind("upgrades", menu_world), false))
@@ -3265,8 +3378,9 @@ func _update_hud() -> void:
 	lbl_coins.text = "● %d" % coins
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)
 	_update_hall_bar()
-	lbl_info.text = "%s   회관 %d/%d   %s %d초\n적 체력 %d   탑 +%d   공속 +%d%%   처치 %d" % [
-			_stage_id(current_stage), hall_hp, hall_max, "버틴" if endless else "남은", int(elapsed) if endless else maxi(0, int(float(stage.time) - elapsed)),
+	var cap := ("   탑 %d/%d" % [towers.size(), int(rules.max_towers)]) if rules.has("max_towers") else ""
+	lbl_info.text = "%s%s   회관 %d/%d   %s %d초\n적 체력 %d   탑 +%d   공속 +%d%%   처치 %d" % [
+			"어려움 " if hard else "", _stage_id(current_stage) + cap, hall_hp, hall_max, "버틴" if endless else "남은", int(elapsed) if endless else maxi(0, int(float(stage.time) - elapsed)),
 			_hp_level(), tower_bonus, roundi(RATE_STEP * 100.0 * rate_bonus), kills]
 
 
@@ -3411,6 +3525,13 @@ func _toggle_shadows() -> void:
 	_save_progress()
 
 
-func _toggle_endless() -> void:
-	endless = not endless
+## 홈 화면 모드 버튼: 보통 -> 어려움 -> 끝없는 판 -> 보통
+func _cycle_mode() -> void:
+	if not hard and not endless:
+		hard = true
+	elif hard:
+		hard = false
+		endless = true
+	else:
+		endless = false
 	_show_menu_page("stages", menu_world)
