@@ -56,6 +56,7 @@ static var test_cam_on := false
 #   --validate    모든 스테이지의 칸 배치를 검사하고 종료
 #   --upgrades=N  모든 영구 강화를 N단계로 놓고 시작 (기본 0. 저장 파일은 읽지도 쓰지도 않는다)
 #   --upg=키:N    강화 하나만 N단계로 (예: --upg=knights:2). --upgrades와 같이 쓰면 이쪽이 우선
+#   --rule=키:값  (--hard와 같이) 어려움 판 조건 하나를 바꿔서 시작. 예: --rule=hp:2.0 --rule=speed:-
 #   --set=키:값   그 스테이지의 숫자 하나를 바꿔서 시작. 예: --set=hp_ramp:10 --set=row_end:0.15
 #   --shot=경로   잠시 뒤 화면을 PNG로 저장하고 종료 (--headless 없이). --page=upgrades 와 같이 쓰면 강화 화면
 #   --seed=N      난수 씨앗 고정. --fixed-fps 60과 같이 쓰면 같은 판이 그대로 다시 나온다 (RESULT 줄이 글자까지 같다).
@@ -71,11 +72,12 @@ static var test_bot := false
 static var test_quit := false
 static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
+static var test_rule_overrides := {}  # --rule=hp:2.0 처럼 어려움 판 조건 하나를 바꿔서 돌려볼 때 (값 - 는 빼기)
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
 
-const VERSION := "v0.31"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.32"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const SAVE_PATH := "user://save.cfg"
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
@@ -366,7 +368,12 @@ func _ready() -> void:
 	for key in test_overrides:
 		stage[key] = test_overrides[key]
 	if hard:
-		rules = Data.HARD[current_stage]
+		rules = Data.HARD[current_stage].duplicate()
+		for key in test_rule_overrides:   # --rule=키:값 (어려움 배율 맞출 때만)
+			if str(test_rule_overrides[key]) == "-":
+				rules.erase(key)
+			else:
+				rules[key] = test_rule_overrides[key]
 	# 영구 강화 반영 (어려움 판 조건이 있으면 그 위에 덮는다)
 	hall_max = maxi(1, roundi((int(stage.hall_hp) + int(_upgrade_value("hall_hp"))) * float(rules.get("hall", 1.0))))
 	hall_hp = hall_max
@@ -523,6 +530,9 @@ func _parse_test_args() -> void:
 			menu_page = arg.substr(7)
 		elif arg.begins_with("--shot="):
 			_take_screenshot_later(arg.substr(7))
+		elif arg.begins_with("--rule="):
+			var rv := arg.substr(7).split(":")
+			test_rule_overrides[rv[0]] = rv[1] if (rv[1] == "-" or not rv[1].is_valid_float()) else float(rv[1])
 		elif arg.begins_with("--upg="):
 			var uv := arg.substr(6).split(":")
 			test_upg_overrides[uv[0]] = int(uv[1])
