@@ -15,7 +15,7 @@ Claude Code는 세션을 시작할 때 "새 항목"을 확인해 준기님께 �
 - [2026-11-29] 플레이 피드백: 스킨 바꿔 끼우기(왕, 종자, 적, 탑). 수익 모델로 쓴다 — 업적을 깨면 얻는 무료 스킨 1~2개, 나머지는 유료 스킨. 지금 모형이 `_compose()`의 [도형, 위치, 색] 목록이라 색·부품 목록을 갈아끼우는 구조로 만들 수 있음 — 상태: 준기님 확정(우선순위 낮음, 시점 미정)
 - [2026-11-29] 소리 후보·라이선스 기준·BGM 방침을 `research-audio.md`에 정리함. 준기님이 받아서 `sounds\`에 넣으면 연결하고 `credits.md` 작성 — 상태: 준기님 확정(낮은 우선순위)
 
-- [2026-12-04] 아트: 무료 CC0 저풍 팩(KayKit 캐릭터 계열로 통일, 모자라면 Kenney 보충)으로 교체. 먼저 스타일 테스트 — 후보 팩 2개에서 왕·적 1종·탑 1개만 넣어 스크린샷 비교 후 팩 결정(내려받기 전 준기님 확인). 적은 MultiMesh라 정지 자세 한 덩어리 + 셰이더 움직임, 왕·기사·보스는 애니메이션 모델. 스킨은 팔레트 텍스처 교체로. 블렌더 연결은 나중(유료 스킨용) (`docs/research-art.md`) — 상태: 준기님 확정 → 2026-12-04 Claude Code: 받을 파일(KayKit Adventurers·Skeletons·Medieval Hexagon GitHub, Kenney Tower Defense Kit)을 정리해 준기님께 내려받기 확인 요청함
+- [2026-12-04] 아트: 무료 CC0 저풍 팩(KayKit 캐릭터 계열로 통일, 모자라면 Kenney 보충)으로 교체. 먼저 스타일 테스트 — 후보 팩 2개에서 왕·적 1종·탑 1개만 넣어 스크린샷 비교 후 팩 결정(내려받기 전 준기님 확인). 적은 MultiMesh라 정지 자세 한 덩어리 + 셰이더 움직임, 왕·기사·보스는 애니메이션 모델. 스킨은 팔레트 텍스처 교체로. 블렌더 연결은 나중(유료 스킨용) (`docs/research-art.md`) — 상태: 준기님 확정 → 2026-12-04 Claude Code: 받을 파일(KayKit Adventurers·Skeletons·Medieval Hexagon GitHub, Kenney Tower Defense Kit)을 정리해 준기님께 내려받기 확인 요청함 → 받아서 1-3에 넣어 비교(`--art=kaykit`/`--art=kenney`, `art_test/`는 git에 안 올림). 결정: 탑 Kenney, 캐릭터 KayKit (decisions.md 2026-12-04). 다음: 정식으로 넣기
 
 
 ## 처리함
