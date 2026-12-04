@@ -71,8 +71,8 @@ static var test_cam_on := false
 #   --hard        어려움 판으로 (--endless와 같이 쓰지 않는다)
 #   --end=win:3   3초 뒤 이긴 것으로 판을 끝낸다 (lose면 진 것으로). 결과 화면을 --shot으로 찍을 때
 #   --art=skeleton 아트 테스트: 쫄몹만 KayKit 해골로 (art_test/art_swap.gd, git에 없음. 인수인계.md)
-#   --perf        판이 끝날 때 PERF 한 줄: 프레임당 처리 시간(avg_ms, --headless에서만 믿을 만하다. v0.36부터 KayKit 캐릭터가 있으면
-#                 실제보다 훨씬 크게 나온다. 전후 비교는 한 판에 걸린 시간(time 명령)으로),
+#   --perf        판이 끝날 때 PERF 한 줄: 프레임당 게임 코드 시간(script_ms)·최대(script_max)·엔진까지 합친 프레임 시간(frame_ms)
+#                 (시간은 --headless --fixed-fps 60에서만 믿을 만하다. 버전끼리 비교는 sh tools/perf_check.sh),
 #                 최대 적·코인 수, 그리기 명령 수(peak_draws, 창을 띄워야 나온다), 노드 수
 # 10개를 한 번에 돌리려면 tools/run_all.sh (Git Bash에서: sh tools/run_all.sh)
 # --fixed-fps 60 은 Godot 자체 옵션으로, 실제 시간과 상관없이 1/60초씩 진행시켜 빨리 돌게 한다.
@@ -362,9 +362,11 @@ var mesh_spark: BoxMesh
 var mesh_arrow: BoxMesh
 var mesh_soldier: Mesh
 var king_model: Node3D               # 왕의 KayKit 모형 (달리기·서기 동작을 바꾼다)
-var tower_meshes := {}             # Kenney 탑 모형 (종류+단계마다 한 번 합쳐 둔다)
-var tower_mats := {}
-var fence_mats := {}              # 울타리 재질 (모형+색마다 하나)
+static var tower_meshes := {}      # Kenney 탑 모형 (종류+단계마다 한 번 합쳐 둔다. static = 판을 다시 읽어도 남는다)
+static var tower_mats := {}
+static var fence_mats := {}       # 울타리 재질 (모형+색마다 하나)
+static var fence_pieces := {}     # 울타리 조각 (모형마다 한 번 읽어 둔다)
+static var art_keep := {}         # 미리 읽어 둔 모형 파일 (경로 -> 파일. 지워지지 않게 붙잡아 둔다)
 var decor_mat: Material = null     # 나무·바위가 같이 쓰는 KayKit 재질
 var mat_coin: StandardMaterial3D
 var mat_white: StandardMaterial3D
@@ -409,7 +411,7 @@ var tut_label: Label
 var tut_arrow: Polygon2D           # 지을 칸을 가리키는 화살표 (보스 아이템 화살표와 같은 것)
 var tut_finger: Panel              # 끄는 손가락 흉내 (좌우로 움직이는 동그라미)
 var btn_speed: Button           # 판 안의 배속 버튼 (x1 / x2)
-var perf := {"frames": 0, "sum_ms": 0.0, "max_ms": 0.0, "enemies": 0, "coins": 0, "draws": 0, "nodes": 0}   # --perf 측정값
+var perf := {"frames": 0, "sum_ms": 0.0, "max_ms": 0.0, "frame_sum": 0.0, "frame_n": 0, "last": 0, "enemies": 0, "coins": 0, "draws": 0, "nodes": 0}   # --perf 측정값
 
 
 

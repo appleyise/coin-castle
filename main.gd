@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.38"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.39"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -62,6 +62,7 @@ func _ready() -> void:
 	_build_lanes()
 	_build_world()
 	_build_king()
+	_preload_art()
 	if not rules.has("no_knights"):
 		_add_knights(int(_upgrade_value("knights")))
 	for def in stage.plots:
@@ -453,6 +454,7 @@ func _process(delta: float) -> void:
 			_draw_dying(delta)     # 결과 화면 뒤에서도 쓰러지던 적과 섬광은 마저 사라지게
 			_draw_flashes(delta)
 		return
+	var perf_t0 := Time.get_ticks_usec()   # --perf: 이 프레임 게임 코드 시작 시각
 	elapsed += delta
 	coin_snd_cd -= delta
 	boom_snd_cd -= delta
@@ -496,15 +498,23 @@ func _process(delta: float) -> void:
 	_update_tutorial(delta)
 	_draw_flashes(delta)
 	if test_perf:
-		_perf_sample()
+		_perf_sample(perf_t0)
 
 
-## --perf: 매 프레임 재는 값을 모은다. TIME_PROCESS = 직전 프레임에 스크립트가 쓴 시간(초)
-func _perf_sample() -> void:
-	var ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+## --perf: 매 프레임 재는 값을 모은다 (마이크로초 시계로 직접 잰다).
+## script = 이 프레임에 게임 코드(_process)가 쓴 시간. frame = 지난 프레임부터 이번 프레임까지 걸린 시간
+## (엔진의 애니메이션·물리·그리기 준비까지 전부. --headless --fixed-fps에서는 쉬지 않고 돌므로 곧 한 프레임의 비용이다).
+## Performance.TIME_PROCESS는 v0.36부터 뼈대 애니메이션 모델이 있으면 실제보다 몇 배 크게 나와서 쓰지 않는다.
+func _perf_sample(t0: int) -> void:
+	var now := Time.get_ticks_usec()
+	var ms := (now - t0) / 1000.0
 	perf.frames += 1
 	perf.sum_ms += ms
 	perf.max_ms = maxf(perf.max_ms, ms)
+	if perf.last > 0:
+		perf.frame_sum += (now - perf.last) / 1000.0
+		perf.frame_n += 1
+	perf.last = now
 	perf.enemies = maxi(perf.enemies, enemies.size())
 	perf.coins = maxi(perf.coins, coin_list.size())
 	perf.draws = maxi(perf.draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
@@ -593,8 +603,8 @@ func _end_game(won: bool) -> void:
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
 				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else ""))
 		if test_perf and perf.frames > 0:
-			print("PERF %s frames=%d avg_ms=%.2f max_ms=%.2f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
-					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms,
+			print("PERF %s frames=%d script_ms=%.3f script_max=%.2f frame_ms=%.3f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
+					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms, perf.frame_sum / maxi(1, perf.frame_n),
 					perf.enemies, perf.coins, perf.draws, perf.nodes])
 		if test_quit:
 			get_tree().quit()

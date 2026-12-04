@@ -624,6 +624,31 @@ func _overlay(model: Node3D, mat: Material) -> void:
 ## ───── KayKit Medieval Hexagon 마을 모형 (v0.37): 회관·병영·집·울타리 ─────
 const VILLAGE := "res://art/kaykit/village/%s.gltf"
 
+## 모형 파일을 읽어 붙잡아 둔다 (한 번 읽으면 다시 읽지 않는다)
+func _keep(path: String) -> void:
+	if not art_keep.has(path):
+		art_keep[path] = load(path)
+
+
+## 판 중에 처음 쓰는 모형을 판 시작 때 미리 읽고 합쳐 둔다 (판 중 처음 쓸 때 한 프레임이 60ms쯤 끊기던 것, v0.39)
+## 보스 모형, 이 판에 나오는 탑 종류의 1~3단계 모형, 집, 울타리 조각
+func _preload_art() -> void:
+	_keep(ART_SKELETON)
+	for def in stage.plots:
+		var type := str(def[3])
+		var info: Dictionary = Data.TOWERS[type]
+		if info.has("body"):
+			for lv in range(1, TOWER_MAX_LEVEL + 1):
+				_tower_mesh(type, lv)
+				_tower_mat(type, lv)
+		elif info.has("building"):
+			_keep(VILLAGE % info.building)
+	for file in HOUSE_MODELS:
+		_keep(VILLAGE % file)
+	for style in FENCE_STYLES:
+		_fence_piece(style.model)
+
+
 ## 모형의 실제 크기 (꼭짓점을 직접 잰다. 파일에 적힌 크기가 실제보다 큰 모형이 있다)
 func _mesh_bounds(m: Mesh, xf: Transform3D) -> AABB:
 	var box := AABB()
@@ -656,12 +681,13 @@ func _village_model(file: String, width: float) -> Node3D:
 	return root
 
 
-## 울타리 한 구간 모형: 조각(길이 방향을 z로 돌려 가운데·바닥에 맞춘 것)을 a~b 길이만큼 이어 붙여 한 덩어리로 합친다
-func _fence_mesh(style: Dictionary, length: float) -> ArrayMesh:
-	var inst: Node3D = (load(VILLAGE % style.model) as PackedScene).instantiate()
+## 울타리 조각 하나를 읽어 길이 방향을 z로 돌리고 바닥 가운데를 원점에 맞춘 값 (모형마다 한 번. 울타리는 탑을 지을 때마다 다시 만든다)
+func _fence_piece(file: String) -> Dictionary:
+	if fence_pieces.has(file):
+		return fence_pieces[file]
+	var inst: Node3D = (load(VILLAGE % file) as PackedScene).instantiate()
 	var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	var m := mi.mesh
-	var box := _mesh_bounds(m, _local_xf(mi, inst))
+	var box := _mesh_bounds(mi.mesh, _local_xf(mi, inst))
 	var turn := Basis.IDENTITY
 	var piece := box.size.z
 	var thick := box.size.x
@@ -669,10 +695,24 @@ func _fence_mesh(style: Dictionary, length: float) -> ArrayMesh:
 		turn = Basis(Vector3.UP, PI * 0.5)   # 길이 방향이 x인 조각은 z로 돌린다
 		piece = box.size.x
 		thick = box.size.z
-	var base := Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -Vector3(box.get_center().x, box.position.y, box.get_center().z)) * _local_xf(mi, inst)
+	var p := {
+		"mesh": mi.mesh, "piece": piece, "thick": thick, "height": box.size.y,
+		"base": Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -Vector3(box.get_center().x, box.position.y, box.get_center().z)) * _local_xf(mi, inst),
+	}
+	inst.free()
+	fence_pieces[file] = p
+	return p
+
+
+## 울타리 한 구간 모형: 조각(길이 방향을 z로 돌려 가운데·바닥에 맞춘 것)을 a~b 길이만큼 이어 붙여 한 덩어리로 합친다
+func _fence_mesh(style: Dictionary, length: float) -> ArrayMesh:
+	var p: Dictionary = _fence_piece(style.model)
+	var piece: float = p.piece
 	var n := maxi(1, roundi(length / piece))
 	var stretch := length / (n * piece)
-	var size := Vector3(float(style.thick) / thick, float(style.height) / box.size.y, stretch)
+	var size := Vector3(float(style.thick) / float(p.thick), float(style.height) / float(p.height), stretch)
+	var m: Mesh = p.mesh
+	var base: Transform3D = p.base
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in n:
@@ -684,7 +724,6 @@ func _fence_mesh(style: Dictionary, length: float) -> ArrayMesh:
 		mat.albedo_color = style.tint
 		fence_mats[style.model + str(style.tint)] = mat
 	st.set_material(fence_mats[style.model + str(style.tint)])
-	inst.free()
 	return st.commit()
 
 
