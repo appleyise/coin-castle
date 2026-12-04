@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.36"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.37"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -175,6 +175,8 @@ func _build_gallery() -> void:
 	kn.position = o + Vector3(1.0, 0.8, 12)
 	add_child(kn)
 	_play_anim(kn, "Idle")
+	for tier in FENCE_STYLES.size():   # 울타리 3등급
+		add_child(_fence_segment(o + Vector3(-9, 0, 14.5 + tier * 1.6), o + Vector3(-4, 0, 14.5 + tier * 1.6), tier + 1))
 	cam.position = o + Vector3(0, 20, 22)
 	cam.look_at(o + Vector3(0, 0, 2), Vector3.UP)
 

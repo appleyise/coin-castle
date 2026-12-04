@@ -140,7 +140,6 @@ const PLOT_PAY_RATE := 30.0        # 칸에 처음 올라섰을 때 초당 빠�
 const PLOT_PAY_ACCEL := 3.0        # 서 있는 1초마다 속도가 300%씩 더해진다
 const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 시작된다 (지나가다 코인이 새지 않게)
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
-const TOWER_TINTS := [Color(0.62, 0.44, 0.28), Color(0.60, 0.60, 0.64), Color(0.95, 0.82, 0.50)]   # 단계별 몸통 색 (나무, 돌, 금빛 돌)
 const TOWER_STONE := [Color(0.88, 0.76, 0.64), Color(1.0, 1.0, 1.0), Color(1.0, 0.93, 0.70)]   # Kenney 탑의 돌 색에 곱하는 단계별 색 (나무빛, 돌, 금빛)
 const TOWER_ART_SCALE := 1.7       # Kenney 탑 조각 크기 배수 (조각 하나가 폭 1m)
 const KING_ART_SCALE := 0.85        # KayKit 캐릭터 크기 (원래 키 약 2.4m)
@@ -174,10 +173,17 @@ const ARROW_EDGE := 56.0           # 아이템 화살표가 화면 가장자리�
 # ───────────── 한꺼번에 그리기용 ─────────────
 const PILE_CELL := 0.8             # 코인 무더기: 바닥을 이 크기 칸으로 나눠 같은 칸의 코인을 위로 쌓는다
 const PILE_MAX := 30               # 한 무더기에 쌓이는 높이 한도(개). 넘는 코인은 맨 위에 겹쳐 그린다
-# 울타리 등급: 양쪽 탑의 단계 중 낮은 쪽을 따른다. [두께, 높이, 색] (1단계 나무, 2단계 돌, 3단계 금빛 돌)
+# 울타리 등급: 양쪽 탑의 단계 중 낮은 쪽을 따른다 (1단계 나무 말뚝, 2단계 돌벽, 3단계 금빛 성벽).
+# model = KayKit 조각(art/kaykit/village/), thick·height = 두께·높이(m), tint = 모형 색에 곱하는 색, post = 회관 울타리 모서리 기둥 색
 const FENCE_STYLES := [
-	[0.22, 1.0, Color(0.45, 0.30, 0.18)], [0.55, 1.5, Color(0.62, 0.63, 0.68)], [0.60, 1.7, Color(0.90, 0.68, 0.20)],
+	{"model": "fence_wood_straight", "thick": 0.16, "height": 1.2, "tint": Color(1, 1, 1), "post": Color(0.45, 0.30, 0.18)},
+	{"model": "wall_straight", "thick": 0.6, "height": 1.4, "tint": Color(1, 1, 1), "post": Color(0.62, 0.63, 0.68)},
+	{"model": "wall_straight", "thick": 0.7, "height": 1.7, "tint": Color(1.0, 0.85, 0.45), "post": Color(0.90, 0.68, 0.20)},
 ]
+const HOUSE_MODELS := ["building_home_A_blue", "building_home_B_blue", "building_tavern_blue"]   # 집 1·2·3채째 모형
+const HALL_MODEL := "building_castle_blue"
+const HALL_WIDTH := 6.0            # 회관 모형 폭(m)
+const HALL_TURN := PI              # 회관 모형을 돌리는 각도 (문이 길 쪽 = -z를 보게)
 const DYING_SLOTS := 96           # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
 const FLASH_SLOTS := 160           # 동시에 보이는 섬광 수의 한도
 const DEATH_SECONDS := 0.17        # 쓰러진 적이 튕겨 오르며 사라지는 시간
@@ -341,6 +347,7 @@ var mesh_soldier: Mesh
 var king_model: Node3D               # 왕의 KayKit 모형 (달리기·서기 동작을 바꾼다)
 var tower_meshes := {}             # Kenney 탑 모형 (종류+단계마다 한 번 합쳐 둔다)
 var tower_mats := {}
+var fence_mats := {}              # 울타리 재질 (모형+색마다 하나)
 var mat_coin: StandardMaterial3D
 var mat_white: StandardMaterial3D
 var mat_ice: StandardMaterial3D

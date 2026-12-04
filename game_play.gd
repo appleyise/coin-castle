@@ -886,35 +886,17 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
-	# base = 몸통(단계마다 색조가 바뀐다: 나무 -> 돌 -> 금빛 돌), top = 탑 종류 색의 지붕 (코드로 만든 병영만)
+	# base = Kenney 탑 모형(단계마다 층과 돌 색이 바뀐다). 건물(병영)이면 비어 있다
 	var base := MeshInstance3D.new()
-	var top := MeshInstance3D.new()
-	var light := Color(0.95, 0.95, 0.95)
-	var dark := Color(0.35, 0.33, 0.32)
-	var roof_col: Color = info.color
 	var mode := str(info.get("mode", "shot"))
 	if info.has("body"):
 		# 망루: Kenney 조각을 쌓은 모형 (stages.gd TOWERS의 body·crown). 단계마다 층이 늘고 돌 색이 바뀐다
 		base.mesh = _tower_mesh(type, 1)
 		base.material_override = _tower_mat(type, 1)
 	else:
-		# 병영: 기둥과 들보가 보이는 집 + 박공지붕 + 굴뚝
-		var roof := PrismMesh.new()
-		roof.size = Vector3(2.8, 1.1, 2.8)
-		base.mesh = _compose([
-			[_box(2.4, 1.5, 2.4), Vector3(0, 0.75, 0), light],
-			[_box(2.5, 0.14, 2.5), Vector3(0, 1.45, 0), dark],
-			[_box(0.14, 1.5, 0.14), Vector3(-1.2, 0.75, 1.2), dark],
-			[_box(0.14, 1.5, 0.14), Vector3(1.2, 0.75, 1.2), dark],
-			[_box(0.7, 1.0, 0.08), Vector3(0, 0.5, 1.22), dark],
-		])
-		top.mesh = _compose([
-			[roof, Vector3(0, 2.05, 0), roof_col],
-			[_box(0.35, 0.8, 0.35), Vector3(0.7, 2.4, -0.5), Color(0.55, 0.45, 0.40)],
-		])
-		base.material_override = _vcol_mat(TOWER_TINTS[0])
+		# 병영 등: KayKit 건물 하나 (stages.gd TOWERS의 building)
+		root.add_child(_village_model(str(info.building), 2.6))
 	root.add_child(base)
-	root.add_child(top)
 	root.scale = Vector3(1, 0.1, 1)
 	create_tween().tween_property(root, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_spawn_flash(pos + Vector3(0, 0.3, 0), 3.0, Color(1.0, 0.9, 0.5, 0.6), true)
@@ -922,7 +904,7 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 	snd_build.play()
 	var tower := {
 		"type": type, "info": info, "pos": pos, "cd": 0.3,
-		"node": root, "top": top, "base": base, "level": 1, "base_cost": base_cost,
+		"node": root, "base": base, "level": 1, "base_cost": base_cost,
 		"mode": mode, "first": str(info.get("first", "")),
 	}
 	towers.append(tower)
@@ -949,13 +931,11 @@ func _upgrade_tower(tower: Dictionary) -> void:
 	var node: Node3D = tower.node
 	node.scale = Vector3(s, s * 0.6, s)
 	create_tween().tween_property(node, "scale", Vector3(s, s, s), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# 1단계 나무, 2단계 돌(회색), 3단계 밝은 금빛 돌. Kenney 탑은 층도 하나 는다
+	# Kenney 탑은 층이 하나 늘고 돌 색이 바뀐다 (나무빛 -> 돌 -> 금빛)
 	var base: MeshInstance3D = tower.base
 	if tower.info.has("body"):
 		base.mesh = _tower_mesh(tower.type, tower.level)
 		base.material_override = _tower_mat(tower.type, tower.level)
-	else:
-		base.material_override = _vcol_mat(TOWER_TINTS[mini(tower.level, TOWER_TINTS.size()) - 1])
 	_spawn_flash(tower.pos + Vector3(0, 0.3, 0), 3.6, Color(0.6, 0.9, 1.0, 0.7), true)
 	snd_build.pitch_scale = 1.0 + 0.25 * (tower.level - 1)
 	snd_build.play()
@@ -1039,16 +1019,12 @@ func _refresh_fences() -> void:
 
 ## 울타리 한 구간 (a에서 b까지). tier = 1 나무 / 2 돌 / 3 금빛 돌
 func _fence_segment(a: Vector3, b: Vector3, tier: int) -> MeshInstance3D:
-	var style: Array = FENCE_STYLES[tier - 1]
-	var h: float = style[1]
+	var style: Dictionary = FENCE_STYLES[tier - 1]
 	var seg := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(style[0], h, a.distance_to(b))
-	seg.mesh = sm
-	seg.material_override = _mat(style[2])
-	var up := Vector3(0, h * 0.5, 0)
-	seg.look_at_from_position((a + b) * 0.5 + up, b + up, Vector3.UP)
+	seg.mesh = _fence_mesh(style, a.distance_to(b))
+	seg.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
 	return seg
+
 
 
 ## 회관을 옆과 뒤에서 감싸는 울타리 (ㄷ자). 적이 들어오는 앞쪽은 열어 둔다. 등급이 오르면 새로 짓는다.
@@ -1061,7 +1037,7 @@ func _build_hall_fence(tier: int) -> void:
 	hall_fence = Node3D.new()
 	hall_fence.position = pts[pts.size() - 1]
 	add_child(hall_fence)
-	var style: Array = FENCE_STYLES[tier - 1]
+	var style: Dictionary = FENCE_STYLES[tier - 1]
 	var x := 4.4
 	var front := 1.2
 	var back := 5.5
@@ -1070,9 +1046,9 @@ func _build_hall_fence(tier: int) -> void:
 		if k > 0:
 			hall_fence.add_child(_fence_segment(corners[k - 1], corners[k], tier))
 		var post := MeshInstance3D.new()   # 모서리 기둥
-		post.mesh = _box(float(style[0]) + 0.35, float(style[1]) + 0.35, float(style[0]) + 0.35)
-		post.material_override = _mat((style[2] as Color).darkened(0.12))
-		post.position = corners[k] + Vector3(0, (float(style[1]) + 0.35) * 0.5, 0)
+		post.mesh = _box(float(style.thick) + 0.35, float(style.height) + 0.35, float(style.thick) + 0.35)
+		post.material_override = _mat((style.post as Color).darkened(0.12))
+		post.position = corners[k] + Vector3(0, (float(style.height) + 0.35) * 0.5, 0)
 		hall_fence.add_child(post)
 	hall_fence.scale = Vector3(1, 0.1, 1)
 	create_tween().tween_property(hall_fence, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1435,16 +1411,7 @@ func _house_spots(s: Dictionary) -> Array:
 ## 집 한 채를 세운다. 다음 집 자리가 남았으면 그 칸을 연다.
 func _build_house(pos: Vector3) -> void:
 	houses_built += 1
-	var roof := PrismMesh.new()
-	roof.size = Vector3(2.4, 1.0, 2.0)
-	var node := MeshInstance3D.new()
-	node.mesh = _compose([
-		[_box(2.0, 1.3, 1.6), Vector3(0, 0.65, 0), Color(0.95, 0.90, 0.80)],
-		[roof, Vector3(0, 1.8, 0), Color(0.80, 0.35, 0.22)],
-		[_box(0.45, 0.80, 0.06), Vector3(0, 0.40, 0.81), Color(0.45, 0.30, 0.18)],
-		[_box(0.35, 0.35, 0.06), Vector3(0.60, 0.85, 0.81), Color(0.55, 0.75, 0.95)],
-		[_box(0.30, 0.70, 0.30), Vector3(-0.60, 2.10, -0.30), Color(0.55, 0.45, 0.40)],
-	])
+	var node := _village_model(HOUSE_MODELS[(houses_built - 1) % HOUSE_MODELS.size()], 2.0)
 	add_child(node)
 	node.position = pos
 	node.scale = Vector3(1, 0.1, 1)

@@ -400,26 +400,11 @@ func _build_world() -> void:
 			joint.position = p + Vector3(0, 0.02, 0)
 			add_child(joint)
 
-	# 마을 회관 (길의 끝, 길보다 조금 아래쪽)
-	# 작은 성채 모양: 돌 본관 + 빨간 지붕 + 양쪽 둥근 망루 + 문 + 깃발
+	# 마을 회관 (길의 끝, 길보다 조금 아래쪽): KayKit 성 (v0.37)
 	var first: PackedVector3Array = lanes[0].pts
 	var hall_pos := first[first.size() - 1]
-	var stone := Color(0.72, 0.70, 0.64)
-	var roof_red := Color(0.62, 0.22, 0.18)
-	var prism := PrismMesh.new()
-	prism.size = Vector3(5.4, 1.6, 4.4)
-	var parts := [
-		[_box(5.0, 3.0, 4.0), Vector3(0, 1.5, 0), stone],
-		[prism, Vector3(0, 3.8, 0), roof_red],
-		[_box(1.3, 1.9, 0.12), Vector3(0, 0.95, -2.02), Color(0.38, 0.25, 0.15)],
-		[_box(0.06, 1.6, 0.06), Vector3(0, 5.3, 0), Color(0.35, 0.25, 0.18)],
-		[_box(0.9, 0.55, 0.04), Vector3(0.48, 5.8, 0), Color(0.20, 0.40, 0.90)],
-	]
-	for sx in [-1.0, 1.0]:
-		parts.append([_cyl(0.85, 0.95, 4.4, 12), Vector3(2.7 * sx, 2.2, -1.7), stone.darkened(0.08)])
-		parts.append([_cyl(0.0, 1.15, 1.7, 12), Vector3(2.7 * sx, 5.25, -1.7), roof_red])
-	var hall := MeshInstance3D.new()
-	hall.mesh = _compose(parts)
+	var hall := _village_model(HALL_MODEL, HALL_WIDTH)
+	hall.rotation.y = HALL_TURN
 	hall.position = hall_pos + Vector3(0, 0, 2.5)
 	add_child(hall)
 	_build_hall_bar(hall_pos + Vector3(0, 0, HALL_BAR_BACK))
@@ -645,6 +630,73 @@ func _boss_model() -> Node3D:
 func _overlay(model: Node3D, mat: Material) -> void:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = mat
+
+
+## ───── KayKit Medieval Hexagon 마을 모형 (v0.37): 회관·병영·집·울타리 ─────
+const VILLAGE := "res://art/kaykit/village/%s.gltf"
+
+## 모형의 실제 크기 (꼭짓점을 직접 잰다. 파일에 적힌 크기가 실제보다 큰 모형이 있다)
+func _mesh_bounds(m: Mesh, xf: Transform3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for s in m.get_surface_count():
+		for v in m.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+			var p: Vector3 = xf * v
+			if first:
+				box = AABB(p, Vector3.ZERO)
+				first = false
+			else:
+				box = box.expand(p)
+	return box
+
+
+## 마을 모형 하나: 좌우·앞뒤 중 긴 쪽이 width m가 되게 키우고, 바닥 가운데를 원점에 둔다. 앞(문)이 +z
+func _village_model(file: String, width: float) -> Node3D:
+	var model: Node3D = (load(VILLAGE % file) as PackedScene).instantiate()
+	var box := AABB()
+	var first := true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var b := _mesh_bounds((mi as MeshInstance3D).mesh, _local_xf(mi, model))
+		box = b if first else box.merge(b)
+		first = false
+	var s := width / maxf(box.size.x, box.size.z)
+	model.scale = Vector3.ONE * s
+	model.position = -Vector3(box.get_center().x, box.position.y, box.get_center().z) * s
+	var root := Node3D.new()
+	root.add_child(model)
+	return root
+
+
+## 울타리 한 구간 모형: 조각(길이 방향을 z로 돌려 가운데·바닥에 맞춘 것)을 a~b 길이만큼 이어 붙여 한 덩어리로 합친다
+func _fence_mesh(style: Dictionary, length: float) -> ArrayMesh:
+	var inst: Node3D = (load(VILLAGE % style.model) as PackedScene).instantiate()
+	var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var m := mi.mesh
+	var box := _mesh_bounds(m, _local_xf(mi, inst))
+	var turn := Basis.IDENTITY
+	var piece := box.size.z
+	var thick := box.size.x
+	if box.size.x > box.size.z:
+		turn = Basis(Vector3.UP, PI * 0.5)   # 길이 방향이 x인 조각은 z로 돌린다
+		piece = box.size.x
+		thick = box.size.z
+	var base := Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -Vector3(box.get_center().x, box.position.y, box.get_center().z)) * _local_xf(mi, inst)
+	var n := maxi(1, roundi(length / piece))
+	var stretch := length / (n * piece)
+	var size := Vector3(float(style.thick) / thick, float(style.height) / box.size.y, stretch)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in n:
+		var xf := Transform3D(Basis.from_scale(size), Vector3(0, 0, -length * 0.5 + (k + 0.5) * piece * stretch)) * base
+		for s in m.get_surface_count():
+			st.append_from(m, s, xf)
+	if not fence_mats.has(style.model + str(style.tint)):
+		var mat := (m.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		mat.albedo_color = style.tint
+		fence_mats[style.model + str(style.tint)] = mat
+	st.set_material(fence_mats[style.model + str(style.tint)])
+	inst.free()
+	return st.commit()
 
 
 func _build_king() -> void:

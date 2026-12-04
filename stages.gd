@@ -25,7 +25,8 @@ extends RefCounted
 # 착탄: hit_flash 섬광 색(hit_flash_scale = blast의 몇 배, 기본 1) · hit_ring 바닥에 퍼지는 고리 색(hit_ring_scale)
 #       hit_shake 화면 흔들림 · hit_pitch 터지는 소리 높낮이 · burn = true면 불바닥을 남긴다 · slow = true면 느리게 한다
 # 겉모양 (Kenney Tower Defense Kit 조각, art/kenney/): body = "round"(둥근 탑) / "square"(네모 탑). 아래부터 bottom, (단계 - 1)개의 middle, crown 조각들을 쌓는다.
-#           crown = 맨 위에 차례로 얹는 조각 이름들(무기·지붕·수정). 조각의 띠 색(원래 빨강·보라)은 color로 칠한다. body가 없으면 코드로 만든 모형(병영)
+#           crown = 맨 위에 차례로 얹는 조각 이름들(무기·지붕·수정). 조각의 띠 색(원래 빨강·보라)은 color로 칠한다.
+#           body 대신 building = KayKit 건물 하나(art/kaykit/village/, 병영). 단계가 오르면 커지기만 한다
 const TOWERS := {
 	"arrow": {
 		"label": "화살", "color": Color(0.30, 0.45, 0.85),
@@ -89,6 +90,7 @@ const TOWERS := {
 		"reach": 8.0, "interval": 0.0, "interval_step": 0.0,
 		"blast": 0.0, "damage": 1, "boss_mult": 2,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "soldiers",
+		"building": "building_barracks_blue",
 	},
 }
 
