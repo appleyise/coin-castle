@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.44"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.45"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -54,6 +54,7 @@ func _ready() -> void:
 	coins = int(rules.get("start_coins", _upgrade_value("start_coins")))
 	king_hits = KING_MAX_HITS + int(_upgrade_value("king_hits"))
 	king_speed = KING_SPEED + _upgrade_value("king_speed")
+	coin_pull_range = COIN_PULL_RANGE + _upgrade_value("coin_reach")
 	pay_mult = 1.0 + _upgrade_value("pay_speed") / 100.0
 	_build_shared_resources()
 	if test_art != "":
@@ -315,6 +316,9 @@ func _validate_stages() -> void:
 					var b := Vector2(pts[i].x, pts[i].z)
 					var q := Geometry2D.get_closest_point_to_segment(spot[1], a, b)
 					best = minf(best, q.distance_to(spot[1]))
+			if best > PLOT_MAX_FROM_PATH and spot[0] != "star" and spot[0] != "rate":
+				print("  %s: %s 칸이 길에서 %.1f나 떨어져 있다 (%.1f 이하로)" % [_stage_id(si), spot[0], best, PLOT_MAX_FROM_PATH])
+				problems += 1
 			if best < 2.8:
 				print("  %s: %s 칸이 길과 %.1f밖에 안 떨어져 있다" % [_stage_id(si), spot[0], best])
 				problems += 1

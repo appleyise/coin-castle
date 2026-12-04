@@ -813,8 +813,8 @@ func _build_king() -> void:
 	# 발밑 고리 = 코인이 끌려오는 범위 (이 안에 들어온 코인만 줍는다)
 	king_ring = MeshInstance3D.new()
 	var tor := TorusMesh.new()
-	tor.inner_radius = COIN_PULL_RANGE - 0.1
-	tor.outer_radius = COIN_PULL_RANGE
+	tor.inner_radius = coin_pull_range - 0.1
+	tor.outer_radius = coin_pull_range
 	tor.rings = 48
 	king_ring.mesh = tor
 	var rm := StandardMaterial3D.new()

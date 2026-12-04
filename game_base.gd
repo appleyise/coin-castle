@@ -118,7 +118,8 @@ const BOSS_SPEED := 1.4
 const BOSS_HALL_DAMAGE := 25
 const BOSS_COINS := 30
 
-const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 끌려온다 (직접 걸어가서 먹는다)
+const PLOT_MAX_FROM_PATH := 4.6   # 탑 칸은 길 중심에서 이 거리 안에 둔다 (v0.45, 배치 검사가 본다. 멀면 탑이 길 끝만 겨우 닿는다)
+const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 끌려온다 (직접 걸어가서 먹는다). 강화 전 값, 실제로는 coin_pull_range
 const COIN_PICKUP_RANGE := 0.8
 const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인이 사라진다
 
@@ -294,6 +295,7 @@ var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 �
 # 영구 강화가 반영된 값 (판 시작 때 정해진다)
 var king_hits := KING_MAX_HITS
 var king_speed := KING_SPEED
+var coin_pull_range := COIN_PULL_RANGE   # 코인이 끌려오는 범위. "코인 끌어오기" 강화로 넓어진다 (v0.45)
 var king_ring: MeshInstance3D  # 왕 발밑의 공격 범위 표시
 var pay_mult := 1.0            # 칸 결제 속도 배수 (강화)
 var pickups: Array = []        # 보스가 떨군 아이템 {node, age, kind} kind = "hourglass" / "torch"

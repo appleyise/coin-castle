@@ -722,16 +722,30 @@ func _settings_row() -> HBoxContainer:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	var snd := _make_button(_sound_text(), _toggle_sound, false)
-	snd.pressed.connect(func() -> void: snd.text = _sound_text())
+	snd.pressed.connect(func() -> void: snd.text = _sound_text(); _style_toggle(snd, sound_on))
 	var shd := _make_button(_shadow_text(), _toggle_shadows, false)
-	shd.pressed.connect(func() -> void: shd.text = _shadow_text())
+	shd.pressed.connect(func() -> void: shd.text = _shadow_text(); _style_toggle(shd, shadows_on))
 	var pwr := _make_button(_power_text(), _toggle_power_save, false)
-	pwr.pressed.connect(func() -> void: pwr.text = _power_text())
+	pwr.pressed.connect(func() -> void: pwr.text = _power_text(); _style_toggle(pwr, power_save))
 	for b in [snd, shd, pwr]:
 		b.custom_minimum_size = Vector2(196, 60)
 		b.add_theme_font_size_override("font_size", 22)
 		row.add_child(b)
+	_style_toggle(snd, sound_on)
+	_style_toggle(shd, shadows_on)
+	_style_toggle(pwr, power_save)
 	return row
+
+
+## 켜고 끄는 버튼의 겉모양 (v0.45): 켜짐 = 초록 상자에 흰 글자, 꺼짐 = 어두운 상자에 흐린 글자
+func _style_toggle(b: Button, on: bool) -> void:
+	var base := Color(0.20, 0.58, 0.32) if on else Color(0.12, 0.13, 0.16)
+	b.add_theme_stylebox_override("normal", _round_box(base, 16, 16))
+	b.add_theme_stylebox_override("hover", _round_box(base.lightened(0.12), 16, 16))
+	b.add_theme_stylebox_override("pressed", _round_box(base.darkened(0.25), 16, 16))
+	var fc := Color(1, 1, 1) if on else Color(1, 1, 1, 0.45)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(key, fc)
 
 
 func _shadow_text() -> String:

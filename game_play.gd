@@ -706,7 +706,7 @@ func _update_coins(delta: float) -> void:
 				coin_list.remove_at(i)
 				_gain_coins(1, true)
 				continue
-			elif d < COIN_PULL_RANGE:
+			elif d < coin_pull_range:
 				c.landed = true
 				pulled = true
 				pos = pos.move_toward(target, 10.0 * delta)
