@@ -14,3 +14,6 @@ export_credentials.cfg
 
 # 내보낸 APK
 build/
+
+# 아트 스타일 테스트용 후보 모델 (정하기 전까지 올리지 않는다)
+art_test/

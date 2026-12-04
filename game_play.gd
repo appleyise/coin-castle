@@ -929,6 +929,8 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 		"node": root, "top": top, "base": base, "level": 1, "base_cost": base_cost,
 		"mode": mode, "first": str(info.get("first", "")),
 	}
+	if art_swap != null:
+		art_swap.swap_tower(tower, test_art)
 	towers.append(tower)
 	if mode == "soldiers":
 		_add_soldiers(tower, SOLDIERS_PER_LEVEL)

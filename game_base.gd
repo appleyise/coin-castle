@@ -70,6 +70,7 @@ static var test_cam_on := false
 #                 로직을 안 바꾸는 정리·최적화를 한 뒤에는 고치기 전후의 RESULT 줄을 diff로 비교한다
 #   --hard        어려움 판으로 (--endless와 같이 쓰지 않는다)
 #   --end=win:3   3초 뒤 이긴 것으로 판을 끝낸다 (lose면 진 것으로). 결과 화면을 --shot으로 찍을 때
+#   --art=kenney  아트 스타일 테스트: 겉모양만 KayKit·Kenney 모델로 (art_test/art_swap.gd, git에 없음. 인수인계.md)
 #   --perf        판이 끝날 때 PERF 한 줄: 프레임당 스크립트 시간(avg_ms, --headless에서만 믿을 만하다),
 #                 최대 적·코인 수, 그리기 명령 수(peak_draws, 창을 띄워야 나온다), 노드 수
 # 10개를 한 번에 돌리려면 tools/run_all.sh (Git Bash에서: sh tools/run_all.sh)
@@ -86,6 +87,8 @@ static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --f
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
 static var test_end_at := 0.0      # --end=win:3 / --end=lose:3 : 3초 뒤 이기거나 진 것으로 판을 끝낸다 (결과 화면 찍기용)
 static var test_end_won := false
+static var test_art := ""           # --art=kaykit : 아트 스타일 테스트 (art_test/art_swap.gd, git에 안 올림)
+var art_swap = null
 
 const SAVE_PATH := "user://save.cfg"
 const FPS_NORMAL := 60      # 1초에 그리는 횟수 상한. 120Hz 폰도 60번까지만 그린다 (발열·배터리, v0.34)
