@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.39"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.40"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -34,6 +34,7 @@ func _ready() -> void:
 		AudioServer.set_bus_mute(0, not sound_on)
 		_apply_frame_limit()
 	if show_menu:
+		_start_music(MUSIC_HOME)
 		_build_menu()
 		return
 	stage = Data.STAGES[current_stage].duplicate()
@@ -59,6 +60,7 @@ func _ready() -> void:
 		art_swap.swap_units(self)
 	_build_spawn_rules()
 	_build_sounds()
+	_start_music(MUSIC_STAGE)
 	_build_lanes()
 	_build_world()
 	_build_king()
@@ -609,6 +611,8 @@ func _end_game(won: bool) -> void:
 		if test_quit:
 			get_tree().quit()
 	_end_tutorial()
+	if music != null:
+		music.stop()   # 징글이 잘 들리게 음악을 끈다
 	(snd_win if won else snd_lose).play()
 	_build_end_overlay(r, won and has_next and not endless and (not hard or _hard_open(current_stage + 1)))
 

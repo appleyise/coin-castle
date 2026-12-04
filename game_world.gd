@@ -59,6 +59,7 @@ func _lane_pos(lane: Dictionary, dist: float, side: float) -> Vector3:
 
 # ───────────── 소리 만들기 ─────────────
 ## 짧은 효과음을 수식으로 만든다. freq=음높이(Hz), dur=길이(초), noise=잡음 비율(0이면 맑은 '띵', 1이면 '퍽')
+## 잡음은 난수 대신 고정된 수식으로 만든다 (--seed로 돌린 판의 난수 순서를 건드리지 않게)
 func _make_sound(freq: float, dur: float, noise: float) -> AudioStreamWAV:
 	var rate := 22050
 	var n := int(rate * dur)
@@ -67,7 +68,8 @@ func _make_sound(freq: float, dur: float, noise: float) -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / float(rate)
 		var envelope := pow(1.0 - float(i) / float(n), 2.0)
-		var s := sin(TAU * freq * t) * (1.0 - noise) + randf_range(-1.0, 1.0) * noise
+		var hiss := fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0) * 2.0 - 1.0
+		var s := sin(TAU * freq * t) * (1.0 - noise) + hiss * noise
 		data.encode_s16(i * 2, int(clampf(s * envelope, -1.0, 1.0) * 12000.0))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
@@ -78,7 +80,7 @@ func _make_sound(freq: float, dur: float, noise: float) -> AudioStreamWAV:
 
 
 ## 음 몇 개를 차례로 울리는 짧은 가락. notes = 음높이(Hz) 목록, note_dur = 한 음 길이(초). 마지막 음은 두 배로 길게 끈다.
-## (_make_sound와 달리 난수를 쓰지 않는다. --seed로 돌린 결과가 안 바뀌게)
+## (난수를 쓰지 않는다. --seed로 돌린 결과가 안 바뀌게)
 func _make_jingle(notes: Array, note_dur: float) -> AudioStreamWAV:
 	var rate := 22050
 	var per := int(rate * note_dur)
@@ -111,13 +113,54 @@ func _make_player(stream: AudioStream, volume_db: float, polyphony: int) -> Audi
 	return p
 
 
+## 녹음된 효과음 (v0.40, Kenney CC0). SFX의 한 줄 = [파일 이름들, 볼륨(dB), 동시에 울릴 수 있는 수].
+## 파일이 여러 개면 울릴 때마다 차례로 바꿔 같은 소리가 반복되는 느낌을 줄인다 (_play).
+func _sfx_player(key: String) -> AudioStreamPlayer:
+	var def: Array = SFX[key]
+	var streams: Array = []
+	for f in def[0]:
+		var s := load(SOUND_DIR + "sfx/" + str(f)) as AudioStream
+		if s != null:
+			streams.append(s)
+	if streams.is_empty():
+		return _make_player(_make_sound(440.0, 0.05, 0.5), float(def[1]), int(def[2]))   # 파일이 없을 때 대신 울릴 소리
+	var p := _make_player(streams[0], float(def[1]), int(def[2]))
+	p.set_meta("variants", streams)
+	return p
+
+
+## 효과음 하나를 울린다. 파일이 여러 개면 다음 것으로 바꾼다 (난수를 안 써서 --seed 판이 안 바뀐다)
+func _play(p: AudioStreamPlayer) -> void:
+	if p.has_meta("variants"):
+		var v: Array = p.get_meta("variants")
+		var k := (int(p.get_meta("next", 0)) + 1) % v.size()
+		p.set_meta("next", k)
+		p.stream = v[k]
+	p.play()
+
+
+## 배경 음악을 튼다. 이미 같은 곡이면 그대로 둔다. 파일이 없으면 조용히 넘어간다
+func _start_music(file: String) -> void:
+	var s := load(SOUND_DIR + "music/" + file) as AudioStream
+	if s == null:
+		return
+	if s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = true
+	elif s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = true
+	if music == null:
+		music = _make_player(s, MUSIC_DB, 1)
+	music.stream = s
+	music.play()
+
+
 func _build_sounds() -> void:
 	snd_coin = _make_player(_make_sound(1320.0, 0.09, 0.0), -14.0, 8)
-	snd_boom = _make_player(_make_sound(110.0, 0.16, 0.6), -8.0, 4)
-	snd_swing = _make_player(_make_sound(300.0, 0.07, 0.85), -18.0, 2)
 	snd_tick = _make_player(_make_sound(660.0, 0.04, 0.1), -16.0, 4)
-	snd_build = _make_player(_make_sound(196.0, 0.35, 0.25), -6.0, 2)
-	snd_shoot = _make_player(_make_sound(520.0, 0.05, 0.7), -20.0, 4)
+	snd_boom = _sfx_player("boom")
+	snd_swing = _sfx_player("swing")
+	snd_build = _sfx_player("build")
+	snd_shoot = _sfx_player("shoot")
 	# 징글: 이기면 도-미-솔-높은 도로 올라가고, 지면 솔-미-도-낮은 솔로 내려간다
 	snd_win = _make_player(_make_jingle([523.25, 659.25, 783.99, 1046.5], 0.13), -8.0, 1)
 	snd_lose = _make_player(_make_jingle([392.0, 329.63, 261.63, 196.0], 0.20), -8.0, 1)

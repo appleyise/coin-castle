@@ -1,0 +1,8 @@
+sounds/music/ 의 음악 파일 출처 (2026-12-04 받음)
+
+battle.mp3       "Medieval Battle" - RandomMind, OpenGameArt.org
+                 https://opengameart.org/content/medieval-battle   (CC0 1.0)
+kings_feast.mp3  "King's Feast" - RandomMind, OpenGameArt.org
+                 https://opengameart.org/node/88287                (CC0 1.0)
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

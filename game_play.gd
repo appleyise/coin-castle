@@ -84,7 +84,7 @@ func _king_attack(delta: float) -> void:
 	elif last_hits > 0:
 		_spawn_debris(king.position + Vector3(0, 0.5, 0), 4, mesh_spark)
 	snd_swing.pitch_scale = randf_range(0.9, 1.15)
-	snd_swing.play()
+	_play(snd_swing)
 
 
 # ───────────── 적 ─────────────
@@ -216,7 +216,7 @@ func _spawn_boss(lane_idx: int) -> void:
 	enemies.append(e)
 	_show_notice("보스 등장!", 2.5)
 	snd_build.pitch_scale = 0.6
-	snd_build.play()
+	_play(snd_build)
 
 
 ## 모든 적을 한 걸음 옮기고, 옮긴 자리를 그리기 묶음(MultiMesh)에 적어 넣는다.
@@ -595,7 +595,7 @@ func _update_pickups(delta: float) -> void:
 				_spawn_flash(king.position + Vector3(0, 0.3, 0), TORCH_RADIUS * 1.5, Color(1.0, 0.55, 0.15, 0.7), true)
 				_show_notice("횃불! %d초 동안 왕 주변이 불탑니다" % int(TORCH_SECONDS), 1.2)
 			snd_build.pitch_scale = 1.8
-			snd_build.play()
+			_play(snd_build)
 	if freeze_left > 0.0:
 		freeze_left -= delta
 	torch_ring.visible = torch_left > 0.0
@@ -841,7 +841,7 @@ func _update_plots(delta: float) -> void:
 			tower_bonus += 1
 			_spawn_flash(p.pos + Vector3(0, 0.3, 0), 6.0, Color(1.0, 0.6, 0.9, 0.7), true)
 			snd_build.pitch_scale = 1.5
-			snd_build.play()
+			_play(snd_build)
 			_show_notice("모든 탑 공격력 +%d" % tower_bonus, 1.5)
 			_make_plot(p.pos, int(p.cost) * 2, "star", "", null)
 			continue
@@ -852,7 +852,7 @@ func _update_plots(delta: float) -> void:
 			rate_bonus += 1
 			_spawn_flash(p.pos + Vector3(0, 0.3, 0), 6.0, Color(0.5, 1.0, 0.6, 0.7), true)
 			snd_build.pitch_scale = 1.7
-			snd_build.play()
+			_play(snd_build)
 			_show_notice("모든 탑 공격속도 +%d%%" % roundi(RATE_STEP * 100.0 * rate_bonus), 1.5)
 			_make_plot(p.pos, int(p.cost) * 2, "rate", "", null)
 			continue
@@ -901,7 +901,7 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 	create_tween().tween_property(root, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_spawn_flash(pos + Vector3(0, 0.3, 0), 3.0, Color(1.0, 0.9, 0.5, 0.6), true)
 	snd_build.pitch_scale = 1.0
-	snd_build.play()
+	_play(snd_build)
 	var tower := {
 		"type": type, "info": info, "pos": pos, "cd": 0.3,
 		"node": root, "base": base, "level": 1, "base_cost": base_cost,
@@ -938,7 +938,7 @@ func _upgrade_tower(tower: Dictionary) -> void:
 		base.material_override = _tower_mat(tower.type, tower.level)
 	_spawn_flash(tower.pos + Vector3(0, 0.3, 0), 3.6, Color(0.6, 0.9, 1.0, 0.7), true)
 	snd_build.pitch_scale = 1.0 + 0.25 * (tower.level - 1)
-	snd_build.play()
+	_play(snd_build)
 	if tower.mode == "soldiers":
 		_add_soldiers(tower, SOLDIERS_PER_LEVEL)
 
@@ -1118,7 +1118,7 @@ func _zap(t: Dictionary, reach: float) -> void:
 	if killed > 0:
 		_spawn_debris(cands[0][1], 4 + killed * 2, mesh_debris)
 	snd_shoot.pitch_scale = randf_range(1.6, 2.0)
-	snd_shoot.play()
+	_play(snd_shoot)
 
 
 ## 번개 줄기 하나 (0.15초 보였다 사라진다)
@@ -1172,7 +1172,7 @@ func _fire_shot(type: String, from: Vector3, to: Vector3, dmg: int) -> void:
 	tw.tween_callback(_shot_impact.bind(to, type, dmg))
 	tw.tween_callback(shot.queue_free)
 	snd_shoot.pitch_scale = randf_range(0.9, 1.2) * float(info.get("shoot_pitch", 1.0))
-	snd_shoot.play()
+	_play(snd_shoot)
 
 
 ## t가 0 -> 1로 가는 동안 매 프레임 불린다. 탄을 포물선 위에 놓고 진행 방향을 보게 돌린다.
@@ -1212,7 +1212,7 @@ func _shot_impact(pos: Vector3, type: String, dmg: int) -> void:
 	if boom_snd_cd <= 0.0:
 		boom_snd_cd = 0.06
 		snd_boom.pitch_scale = randf_range(0.85, 1.2) * pitch
-		snd_boom.play()
+		_play(snd_boom)
 
 
 # ───────────── 불바닥 (화염탑) ─────────────
@@ -1418,7 +1418,7 @@ func _build_house(pos: Vector3) -> void:
 	create_tween().tween_property(node, "scale", Vector3.ONE * 1.3, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_spawn_flash(pos + Vector3(0, 0.3, 0), 4.0, Color(1.0, 0.85, 0.5, 0.7), true)
 	snd_build.pitch_scale = 1.2
-	snd_build.play()
+	_play(snd_build)
 	_show_notice("집 %d채! 판이 끝나면 보석 +%d%%" % [houses_built, roundi(HOUSE_GEM_BONUS * 100.0 * houses_built)], 1.5)
 	if houses_built < house_spots.size():
 		_make_plot(house_spots[houses_built], HOUSE_COSTS[houses_built], "house", "", null)
