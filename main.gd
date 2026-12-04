@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.43"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.44"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -33,6 +33,7 @@ func _ready() -> void:
 		_load_progress()
 		AudioServer.set_bus_mute(0, not sound_on)
 		_apply_frame_limit()
+	_setup_buses()   # 음악·효과음 통로 (v0.44). 크기는 저장 파일에서 읽은 값
 	if show_menu:
 		_start_music(MUSIC_HOME)
 		_build_menu()
@@ -359,6 +360,9 @@ func _load_progress() -> void:
 	sound_on = bool(cfg.get_value("settings", "sound", true))
 	shadows_on = bool(cfg.get_value("settings", "shadows", true))
 	power_save = bool(cfg.get_value("settings", "power_save", false))
+	# v0.44: 음악·효과음 크기. 옛 저장 파일에는 없으므로 가장 큰 값(1)으로 둔다 (옮길 것 없음)
+	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 1.0)), 0.0, 1.0)
+	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 1.0)), 0.0, 1.0)
 	for i in Data.STAGES.size():
 		var best := int(cfg.get_value("endless", str(i), 0))
 		if best > 0:
@@ -396,6 +400,8 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "sound", sound_on)
 	cfg.set_value("settings", "shadows", shadows_on)
 	cfg.set_value("settings", "power_save", power_save)
+	cfg.set_value("settings", "music_volume", music_volume)
+	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	for i in endless_best:
 		cfg.set_value("endless", str(i), endless_best[i])
 	for i in stars:

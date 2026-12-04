@@ -1,6 +1,6 @@
 @abstract
 extends "res://game_play.gd"
-## 화면 UI: HUD, 홈 화면(스테이지·강화), 결과 화면, 첫 판 안내, 설정 버튼
+## 화면 UI: HUD, 홈 화면(스테이지·강화·설정), 결과 화면, 첫 판 안내
 ## (파일 구성은 game_base.gd 맨 위)
 
 # ───────────── 화면 UI ─────────────
@@ -115,9 +115,23 @@ func _pause_game() -> void:
 	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS   # 멈춘 동안에도 버튼이 눌려야 한다
 	box.add_child(_centered_label("일시정지", 48, Color(1, 1, 1)))
 	box.add_child(_make_button("계속하기", _resume_game, false))
-	box.add_child(_settings_row())
+	box.add_child(_make_button("설정", _pause_settings, false))
 	box.add_child(_make_button("다시 하기", _start_stage.bind(current_stage), false))
 	box.add_child(_make_button("스테이지 선택", _go_menu, false))
+
+
+## 일시정지 화면에서 설정 열기 (v0.44). 돌아가기를 누르면 일시정지 화면으로
+func _pause_settings() -> void:
+	menu_layer.queue_free()
+	var box := _make_overlay(Color(0, 0, 0, 0.6))
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_settings_page(box, _leave_settings_pause)
+
+
+func _leave_settings_pause() -> void:
+	_save_progress()
+	menu_layer.queue_free()
+	_pause_game()
 
 
 func _resume_game() -> void:
@@ -156,6 +170,8 @@ func _build_menu() -> void:
 	var box := _make_overlay(Color(0.22, 0.48, 0.32))
 	if menu_page == "upgrades":
 		_build_upgrade_page(box)
+	elif menu_page == "settings":
+		_build_settings_page(box, _leave_settings_home)
 	else:
 		_build_stage_page(box)
 	# 화면 맨 아래 가운데에 버전 표기
@@ -248,8 +264,16 @@ func _build_stage_page(box: VBoxContainer) -> void:
 		if not endless and not hard and i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
 			btn.add_child(_new_badge(str(Data.STAGES[i]["new"])))
 		box.add_child(btn)
-	box.add_child(_make_button("◆ 강화", _show_menu_page.bind("upgrades", menu_world), false))
-	box.add_child(_settings_row())
+	# 강화·설정 버튼 한 줄 (v0.44: 소리·그림자·절전 버튼은 설정 화면으로 옮김)
+	var bottom := HBoxContainer.new()
+	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom.add_theme_constant_override("separation", 12)
+	var up_btn := _make_button("◆ 강화", _show_menu_page.bind("upgrades", menu_world), false)
+	var set_btn := _make_button("설정", _show_menu_page.bind("settings", menu_world), false)
+	for b in [up_btn, set_btn]:
+		b.custom_minimum_size = Vector2(294, 88)
+		bottom.add_child(b)
+	box.add_child(bottom)
 	if cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
 		var cheat := _make_button("전부 열기 (테스트용)", _unlock_all, false)
 		cheat.custom_minimum_size = Vector2(480, 56)
@@ -614,7 +638,85 @@ func _on_version_tap(event: InputEvent) -> void:
 			_show_menu_page(menu_page, menu_world)
 
 
-## 소리·그림자 버튼 한 줄 (홈 화면과 일시정지 화면 공용)
+## 설정 화면 (v0.44). 홈 화면의 한 쪽이자 일시정지 화면에서도 연다. back = "돌아가기"가 할 일
+func _build_settings_page(box: VBoxContainer, back: Callable) -> void:
+	box.add_child(_centered_label("설정", 56, Color(1.0, 0.86, 0.25)))
+	box.add_child(_gap(8))
+	box.add_child(_volume_row("음악", music_volume, func(v: float) -> void: music_volume = v; _apply_volumes()))
+	box.add_child(_volume_row("효과음", sfx_volume, func(v: float) -> void: sfx_volume = v; _apply_volumes(); _play_sfx_preview()))
+	box.add_child(_gap(8))
+	box.add_child(_settings_row())
+	box.add_child(_gap(8))
+	box.add_child(_make_button("돌아가기", back, false))
+
+
+func _leave_settings_home() -> void:
+	_save_progress()
+	_show_menu_page("stages", menu_world)
+
+
+## 이름 + 크기 막대 한 덩어리. 막대를 움직이면 on_change(0~1)를 부르고, 손을 떼면 저장한다
+func _volume_row(title: String, value: float, on_change: Callable) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	var label := _centered_label("", 30, Color(1, 1, 1))
+	col.add_child(label)
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = value
+	s.custom_minimum_size = Vector2(560, 64)   # 손가락으로 잡기 좋게 높게
+	s.add_theme_stylebox_override("slider", _bar_box(Color(0.12, 0.13, 0.17)))
+	s.add_theme_stylebox_override("grabber_area", _bar_box(Color(0.85, 0.62, 0.15)))
+	s.add_theme_stylebox_override("grabber_area_highlight", _bar_box(Color(0.95, 0.72, 0.22)))
+	var knob := _knob_texture(48)
+	s.add_theme_icon_override("grabber", knob)
+	s.add_theme_icon_override("grabber_highlight", knob)
+	s.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var show := func(v: float) -> void: label.text = "%s  %d%%" % [title, roundi(v * 100.0)]
+	show.call(value)
+	s.value_changed.connect(func(v: float) -> void:
+		show.call(v)
+		on_change.call(v))
+	s.drag_ended.connect(func(_changed: bool) -> void: _save_progress())
+	col.add_child(s)
+	return col
+
+
+## 크기 막대의 줄 (둥근 모서리, 위아래 여백이 줄 두께가 된다)
+func _bar_box(color: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.set_corner_radius_all(10)
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	return sb
+
+
+## 크기 막대의 손잡이: 테두리가 금색인 흰 동그라미
+func _knob_texture(d: int) -> ImageTexture:
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var r := d / 2.0
+	for y in d:
+		for x in d:
+			var dist := Vector2(x + 0.5 - r, y + 0.5 - r).length()
+			var c := Color(0, 0, 0, 0)
+			if dist <= r - 0.5:
+				c = Color(0.95, 0.72, 0.22) if dist > r - 6.0 else Color(1, 1, 1)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+## 효과음 막대를 움직이면 코인 소리를 한 번 울려 크기를 들려준다. 일시정지 중에도 울리게 따로 만든 재생기
+func _play_sfx_preview() -> void:
+	if sfx_preview == null:
+		sfx_preview = _sfx_player("coin")
+		sfx_preview.process_mode = Node.PROCESS_MODE_ALWAYS
+	sfx_preview.play()
+
+
+## 소리·그림자·절전 버튼 한 줄 (설정 화면)
 func _settings_row() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER

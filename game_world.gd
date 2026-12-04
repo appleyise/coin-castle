@@ -84,8 +84,30 @@ func _make_player(stream: AudioStream, volume_db: float, polyphony: int) -> Audi
 	p.stream = stream
 	p.volume_db = volume_db
 	p.max_polyphony = polyphony
+	p.bus = BUS_SFX
 	add_child(p)
 	return p
+
+
+## 음악·효과음 통로를 만든다 (v0.44). 통로는 장면을 다시 읽어도 남으므로 없을 때만 만든다.
+## 둘 다 Master로 흘러가서, "소리 끄기"(Master 막기)는 예전처럼 전부 끈다
+func _setup_buses() -> void:
+	for bus_name in [BUS_MUSIC, BUS_SFX]:
+		if AudioServer.get_bus_index(bus_name) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, bus_name)
+			AudioServer.set_bus_send(i, "Master")
+	_apply_volumes()
+
+
+## 설정의 음악·효과음 크기(0~1)를 통로에 반영한다. 0이면 아예 막는다
+func _apply_volumes() -> void:
+	for pair in [[BUS_MUSIC, music_volume], [BUS_SFX, sfx_volume]]:
+		var i := AudioServer.get_bus_index(str(pair[0]))
+		var v: float = pair[1]
+		AudioServer.set_bus_mute(i, v <= 0.001)
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001)))
 
 
 ## 녹음된 효과음 (v0.40, Kenney CC0). SFX의 한 줄 = [파일 이름들, 볼륨(dB), 동시에 울릴 수 있는 수].
@@ -125,6 +147,8 @@ func _start_music(file: String) -> void:
 		(s as AudioStreamOggVorbis).loop = true
 	if music == null:
 		music = _make_player(s, MUSIC_DB, 1)
+		music.bus = BUS_MUSIC
+		music.process_mode = Node.PROCESS_MODE_ALWAYS   # 일시정지 중에도 흐른다 (설정 화면에서 음악 크기를 들으며 맞추게, v0.44)
 	music.stream = s
 	music.play()
 

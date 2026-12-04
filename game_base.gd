@@ -48,7 +48,7 @@ const Data := preload("res://stages.gd")
 static var current_stage := 0   # 지금 할 스테이지 번호 (0부터. 0 = 1-1, 5 = 2-1)
 static var show_menu := true    # true면 홈 화면을 띄운다
 static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터)
-static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화
+static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화, "settings" = 설정 (v0.44)
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
@@ -96,7 +96,7 @@ const FPS_NORMAL := 60      # 1초에 그리는 횟수 상한. 120Hz 폰도 60�
 const FPS_POWER_SAVE := 30  # 절전을 켰을 때
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
-const SAVE_VERSION := 3   # v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음)
+const SAVE_VERSION := 3   # v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음). v0.44: [settings] music_volume·sfx_volume (없으면 1, 옮길 것 없음)
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
 const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
@@ -204,7 +204,9 @@ const SFX := {   # 이름 -> [sounds/sfx/ 파일들, 볼륨(dB), 동시에 울�
 	"tick": [["handleCoins.ogg"], -18.0, 3],   # 칸에 코인 냄 (남은 값이 줄수록 음이 올라감)
 }
 const TICK_SOUND_GAP := 0.12        # 칸에 코인 낼 때 소리 사이 최소 간격(초). 동전 소리가 0.85초라 너무 자주 울리면 시작만 반복된다 (v0.43)
-const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
+const BUS_MUSIC := "Music"   # 음악이 지나가는 통로(bus = 소리를 모아 크기를 한꺼번에 바꾸는 줄). 둘 다 Master로 흘러간다 (v0.44)
+const BUS_SFX := "SFX"       # 효과음·징글 통로
+const MUSIC_HOME :="kings_feast.mp3"   # 홈 화면 음악
 const MUSIC_STAGE := "battle.mp3"       # 판 음악
 const MUSIC_DB := -16.0                 # 음악 볼륨(dB). 효과음보다 작게
 const DYING_SLOTS := 96           # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
@@ -406,6 +408,9 @@ var snd_win: AudioStreamPlayer     # 클리어 징글
 var snd_lose: AudioStreamPlayer    # 실패 징글
 var music: AudioStreamPlayer       # 배경 음악 (v0.40). 홈은 MUSIC_HOME, 판은 MUSIC_STAGE
 var sound_on := true              # 소리 켜짐 여부. 저장 파일 [settings] sound
+var music_volume := 1.0           # 음악 크기 0~1 (v0.44, 설정 화면). 저장 파일 [settings] music_volume
+var sfx_volume := 1.0             # 효과음 크기 0~1 (v0.44). 저장 파일 [settings] sfx_volume
+var sfx_preview: AudioStreamPlayer   # 설정 화면에서 효과음 크기를 들려주는 재생기 (v0.44)
 var shadows_on := true            # 그림자 켜짐 여부. 저장 파일 [settings] shadows. 폰에서 느리면 끈다
 var power_save := false           # 절전 (v0.34): 화면을 1초에 30번만 그린다 (보통 60번). 저장 파일 [settings] power_save. 폰이 뜨거우면 켠다
 var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 번호(0부터) -> 버틴 시간(초). 저장 파일 [endless]
