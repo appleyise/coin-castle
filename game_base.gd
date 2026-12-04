@@ -70,8 +70,9 @@ static var test_cam_on := false
 #                 로직을 안 바꾸는 정리·최적화를 한 뒤에는 고치기 전후의 RESULT 줄을 diff로 비교한다
 #   --hard        어려움 판으로 (--endless와 같이 쓰지 않는다)
 #   --end=win:3   3초 뒤 이긴 것으로 판을 끝낸다 (lose면 진 것으로). 결과 화면을 --shot으로 찍을 때
-#   --art=kenney  아트 스타일 테스트: 겉모양만 KayKit·Kenney 모델로 (art_test/art_swap.gd, git에 없음. 인수인계.md)
-#   --perf        판이 끝날 때 PERF 한 줄: 프레임당 스크립트 시간(avg_ms, --headless에서만 믿을 만하다),
+#   --art=skeleton 아트 테스트: 쫄몹만 KayKit 해골로 (art_test/art_swap.gd, git에 없음. 인수인계.md)
+#   --perf        판이 끝날 때 PERF 한 줄: 프레임당 처리 시간(avg_ms, --headless에서만 믿을 만하다. v0.36부터 KayKit 캐릭터가 있으면
+#                 실제보다 훨씬 크게 나온다. 전후 비교는 한 판에 걸린 시간(time 명령)으로),
 #                 최대 적·코인 수, 그리기 명령 수(peak_draws, 창을 띄워야 나온다), 노드 수
 # 10개를 한 번에 돌리려면 tools/run_all.sh (Git Bash에서: sh tools/run_all.sh)
 # --fixed-fps 60 은 Godot 자체 옵션으로, 실제 시간과 상관없이 1/60초씩 진행시켜 빨리 돌게 한다.
@@ -87,7 +88,7 @@ static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --f
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
 static var test_end_at := 0.0      # --end=win:3 / --end=lose:3 : 3초 뒤 이기거나 진 것으로 판을 끝낸다 (결과 화면 찍기용)
 static var test_end_won := false
-static var test_art := ""           # --art=kaykit : 아트 스타일 테스트 (art_test/art_swap.gd, git에 안 올림)
+static var test_art := ""           # --art=skeleton : 쫄몹 아트 테스트 (art_test/art_swap.gd, git에 안 올림)
 var art_swap = null
 
 const SAVE_PATH := "user://save.cfg"
@@ -140,6 +141,12 @@ const PLOT_PAY_ACCEL := 3.0        # 서 있는 1초마다 속도가 300%씩 더
 const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 시작된다 (지나가다 코인이 새지 않게)
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
 const TOWER_TINTS := [Color(0.62, 0.44, 0.28), Color(0.60, 0.60, 0.64), Color(0.95, 0.82, 0.50)]   # 단계별 몸통 색 (나무, 돌, 금빛 돌)
+const TOWER_STONE := [Color(0.88, 0.76, 0.64), Color(1.0, 1.0, 1.0), Color(1.0, 0.93, 0.70)]   # Kenney 탑의 돌 색에 곱하는 단계별 색 (나무빛, 돌, 금빛)
+const TOWER_ART_SCALE := 1.7       # Kenney 탑 조각 크기 배수 (조각 하나가 폭 1m)
+const KING_ART_SCALE := 0.85        # KayKit 캐릭터 크기 (원래 키 약 2.4m)
+const KING_CROWN_AT := Vector3(0, 0.95, 0)   # 금관 자리 (머리 뼈 기준, 머리 크기 약 1.1)
+const KNIGHT_ART_SCALE := 0.6
+const BOSS_ART_SCALE := 0.42        # 보스 노드 크기(3~5.5배)에 곱해진다
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
 const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
@@ -190,6 +197,24 @@ void fragment() {
 	float white = step(0.5, fx.x);
 	ALBEDO = mix(COLOR.rgb, ice, step(0.5, fx.y)) * (1.0 - white);
 	EMISSION = vec3(white);
+	ROUGHNESS = 1.0;
+}
+"
+# Kenney 탑: 조각들이 팔레트 그림(colormap, 16x4칸) 한 장을 같이 쓴다. 띠 칸(둥근 탑 빨강, 네모 탑 보라)은 탑 종류 색으로,
+# 돌 칸은 단계 색으로 바꿔 칠한다. 칸 번호는 UV(그림 위 좌표)로 알아낸다.
+const TOWER_SHADER := "
+shader_type spatial;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec3 accent : source_color = vec3(1.0, 0.4, 0.25);
+uniform vec3 stone : source_color = vec3(1.0);
+void fragment() {
+	vec3 c = texture(tex, UV).rgb;
+	vec2 cell = floor(UV * vec2(16.0, 4.0));
+	float band = float(cell == vec2(15.0, 2.0) || cell == vec2(5.0, 1.0));
+	float lum = dot(c, vec3(0.3, 0.59, 0.11));
+	c = mix(c, accent * (0.55 + lum), band);
+	c = mix(c, c * stone, float(cell == vec2(13.0, 3.0)));
+	ALBEDO = c;
 	ROUGHNESS = 1.0;
 }
 "
@@ -307,14 +332,15 @@ var notice_timer := 0.0
 
 # 공용 자원
 var font: Font                      # 화면 글꼴: 주아(fonts/Jua-Regular.ttf, OFL). 없는 기호(★◆▶)는 기기 글꼴로 채운다
-var mesh_boss: Mesh
 var mesh_coin: CylinderMesh
 var mesh_ball: SphereMesh
 var mesh_debris: BoxMesh
 var mesh_spark: BoxMesh
 var mesh_arrow: BoxMesh
 var mesh_soldier: Mesh
-var mesh_knight: Mesh
+var king_model: Node3D               # 왕의 KayKit 모형 (달리기·서기 동작을 바꾼다)
+var tower_meshes := {}             # Kenney 탑 모형 (종류+단계마다 한 번 합쳐 둔다)
+var tower_mats := {}
 var mat_coin: StandardMaterial3D
 var mat_white: StandardMaterial3D
 var mat_ice: StandardMaterial3D

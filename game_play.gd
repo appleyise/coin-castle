@@ -28,6 +28,9 @@ func _move_king(delta: float) -> void:
 		king.position.x = clampf(king.position.x, bounds_min.x, bounds_max.x)
 		king.position.z = clampf(king.position.z, bounds_min.z, bounds_max.z)
 		king.rotation.y = atan2(dir.x, dir.z)
+		_play_anim(king_model, "Running_A")
+	else:
+		_play_anim(king_model, "Idle")
 
 
 ## 자동 플레이 봇이 갈 곳. 사람보다 단순하게 판단하므로, 봇이 남긴 회관 체력은 난이도의 "상대 비교"용이다.
@@ -184,9 +187,9 @@ func _spawn_unit(lane: Dictionary, kind: String, dist: float, side: float) -> vo
 func _spawn_boss(lane_idx: int) -> void:
 	var lane: Dictionary = lanes[mini(lane_idx, lanes.size() - 1)]
 	var hp := roundi(BOSS_HP_PER_LEVEL * _hp_level() * float(rules.get("boss_hp", 1.0)))
-	var node := MeshInstance3D.new()
-	node.mesh = mesh_boss
+	var node := _boss_model()
 	add_child(node)
+	_play_anim(node.get_node("model"), "Walking_A")
 	var e := {
 		"lane": lane, "dist": 0.0, "seg": 1, "hp": hp, "max_hp": hp,
 		"side": 0.0, "phase": 0.0, "flash": 0.0, "slow": 0.0,
@@ -207,7 +210,7 @@ func _spawn_boss(lane_idx: int) -> void:
 	label.pixel_size = 0.003
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.position.y = 0.75
+	label.position.y = 0.95   # 보스 모형 머리 위
 	node.add_child(label)
 	e["label"] = label
 	enemies.append(e)
@@ -261,15 +264,17 @@ func _move_enemies(delta: float) -> void:
 		e.pos = pos
 		# 색: 방금 맞았으면 흰색, 얼었으면 하늘색, 아니면 원래 색
 		if e.boss:
-			var node: MeshInstance3D = e.node
+			var node: Node3D = e.node
 			node.position = pos
+			node.rotation.y = lane.yaws[seg]   # 가는 방향을 본다
 			var want: Material = null
 			if e.flash > 0.0:
 				want = mat_white
 			elif e.slow > 0.0 or frozen:
 				want = mat_ice
-			if node.material_override != want:
-				node.material_override = want
+			if e.get("look") != want:
+				e["look"] = want
+				_overlay(node, want)
 			continue
 		var ki: int = e.ki
 		var n := drawn[ki]
@@ -420,8 +425,8 @@ func _kill_enemy(idx: int, hit_from: Vector3) -> void:
 			rot = Basis(Vector3.UP, e.lane.yaws[e.seg])
 		dying.append({"ki": e.ki, "from": p, "to": to, "sc": e.scale, "rot": rot, "t": 0.0})
 		return
-	var node: MeshInstance3D = e.node
-	node.material_override = mat_white
+	var node: Node3D = e.node
+	_overlay(node, mat_white)
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(node, "position", to, DEATH_SECONDS)
@@ -609,10 +614,9 @@ func _update_pickups(delta: float) -> void:
 # ───────────── 기사 (보석 강화) ─────────────
 func _add_knights(count: int) -> void:
 	for k in count:
-		var node := MeshInstance3D.new()
-		node.mesh = mesh_knight
-		node.scale = Vector3.ONE * 1.6   # 병사보다 크게: 왕 옆에서 잘 보이게
+		var node := _knight_model()
 		add_child(node)
+		_play_anim(node, "Idle")
 		var angle := TAU * float(k) / float(maxi(count, 1)) + PI * 0.5
 		node.position = king.position + Vector3(cos(angle), 0.0, sin(angle)) * 1.6 + Vector3(0, 0.8, 0)
 		knights.append({"node": node, "angle": angle, "cd": randf_range(0.0, KNIGHT_INTERVAL), "retarget": 0.0, "target": null})
@@ -641,9 +645,14 @@ func _update_knights(delta: float) -> void:
 			var d := goal - node.position
 			node.position = node.position.move_toward(goal, minf(speed * delta, dist - stop))
 			node.rotation.y = atan2(d.x, d.z)
+			if kn.cd < KNIGHT_INTERVAL - 0.5:   # 방금 휘두른 동작은 끝까지
+				_play_anim(node, "Running_A")
+		elif kn.cd < KNIGHT_INTERVAL - 0.5:
+			_play_anim(node, "Idle")
 		kn.cd -= delta
 		if has_target and dist < KNIGHT_HIT_RANGE and kn.cd <= 0.0:
 			kn.cd = KNIGHT_INTERVAL
+			_play_anim(node, "1H_Melee_Attack_Chop", false, 1.6)
 			var idx := _index_of(kn.target)
 			if idx != -1:
 				var p: Vector3 = kn.target.pos
@@ -877,14 +886,18 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
-	# base = 몸통(단계마다 색조가 바뀐다: 나무 -> 돌 -> 금빛 돌), top = 탑 종류 색의 지붕과 깃발
+	# base = 몸통(단계마다 색조가 바뀐다: 나무 -> 돌 -> 금빛 돌), top = 탑 종류 색의 지붕 (코드로 만든 병영만)
 	var base := MeshInstance3D.new()
 	var top := MeshInstance3D.new()
 	var light := Color(0.95, 0.95, 0.95)
 	var dark := Color(0.35, 0.33, 0.32)
 	var roof_col: Color = info.color
 	var mode := str(info.get("mode", "shot"))
-	if mode == "soldiers":
+	if info.has("body"):
+		# 망루: Kenney 조각을 쌓은 모형 (stages.gd TOWERS의 body·crown). 단계마다 층이 늘고 돌 색이 바뀐다
+		base.mesh = _tower_mesh(type, 1)
+		base.material_override = _tower_mat(type, 1)
+	else:
 		# 병영: 기둥과 들보가 보이는 집 + 박공지붕 + 굴뚝
 		var roof := PrismMesh.new()
 		roof.size = Vector3(2.8, 1.1, 2.8)
@@ -899,24 +912,7 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 			[roof, Vector3(0, 2.05, 0), roof_col],
 			[_box(0.35, 0.8, 0.35), Vector3(0.7, 2.4, -0.5), Color(0.55, 0.45, 0.40)],
 		])
-	else:
-		# 망루: 원통 몸통 + 테 + 성가퀴(톱니) + 문 + 원뿔 지붕 + 깃발
-		var parts := [
-			[_cyl(0.72, 0.9, 2.4, 12), Vector3(0, 1.2, 0), light],
-			[_cyl(0.95, 0.95, 0.3, 12), Vector3(0, 2.45, 0), light],
-			[_box(0.55, 0.9, 0.1), Vector3(0, 0.45, 0.86), dark],
-			[_box(0.14, 0.45, 0.1), Vector3(0, 1.75, 0.76), dark],
-		]
-		for k in 6:
-			var a := TAU * k / 6.0
-			parts.append([_box(0.28, 0.35, 0.28), Vector3(cos(a) * 0.84, 2.77, sin(a) * 0.84), light])
-		base.mesh = _compose(parts)
-		top.mesh = _compose([
-			[_cyl(0.0, 0.66, 1.4, 12), Vector3(0, 3.3, 0), roof_col],   # 톱니 안쪽에 앉는 뾰족 지붕
-			[_box(0.05, 0.9, 0.05), Vector3(0, 4.3, 0), Color(0.35, 0.25, 0.18)],
-			[_box(0.55, 0.32, 0.03), Vector3(0.3, 4.55, 0), roof_col.lightened(0.25)],
-		])
-	base.material_override = _vcol_mat(TOWER_TINTS[0])
+		base.material_override = _vcol_mat(TOWER_TINTS[0])
 	root.add_child(base)
 	root.add_child(top)
 	root.scale = Vector3(1, 0.1, 1)
@@ -929,23 +925,37 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 		"node": root, "top": top, "base": base, "level": 1, "base_cost": base_cost,
 		"mode": mode, "first": str(info.get("first", "")),
 	}
-	if art_swap != null:
-		art_swap.swap_tower(tower, test_art)
 	towers.append(tower)
 	if mode == "soldiers":
 		_add_soldiers(tower, SOLDIERS_PER_LEVEL)
 	return tower
 
 
+## 단계가 오를 때 탑이 커지는 배수. Kenney 탑은 층이 늘어나므로 조금만 키운다
+func _tower_grow(t: Dictionary) -> float:
+	return 1.0 + (0.06 if t.info.has("body") else 0.2) * (t.level - 1)
+
+
+## 탄·번개가 나가는 높이 (탑 꼭대기 조금 아래)
+func _tower_top(t: Dictionary) -> float:
+	if t.info.has("body"):
+		return (t.base.mesh as Mesh).get_aabb().end.y * _tower_grow(t) * 0.9
+	return 2.9 * _tower_grow(t)
+
+
 func _upgrade_tower(tower: Dictionary) -> void:
 	tower.level += 1
-	var s: float = 1.0 + 0.2 * (tower.level - 1)
+	var s: float = _tower_grow(tower)
 	var node: Node3D = tower.node
 	node.scale = Vector3(s, s * 0.6, s)
 	create_tween().tween_property(node, "scale", Vector3(s, s, s), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# 1단계 나무, 2단계 돌(회색), 3단계 밝은 금빛 돌
+	# 1단계 나무, 2단계 돌(회색), 3단계 밝은 금빛 돌. Kenney 탑은 층도 하나 는다
 	var base: MeshInstance3D = tower.base
-	base.material_override = _vcol_mat(TOWER_TINTS[mini(tower.level, TOWER_TINTS.size()) - 1])
+	if tower.info.has("body"):
+		base.mesh = _tower_mesh(tower.type, tower.level)
+		base.material_override = _tower_mat(tower.type, tower.level)
+	else:
+		base.material_override = _vcol_mat(TOWER_TINTS[mini(tower.level, TOWER_TINTS.size()) - 1])
 	_spawn_flash(tower.pos + Vector3(0, 0.3, 0), 3.6, Color(0.6, 0.9, 1.0, 0.7), true)
 	snd_build.pitch_scale = 1.0 + 0.25 * (tower.level - 1)
 	snd_build.play()
@@ -1098,8 +1108,7 @@ func _towers_attack(delta: float) -> void:
 			continue
 		t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult()
 		var e: Dictionary = enemies[idx]
-		var s: float = 1.0 + 0.2 * (t.level - 1)
-		var from: Vector3 = t.pos + Vector3(0, 2.9 * s, 0)
+		var from: Vector3 = t.pos + Vector3(0, _tower_top(t), 0)
 		var fly: float = info.fly
 		# 탄이 날아가는 동안 적이 걸어갈 만큼 앞을 겨눈다
 		var lead: float = minf(e.dist + e.speed * fly, e.lane.total)
@@ -1123,7 +1132,7 @@ func _zap(t: Dictionary, reach: float) -> void:
 	t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult()
 	var n := mini(cands.size(), int(info.chain) + int(t.level) - 1)
 	var dmg: int = int(info.damage) * int(t.level) + tower_bonus
-	var from: Vector3 = t.pos + Vector3(0, 2.9 * (1.0 + 0.2 * (t.level - 1)), 0)
+	var from: Vector3 = t.pos + Vector3(0, _tower_top(t), 0)
 	var killed := 0
 	for k in n:
 		var p: Vector3 = cands[k][1] + Vector3(0, 0.4, 0)

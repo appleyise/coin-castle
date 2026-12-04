@@ -260,7 +260,6 @@ func _tree_mesh(green: Color) -> ArrayMesh:
 
 func _build_shared_resources() -> void:
 	mat_vcol = _vcol_mat(Color(1, 1, 1))
-	mesh_boss = _pawn_mesh(Color(0.45, 0.05, 0.12), Color(0.15, 0.12, 0.12), "horns")
 	mesh_debris = BoxMesh.new()
 	mesh_debris.size = Vector3(0.2, 0.2, 0.2)
 	mesh_debris.material = _mat(Color(0.86, 0.16, 0.16))
@@ -282,7 +281,6 @@ func _build_shared_resources() -> void:
 	# 병사: 작은 창병 셋이 한 조 (세모꼴). 병영 하나에 최대 9조 = 27명이 둘러선다
 	mesh_soldier = _squad_mesh(Color(0.25, 0.45, 0.95), Color(0.78, 0.80, 0.85), "spear",
 			[Vector3(0, -0.1, 0.30), Vector3(-0.28, -0.1, -0.18), Vector3(0.28, -0.1, -0.18)], 0.7)
-	mesh_knight = _pawn_mesh(Color(0.78, 0.79, 0.84), Color(0.95, 0.78, 0.30), "shield")   # 기사: 은빛 갑옷 + 금 투구 + 방패
 	mat_white = _unshaded(Color(1, 1, 1))
 	mat_ice = _mat(Color(0.55, 0.8, 1.0))
 	mesh_arrow = BoxMesh.new()
@@ -539,24 +537,135 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 		mm.visible_instance_count = list.size()
 
 
+# ───────────── 바깥 모형: Kenney 탑, KayKit 캐릭터 (v0.36, 출처 docs/credits.md) ─────────────
+const ART_KNIGHT := "res://art/kaykit/Knight.glb"
+const ART_SKELETON := "res://art/kaykit/Skeleton_Warrior.glb"
+
+## Kenney 탑 모형: stages.gd TOWERS의 body·crown대로 조각을 아래부터 쌓아 한 덩어리(그리기 1번)로 합친다.
+## 단계가 오를수록 가운데 층이 하나씩 는다. 종류+단계마다 한 번만 만든다
+func _tower_mesh(type: String, level: int) -> ArrayMesh:
+	var key := "%s%d" % [type, level]
+	if tower_meshes.has(key):
+		return tower_meshes[key]
+	var info: Dictionary = Data.TOWERS[type]
+	var body := str(info.body)
+	var parts := ["tower-%s-bottom-a" % body]
+	for k in level - 1:
+		parts.append("tower-%s-middle-a" % body)
+	parts.append_array(info.crown)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y := 0.0
+	for p in parts:
+		var inst: Node3D = (load("res://art/kenney/%s.glb" % p) as PackedScene).instantiate()
+		var height := 0.0
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			var m := (mi as MeshInstance3D).mesh
+			var xf := Transform3D(Basis.from_scale(Vector3.ONE * TOWER_ART_SCALE), Vector3(0, y, 0)) * _local_xf(mi, inst)
+			for s in m.get_surface_count():
+				st.append_from(m, s, xf)
+			height = maxf(height, m.get_aabb().end.y)
+		y += height * TOWER_ART_SCALE
+		inst.free()
+	var mesh := st.commit()
+	tower_meshes[key] = mesh
+	return mesh
+
+
+## Kenney 탑 재질: 띠 칸은 탑 종류 색, 돌 칸은 단계 색 (TOWER_SHADER)
+func _tower_mat(type: String, level: int) -> ShaderMaterial:
+	var key := "%s%d" % [type, level]
+	if tower_mats.has(key):
+		return tower_mats[key]
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = TOWER_SHADER
+	mat.set_shader_parameter("tex", load("res://art/kenney/Textures/colormap.png"))
+	mat.set_shader_parameter("accent", Data.TOWERS[type].color)
+	mat.set_shader_parameter("stone", TOWER_STONE[mini(level, TOWER_STONE.size()) - 1])
+	tower_mats[key] = mat
+	return mat
+
+
+## node가 root 안에서 놓인 자리 (장면에 올리기 전이라 global_transform을 못 쓴다)
+func _local_xf(node: Node, root: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var n := node
+	while n != root and n != null:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
+
+
+## KayKit 캐릭터 하나를 만든다. hide = 숨길 부품(무기·방패·투구) 이름. 발이 원점, 앞이 +z
+func _character(path: String, hide: Array, size: float) -> Node3D:
+	var model: Node3D = (load(path) as PackedScene).instantiate()
+	model.scale = Vector3.ONE * size
+	for part in hide:
+		var n := model.find_child(part, true, false)
+		if n:
+			(n as Node3D).visible = false
+	return model
+
+
+## 캐릭터 동작 바꾸기 (같은 동작이면 그대로 둔다). 반복 동작은 loop = true
+func _play_anim(model: Node3D, anim: String, loop: bool = true, speed: float = 1.0) -> void:
+	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap == null or (ap.current_animation == anim and loop):
+		return
+	if loop:
+		ap.get_animation(anim).loop_mode = Animation.LOOP_LINEAR
+	ap.play(anim, 0.15, speed)
+	if not loop:
+		ap.queue("Idle")
+
+
+## 기사(보석 강화): 왕과 같은 KayKit 기사, 투구·둥근 방패·한손 칼. 망토는 왕만.
+## 노드는 예전 말 모형처럼 땅에서 0.8 위에 두고(적을 고르는 거리 계산이 그대로이게) 모형만 그만큼 내린다
+func _knight_model() -> Node3D:
+	var node := Node3D.new()
+	var model := _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "1H_Sword_Offhand", "Knight_Cape"], KNIGHT_ART_SCALE)
+	model.position.y = -0.8
+	node.add_child(model)
+	return node
+
+
+## 보스: KayKit 해골 전사. 노드 = 자리·크기(체력에 따라 줄어든다), 그 안의 모형은 발이 노드 중심보다 아래에 오게 내린다
+func _boss_model() -> Node3D:
+	var node := Node3D.new()
+	var model := _character(ART_SKELETON, [], BOSS_ART_SCALE)
+	model.position.y = -0.35   # 적 노드의 중심은 땅에서 0.35 위 (_move_enemies)
+	model.name = "model"
+	node.add_child(model)
+	return node
+
+
+## 맞았을 때 하얗게 / 얼었을 때 하늘색: 캐릭터의 모든 조각에 같은 재질을 덮는다 (null이면 원래 색)
+func _overlay(model: Node3D, mat: Material) -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = mat
+
+
 func _build_king() -> void:
 	king = Node3D.new()
 	king.position = stage.king
 	add_child(king)
-	# 왕 모형: 파란 옷, 빨간 망토(등 쪽 = -z), 금관, 오른손의 칼. 앞이 +z (이동 방향을 본다)
+	# 왕 모형: KayKit 기사(망토, 오른손 칼) + 투구 대신 금관. 앞이 +z (이동 방향을 본다)
 	var gold := Color(1.0, 0.80, 0.15)
-	var body := MeshInstance3D.new()
-	body.mesh = _compose([
-		[_cyl(0.50, 0.55, 0.10, 14), Vector3(0, 0.05, 0), Color(0.30, 0.25, 0.20)],    # 받침
-		[_cyl(0.30, 0.48, 1.00, 12), Vector3(0, 0.60, 0), Color(0.20, 0.40, 0.90)],    # 옷
-		[_box(0.70, 1.00, 0.08), Vector3(0, 0.62, -0.36), Color(0.75, 0.12, 0.15)],    # 망토
-		[_cyl(0.34, 0.34, 0.10, 12), Vector3(0, 1.12, 0), Color(0.95, 0.95, 0.90)],    # 흰 털 깃
-		[_ball(0.28, 10), Vector3(0, 1.38, 0), Color(0.93, 0.78, 0.62)],               # 머리
-		[_cyl(0.26, 0.22, 0.24, 10), Vector3(0, 1.66, 0), gold],                      # 관
-		[_box(0.08, 0.90, 0.05), Vector3(0.52, 0.85, 0.15), Color(0.85, 0.87, 0.92)],  # 칼날
-		[_box(0.30, 0.06, 0.08), Vector3(0.52, 0.42, 0.15), gold],                    # 칼자루
-	])
-	king.add_child(body)
+	king_model = _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand", "Knight_Helmet"], KING_ART_SCALE)
+	var crown_parts := [[_cyl(0.48, 0.44, 0.30, 14), Vector3(0, 0.15, 0), gold]]
+	for k in 5:
+		var a := TAU * k / 5.0
+		crown_parts.append([_cyl(0.0, 0.11, 0.26, 6), Vector3(cos(a) * 0.42, 0.42, sin(a) * 0.42), gold])
+	var crown := MeshInstance3D.new()
+	crown.mesh = _compose(crown_parts)
+	crown.material_override = mat_vcol
+	crown.position = KING_CROWN_AT
+	var head := king_model.find_child("head", true, false)
+	(head if head != null else king_model).add_child(crown)   # 머리 뼈에 붙여 달릴 때 같이 흔들린다
+	king.add_child(king_model)
+	_play_anim(king_model, "Idle")
 	# 발밑 고리 = 코인이 끌려오는 범위 (이 안에 들어온 코인만 줍는다)
 	king_ring = MeshInstance3D.new()
 	var tor := TorusMesh.new()

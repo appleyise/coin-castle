@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.35"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.36"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -62,8 +62,6 @@ func _ready() -> void:
 	_build_lanes()
 	_build_world()
 	_build_king()
-	if art_swap != null:
-		art_swap.swap_king(self)
 	if not rules.has("no_knights"):
 		_add_knights(int(_upgrade_value("knights")))
 	for def in stage.plots:
@@ -158,26 +156,25 @@ func _build_gallery() -> void:
 		n.scale = Data.UNITS[kinds[i]].shape * 1.6
 		n.position = o + Vector3(-6 + i * 2.2, 0.35 * 1.6, 8)
 		add_child(n)
-	var b := MeshInstance3D.new()
-	b.mesh = mesh_boss
+	var b := _boss_model()
 	b.scale = Vector3.ONE * 4.0
 	b.position = o + Vector3(3.5, 0.35 * 4.0, 8)
 	add_child(b)
+	_play_anim(b.get_node("model"), "Walking_A")
 	var s := MeshInstance3D.new()
 	s.mesh = mesh_soldier
 	s.scale = Vector3.ONE * 1.6
 	s.position = o + Vector3(7, 0.56, 8)
 	add_child(s)
-	king.position = o + Vector3(9.5, 0, 8)
+	king.position = o + Vector3(-3.0, 0, 12)
 	_drop_pickup(o, "hourglass")
 	pickups.back().node.position = o + Vector3(4.0, 1.0, 12)   # 진열용: 맵 범위 밖이라 직접 옮긴다
 	_drop_pickup(o, "torch")
 	pickups.back().node.position = o + Vector3(7.0, 1.0, 12)
-	var kn := MeshInstance3D.new()
-	kn.mesh = mesh_knight
-	kn.scale = Vector3.ONE * 1.6 * 1.2
-	kn.position = o + Vector3(1.0, 0.6, 12)
+	var kn := _knight_model()
+	kn.position = o + Vector3(1.0, 0.8, 12)
 	add_child(kn)
+	_play_anim(kn, "Idle")
 	cam.position = o + Vector3(0, 20, 22)
 	cam.look_at(o + Vector3(0, 0, 2), Vector3.UP)
 
