@@ -897,9 +897,12 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 		# 병영 등: KayKit 건물 하나 (stages.gd TOWERS의 building)
 		root.add_child(_village_model(str(info.building), 2.6))
 	root.add_child(base)
-	root.scale = Vector3(1, 0.1, 1)
-	create_tween().tween_property(root, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_spawn_flash(pos + Vector3(0, 0.3, 0), 3.0, Color(1.0, 0.9, 0.5, 0.6), true)
+	if info.has("body"):
+		_tower_rise(root, base, 0.0, TOWER_RISE_SECONDS, Vector3.ONE)
+	else:
+		root.scale = Vector3(1, 0.1, 1)
+		create_tween().tween_property(root, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_spawn_flash(pos + Vector3(0, 0.3, 0), 3.0, Color(1.0, 0.9, 0.5, 0.6), true)
 	snd_build.pitch_scale = 1.0
 	_play(snd_build)
 	var tower := {
@@ -911,6 +914,36 @@ func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
 	if mode == "soldiers":
 		_add_soldiers(tower, SOLDIERS_PER_LEVEL)
 	return tower
+
+
+## 탑이 땅 밑에서 솟아오르는 연출 (v0.41, 보기만 바꾼다. 탑은 짓자마자 쏜다).
+## 모형(base)을 (새 높이 - from_h)만큼 땅 밑으로 내렸다가 끌어올린다: 지을 때는 from_h = 0이라 탑 전체가,
+## 강화할 때는 예전 높이를 넘는 새 층만큼 올라온다. 올라오는 동안 밑동에 흙먼지가 일고, 다 올라오면 쿵 하고 눌렸다 편다.
+## 난수를 쓰지 않는다 (--seed 판이 안 바뀌게). 연출 도중에 또 강화하면 앞 연출을 끊고 새로 한다
+func _tower_rise(root: Node3D, base: MeshInstance3D, from_h: float, seconds: float, size: Vector3) -> void:
+	var rise := (base.mesh as Mesh).get_aabb().end.y - from_h
+	if root.has_meta("anim"):
+		var old: Tween = root.get_meta("anim")
+		if old != null and old.is_valid():
+			old.kill()
+	root.scale = size
+	base.position.y = -rise
+	var pos := root.position
+	var tw := create_tween()
+	root.set_meta("anim", tw)
+	tw.tween_property(base, "position:y", 0.0, seconds).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for k in 3:   # 올라오는 동안 흙먼지를 세 번
+		tw.parallel().tween_callback(_tower_dust.bind(pos, 1.0 + 0.15 * k)).set_delay(seconds * k / 3.0)
+	tw.tween_callback(_spawn_flash.bind(pos + Vector3(0, 0.3, 0), 3.0, Color(1.0, 0.9, 0.5, 0.6), true))
+	tw.tween_property(root, "scale", size * Vector3(1.1, 0.88, 1.1), 0.07)
+	tw.tween_property(root, "scale", size, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## 탑 밑동을 둘러싸고 흙먼지 6덩이 (섬광 묶음으로 그린다)
+func _tower_dust(pos: Vector3, radius: float) -> void:
+	for i in 6:
+		var a := TAU * (i + 0.5 * radius) / 6.0
+		_spawn_flash(pos + Vector3(cos(a) * radius, 0.35, sin(a) * radius), 0.9, TOWER_DUST, false)
 
 
 ## 단계가 오를 때 탑이 커지는 배수. Kenney 탑은 층이 늘어나므로 조금만 키운다
@@ -929,13 +962,16 @@ func _upgrade_tower(tower: Dictionary) -> void:
 	tower.level += 1
 	var s: float = _tower_grow(tower)
 	var node: Node3D = tower.node
-	node.scale = Vector3(s, s * 0.6, s)
-	create_tween().tween_property(node, "scale", Vector3(s, s, s), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# Kenney 탑은 층이 하나 늘고 돌 색이 바뀐다 (나무빛 -> 돌 -> 금빛)
 	var base: MeshInstance3D = tower.base
 	if tower.info.has("body"):
+		# Kenney 탑은 층이 하나 늘고 돌 색이 바뀐다 (나무빛 -> 돌 -> 금빛). 늘어난 층만큼 땅 밑에서 밀려 올라온다
+		var old_h := (base.mesh as Mesh).get_aabb().end.y
 		base.mesh = _tower_mesh(tower.type, tower.level)
 		base.material_override = _tower_mat(tower.type, tower.level)
+		_tower_rise(node, base, old_h, TOWER_LIFT_SECONDS, Vector3(s, s, s))
+	else:
+		node.scale = Vector3(s, s * 0.6, s)
+		create_tween().tween_property(node, "scale", Vector3(s, s, s), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_spawn_flash(tower.pos + Vector3(0, 0.3, 0), 3.6, Color(0.6, 0.9, 1.0, 0.7), true)
 	snd_build.pitch_scale = 1.0 + 0.25 * (tower.level - 1)
 	_play(snd_build)

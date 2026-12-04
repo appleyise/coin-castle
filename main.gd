@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.40"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.41"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -146,12 +146,7 @@ func _build_gallery() -> void:
 	playing = false
 	lbl_center.visible = false
 	var o := Vector3(0, 0, 40)   # 맵 바깥 빈 풀밭
-	var types: Array = Data.TOWERS.keys()
-	for i in types.size():
-		for lv in 3:
-			var t := _build_tower(o + Vector3(-9 + i * 4.5, 0, -6 + lv * 4.5), types[i], 10)
-			for k in lv:
-				_upgrade_tower(t)
+	_gallery_towers_later(o)   # 탑은 화면이 그려지기 시작하고 1초 뒤에 짓는다 (짓는 연출을 --shotwait=1.2 쯤으로 찍어 보려고)
 	var kinds: Array = Data.UNITS.keys()
 	for i in kinds.size():
 		var n := MeshInstance3D.new()
@@ -182,6 +177,24 @@ func _build_gallery() -> void:
 		add_child(_fence_segment(o + Vector3(-9, 0, 14.5 + tier * 1.6), o + Vector3(-4, 0, 14.5 + tier * 1.6), tier + 1))
 	cam.position = o + Vector3(0, 20, 22)
 	cam.look_at(o + Vector3(0, 0, 2), Vector3.UP)
+
+
+## 첫 화면은 셰이더를 만드느라 한 프레임이 몇 초 걸린다. 몇 프레임 지난 뒤부터 1초를 센다
+func _gallery_towers_later(o: Vector3) -> void:
+	for i in 5:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.0, true, false, true).timeout
+	_gallery_towers(o)
+
+
+## 진열용 탑: 종류마다 1·2·3단계 (2·3단계는 지은 뒤 바로 강화하므로 새 층이 올라오는 연출이 보인다)
+func _gallery_towers(o: Vector3) -> void:
+	var types: Array = Data.TOWERS.keys()
+	for i in types.size():
+		for lv in 3:
+			var t := _build_tower(o + Vector3(-9 + i * 4.5, 0, -6 + lv * 4.5), types[i], 10)
+			for k in lv:
+				_upgrade_tower(t)
 
 
 # ───────────── 테스트용 명령줄 옵션 ─────────────
@@ -254,6 +267,8 @@ func _take_screenshot_later(path: String) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shotwait="):
 			wait = float(arg.substr(11))
+	for i in 5:   # 첫 화면을 그리는 몇 초짜리 프레임은 빼고 센다
+		await get_tree().process_frame
 	var timer := get_tree().create_timer(wait, true, false, true)
 	timer.timeout.connect(func() -> void:
 		var img := get_viewport().get_texture().get_image()

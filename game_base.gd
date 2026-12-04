@@ -142,6 +142,9 @@ const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 �
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
 const TOWER_STONE := [Color(0.88, 0.76, 0.64), Color(1.0, 1.0, 1.0), Color(1.0, 0.93, 0.70)]   # Kenney 탑의 돌 색에 곱하는 단계별 색 (나무빛, 돌, 금빛)
 const TOWER_ART_SCALE := 1.7       # Kenney 탑 조각 크기 배수 (조각 하나가 폭 1m)
+const TOWER_RISE_SECONDS := 0.55   # 탑을 지을 때 땅에서 솟아오르는 시간 (v0.41, 보기만. 탑은 바로 쏜다)
+const TOWER_LIFT_SECONDS := 0.35   # 강화할 때 새 층이 아래에서 밀려 올라오는 시간
+const TOWER_DUST := Color(0.78, 0.68, 0.52, 0.75)   # 지을 때 밑동에서 이는 흙먼지 색
 const KING_ART_SCALE := 0.85        # KayKit 캐릭터 크기 (원래 키 약 2.4m)
 const KING_CROWN_AT := Vector3(0, 0.95, 0)   # 금관 자리 (머리 뼈 기준, 머리 크기 약 1.1)
 const KNIGHT_ART_SCALE := 0.6
