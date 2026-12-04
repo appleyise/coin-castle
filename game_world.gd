@@ -79,31 +79,6 @@ func _make_sound(freq: float, dur: float, noise: float) -> AudioStreamWAV:
 	return wav
 
 
-## 음 몇 개를 차례로 울리는 짧은 가락. notes = 음높이(Hz) 목록, note_dur = 한 음 길이(초). 마지막 음은 두 배로 길게 끈다.
-## (난수를 쓰지 않는다. --seed로 돌린 결과가 안 바뀌게)
-func _make_jingle(notes: Array, note_dur: float) -> AudioStreamWAV:
-	var rate := 22050
-	var per := int(rate * note_dur)
-	var n := per * (notes.size() + 1)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		var k := mini(i / per, notes.size() - 1)
-		var into := i - k * per   # 이 음이 시작된 뒤 지난 샘플 수
-		var length := per * (2 if k == notes.size() - 1 else 1)
-		var t := float(into) / float(rate)
-		var envelope := pow(1.0 - float(into) / float(length), 1.5) * minf(1.0, into / 60.0)
-		var f := float(notes[k])
-		var s := sin(TAU * f * t) * 0.65 + sin(TAU * f * 2.0 * t) * 0.25 + sin(TAU * f * 3.0 * t) * 0.10
-		data.encode_s16(i * 2, int(clampf(s * envelope, -1.0, 1.0) * 12000.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.stereo = false
-	wav.data = data
-	return wav
-
-
 func _make_player(stream: AudioStream, volume_db: float, polyphony: int) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
@@ -161,9 +136,8 @@ func _build_sounds() -> void:
 	snd_swing = _sfx_player("swing")
 	snd_build = _sfx_player("build")
 	snd_shoot = _sfx_player("shoot")
-	# 징글: 이기면 도-미-솔-높은 도로 올라가고, 지면 솔-미-도-낮은 솔로 내려간다
-	snd_win = _make_player(_make_jingle([523.25, 659.25, 783.99, 1046.5], 0.13), -8.0, 1)
-	snd_lose = _make_player(_make_jingle([392.0, 329.63, 261.63, 196.0], 0.20), -8.0, 1)
+	snd_win = _sfx_player("win")
+	snd_lose = _sfx_player("lose")
 
 
 # ───────────── 세상 만들기 (시작할 때 한 번) ─────────────

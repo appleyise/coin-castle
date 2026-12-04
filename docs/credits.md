@@ -12,10 +12,11 @@
 | `art/kaykit/village/` (성·병영·집 A·집 B·여관·울타리·벽·나무·바위, `hexagons_medieval.png`) | 회관·병영·집·울타리(v0.37)·나무·바위(v0.38) 모형 | Kay Lousberg (www.kaylousberg.com), KayKit Medieval Hexagon Pack 1.0 | CC0 1.0, 원문 `art/kaykit/village/LICENSE-MedievalHexagon.txt` | 2026-12-04 |
 | `sounds/sfx/` (impactPunch_medium·impactSoft_heavy·impactWood_heavy 각 5개) | 때리는 소리·터지는 소리·짓는 소리 (v0.40) | Kenney (www.kenney.nl), Impact Sounds | CC0 1.0, 원문 `sounds/LICENSE-Kenney-Impact.txt` | 2026-12-04 |
 | `sounds/sfx/drawKnife1~3.ogg` | 탑이 쏘는 소리 (v0.40) | Kenney (www.kenney.nl), RPG Audio | CC0 1.0, 원문 `sounds/LICENSE-Kenney-RPG.txt` | 2026-12-04 |
+| `sounds/sfx/jingles_NES03.ogg`, `jingles_NES00.ogg` | 클리어·실패 징글 (v0.42) | Kenney (www.kenney.nl), Music Jingles | CC0 1.0, 원문 `sounds/LICENSE-Kenney-Jingles.txt` | 2026-12-04 |
 | `sounds/music/battle.mp3` | 판 음악 (v0.40) | RandomMind, "Medieval Battle" (OpenGameArt) | CC0 1.0, 출처 `sounds/LICENSE-music.txt` | 2026-12-04 |
 | `sounds/music/kings_feast.mp3` | 홈 화면 음악 (v0.40) | RandomMind, "King's Feast" (OpenGameArt) | CC0 1.0, 출처 `sounds/LICENSE-music.txt` | 2026-12-04 |
 
 - OFL: 게임에 넣어 팔아도 된다. 글꼴 파일만 따로 팔면 안 되고, 고쳐서 내놓을 때는 이름을 바꿔야 한다. 라이선스 전문을 같이 둔다.
-- 코인 줍는 소리, 칸에 코인 내는 소리, 클리어·실패 징글은 아직 코드로 만든 임시음이다.
+- 코인 줍는 소리, 칸에 코인 내는 소리는 아직 코드로 만든 임시음이다.
 - CC0: 출처 표기 의무가 없고 팔아도 된다. 두 제작자 모두 표기를 "부탁"하므로 만든 사람들 화면에 이름을 넣는다.
 - 위 모형 말고(쫄몹·병사·땅·길 등)는 코드로 조립한 기본 도형이라 바깥 파일이 없다.

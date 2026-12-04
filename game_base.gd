@@ -191,13 +191,15 @@ const DECOR_MODELS := [
 ]
 const HALL_WIDTH := 6.0            # 회관 모형 폭(m)
 const HALL_TURN := PI              # 회관 모형을 돌리는 각도 (문이 길 쪽 = -z를 보게)
-# 소리 (v0.40). 파일 출처는 docs/credits.md. 코인 줍기·칸에 내는 소리·징글은 아직 수식으로 만든다(_build_sounds)
+# 소리 (v0.40). 파일 출처는 docs/credits.md. 코인 줍기·칸에 내는 소리는 아직 수식으로 만든다(_build_sounds)
 const SOUND_DIR := "res://sounds/"
 const SFX := {   # 이름 -> [sounds/sfx/ 파일들, 볼륨(dB), 동시에 울릴 수 있는 수]
 	"swing": [["impactPunch_medium_000.ogg", "impactPunch_medium_001.ogg", "impactPunch_medium_002.ogg", "impactPunch_medium_003.ogg", "impactPunch_medium_004.ogg"], -20.0, 2],   # 왕·기사가 때림
 	"boom": [["impactSoft_heavy_000.ogg", "impactSoft_heavy_001.ogg", "impactSoft_heavy_002.ogg", "impactSoft_heavy_003.ogg", "impactSoft_heavy_004.ogg"], -12.0, 4],   # 포탄·불 터짐
 	"build": [["impactWood_heavy_000.ogg", "impactWood_heavy_001.ogg", "impactWood_heavy_002.ogg", "impactWood_heavy_003.ogg", "impactWood_heavy_004.ogg"], -10.0, 2],   # 탑·집 짓기, 강화
 	"shoot": [["drawKnife1.ogg", "drawKnife2.ogg", "drawKnife3.ogg"], -24.0, 4],   # 탑이 쏨
+	"win": [["jingles_NES03.ogg"], -10.0, 1],    # 클리어 징글 (v0.42 준기님 고름)
+	"lose": [["jingles_NES00.ogg"], -10.0, 1],   # 실패 징글
 }
 const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
 const MUSIC_STAGE := "battle.mp3"       # 판 음악
@@ -397,7 +399,7 @@ var snd_swing: AudioStreamPlayer
 var snd_tick: AudioStreamPlayer
 var snd_build: AudioStreamPlayer
 var snd_shoot: AudioStreamPlayer
-var snd_win: AudioStreamPlayer     # 클리어 징글 (수식으로 만든 임시음)
+var snd_win: AudioStreamPlayer     # 클리어 징글
 var snd_lose: AudioStreamPlayer    # 실패 징글
 var music: AudioStreamPlayer       # 배경 음악 (v0.40). 홈은 MUSIC_HOME, 판은 MUSIC_STAGE
 var sound_on := true              # 소리 켜짐 여부. 저장 파일 [settings] sound
