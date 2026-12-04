@@ -623,9 +623,11 @@ func _settings_row() -> HBoxContainer:
 	snd.pressed.connect(func() -> void: snd.text = _sound_text())
 	var shd := _make_button(_shadow_text(), _toggle_shadows, false)
 	shd.pressed.connect(func() -> void: shd.text = _shadow_text())
-	for b in [snd, shd]:
-		b.custom_minimum_size = Vector2(234, 60)
-		b.add_theme_font_size_override("font_size", 24)
+	var pwr := _make_button(_power_text(), _toggle_power_save, false)
+	pwr.pressed.connect(func() -> void: pwr.text = _power_text())
+	for b in [snd, shd, pwr]:
+		b.custom_minimum_size = Vector2(196, 60)
+		b.add_theme_font_size_override("font_size", 22)
 		row.add_child(b)
 	return row
 
@@ -640,6 +642,26 @@ func _toggle_shadows() -> void:
 	if sun != null:
 		sun.shadow_enabled = shadows_on
 	_save_progress()
+
+
+func _power_text() -> String:
+	return "절전: 켜짐" if power_save else "절전: 꺼짐"
+
+
+## 절전 켜고 끄기 (v0.34). 폰이 뜨거울 때 켠다: 화면을 1초에 30번만 그린다 (게임 속도는 그대로)
+func _toggle_power_save() -> void:
+	power_save = not power_save
+	_apply_frame_limit()
+	_save_progress()
+
+
+## 1초에 그리는 횟수 상한. 홈 화면은 바뀔 때만 다시 그린다 (low_processor_usage_mode: 가만히 있으면 거의 쉰다).
+## 테스트 실행(--fixed-fps)은 빨리 돌아야 하니 건드리지 않는다
+func _apply_frame_limit() -> void:
+	if test_mode:
+		return
+	Engine.max_fps = FPS_POWER_SAVE if power_save else FPS_NORMAL
+	OS.low_processor_usage_mode = show_menu
 
 
 ## 홈 화면 모드 버튼: 보통 -> 어려움 -> 끝없는 판 -> 보통

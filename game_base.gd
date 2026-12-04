@@ -88,9 +88,11 @@ static var test_end_at := 0.0      # --end=win:3 / --end=lose:3 : 3초 뒤 이�
 static var test_end_won := false
 
 const SAVE_PATH := "user://save.cfg"
+const FPS_NORMAL := 60      # 1초에 그리는 횟수 상한. 120Hz 폰도 60번까지만 그린다 (발열·배터리, v0.34)
+const FPS_POWER_SAVE := 30  # 절전을 켰을 때
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
-const SAVE_VERSION := 2   # v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음)
+const SAVE_VERSION := 3   # v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음)
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
 const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
@@ -301,7 +303,7 @@ var last_hits := 0
 var notice_timer := 0.0
 
 # 공용 자원
-var font: SystemFont
+var font: Font                      # 화면 글꼴: 주아(fonts/Jua-Regular.ttf, OFL). 없는 기호(★◆▶)는 기기 글꼴로 채운다
 var mesh_boss: Mesh
 var mesh_coin: CylinderMesh
 var mesh_ball: SphereMesh
@@ -329,6 +331,7 @@ var snd_win: AudioStreamPlayer     # 클리어 징글 (수식으로 만든 임�
 var snd_lose: AudioStreamPlayer    # 실패 징글
 var sound_on := true              # 소리 켜짐 여부. 저장 파일 [settings] sound
 var shadows_on := true            # 그림자 켜짐 여부. 저장 파일 [settings] shadows. 폰에서 느리면 끈다
+var power_save := false           # 절전 (v0.34): 화면을 1초에 30번만 그린다 (보통 60번). 저장 파일 [settings] power_save. 폰이 뜨거우면 켠다
 var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 번호(0부터) -> 버틴 시간(초). 저장 파일 [endless]
 var endless_boss_at := 0.0        # 끝없는 판: 스테이지에 적힌 보스가 다 나온 뒤 다음 보스가 나올 시각
 var hard_stars := {}              # 어려움 판 별: 스테이지 번호(0부터) -> 1~3 (없으면 안 깸). 저장 파일 [hard]

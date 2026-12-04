@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.33"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.34"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -12,8 +12,15 @@ func _version() -> String:
 func _ready() -> void:
 	randomize()
 	Engine.time_scale = 1.0   # 배속은 판마다 x1에서 시작
-	font = SystemFont.new()
-	font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "sans-serif"])
+	# 글꼴 (v0.34): 주아. ★☆◆●▶◀ 같은 기호는 주아에 없을 수 있어 기기 글꼴로 채운다 (fallbacks)
+	var sys := SystemFont.new()
+	sys.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "sans-serif"])
+	var jua := load("res://fonts/Jua-Regular.ttf") as FontFile
+	if jua != null:
+		jua.fallbacks = [sys]
+		font = jua
+	else:
+		font = sys
 	_parse_test_args()
 	if test_seed >= 0:
 		seed(test_seed)
@@ -25,6 +32,7 @@ func _ready() -> void:
 	else:
 		_load_progress()
 		AudioServer.set_bus_mute(0, not sound_on)
+		_apply_frame_limit()
 	if show_menu:
 		_build_menu()
 		return
@@ -326,6 +334,7 @@ func _load_progress() -> void:
 	gems = int(cfg.get_value("progress", "gems", 0))
 	sound_on = bool(cfg.get_value("settings", "sound", true))
 	shadows_on = bool(cfg.get_value("settings", "shadows", true))
+	power_save = bool(cfg.get_value("settings", "power_save", false))
 	for i in Data.STAGES.size():
 		var best := int(cfg.get_value("endless", str(i), 0))
 		if best > 0:
@@ -362,6 +371,7 @@ func _save_progress() -> void:
 	cfg.set_value("progress", "gems", gems)
 	cfg.set_value("settings", "sound", sound_on)
 	cfg.set_value("settings", "shadows", shadows_on)
+	cfg.set_value("settings", "power_save", power_save)
 	for i in endless_best:
 		cfg.set_value("endless", str(i), endless_best[i])
 	for i in stars:
@@ -592,5 +602,3 @@ func _total_tower_levels() -> int:
 	for t in towers:
 		n += int(t.level)
 	return n
-
-
