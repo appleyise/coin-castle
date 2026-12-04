@@ -66,3 +66,4 @@
 | 2026-12-04 | v0.40 소리: 효과음은 Kenney(Impact Sounds·RPG Audio), 음악은 RandomMind(OpenGameArt) 홈·판 1곡씩, 전부 CC0. 파일 여러 개는 난수 대신 차례로 돌려 울린다. 징글은 사람이 고를 때까지 수식음 유지 | research-audio.md 후보 중 받기 쉬운 팩. 난수를 쓰면 --seed 판이 바뀐다. Claude Code는 소리를 못 들어 징글 분위기를 고를 수 없다 | AudioStreamRandomizer(엔진 난수를 쓰면 판이 바뀔 수 있어 안 씀), 징글도 임의로 고르기 |
 | 2026-12-04 | v0.41 탑 짓기·강화 연출은 코드로(땅 밑에서 솟아오름 + 흙먼지 + 쿵). 강화는 늘어난 층만 올라온다 | Kenney `tower-*-build-*`는 공사 단계 모형이 아니라 밑동 모양만 다른 완성 탑이었다. 땅이 아래를 가려서 모형 하나로 '솟는' 느낌이 난다 | Kenney build 조각을 단계별로 바꿔 끼우기, 납작했다 커지기(예전) |
 | 2026-12-04 | v0.42 징글: 클리어 Kenney Music Jingles NES03, 실패 NES00 (준기님이 듣고 고름). 수식 임시음은 지움 | 준기님이 listen.html로 들어보고 정함 | 다른 묶음(PIZZI·STEEL·SAX·HIT), 수식음 유지 |
+| 2026-12-04 | v0.43 코인 소리: 줍기 Kenney metalClick, 칸에 내기 handleCoins (준기님이 듣고 고름). 이제 모든 소리가 파일이고 수식 소리는 파일이 없을 때만 | 준기님이 listen.html에서 고름(수식으로 만든 띠링 후보 6개도 같이 들음) | 수식 소리 유지, 수식으로 새로 만든 띠링(A~F) |

@@ -130,8 +130,8 @@ func _start_music(file: String) -> void:
 
 
 func _build_sounds() -> void:
-	snd_coin = _make_player(_make_sound(1320.0, 0.09, 0.0), -14.0, 8)
-	snd_tick = _make_player(_make_sound(660.0, 0.04, 0.1), -16.0, 4)
+	snd_coin = _sfx_player("coin")
+	snd_tick = _sfx_player("tick")
 	snd_boom = _sfx_player("boom")
 	snd_swing = _sfx_player("swing")
 	snd_build = _sfx_player("build")

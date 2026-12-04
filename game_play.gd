@@ -829,7 +829,7 @@ func _update_plots(delta: float) -> void:
 			p.left -= n
 			p.label.text = p.prefix + str(p.left)
 			if tick_snd_cd <= 0.0:
-				tick_snd_cd = 0.03
+				tick_snd_cd = TICK_SOUND_GAP
 				snd_tick.pitch_scale = 0.8 + 1.0 * (1.0 - float(p.left) / float(p.cost))
 				snd_tick.play()
 		if p.left > 0:
