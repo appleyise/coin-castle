@@ -1,0 +1,422 @@
+@abstract
+extends Node3D
+## Coin Castle 게임 코드의 맨 아래층: 상수, 게임 상태(변수), 진행 상황을 읽는 작은 함수.
+##
+## 파일 구성 (v0.33에서 main.gd 하나를 다섯으로 나눴다. 아래 파일이 위 파일을 물려받는다 = extends)
+##   stages.gd      스테이지·탑·적·강화의 숫자와 좌표 (데이터만. 밸런스는 여기서 고친다)
+##   game_base.gd   상수, 게임 상태 변수, 아래 파일에 있는 함수의 이름표(@abstract)  <- 이 파일
+##   game_world.gd  세상 만들기: 재질·모형·땅·나무·회관·왕·소리·길·집 자리 (판 시작 때 한 번)
+##   game_play.gd   판 진행: 왕 이동·공격, 적, 코인, 보스 아이템, 기사, 칸, 탑, 불바닥, 병사, 연출
+##   game_ui.gd     화면 UI: HUD, 홈 화면(스테이지·강화), 결과 화면, 첫 판 안내, 설정 버튼
+##   main.gd        장면에 붙는 파일. VERSION, 시작(_ready), 매 프레임(_process), 판 끝, 저장, 테스트 옵션, 배치 검사
+## 아래 파일은 위 파일의 변수·함수를 그냥 쓴다. 위 파일이 아래 파일의 함수를 부를 때는
+## 이 파일 끝의 @abstract 줄에 그 함수 이름을 적어 둔다 (C의 함수 선언과 같다. 빠지면 Godot가 실행 전에 알려준다).
+##
+## 그리기: 적·코인·섬광·나무는 노드를 하나씩 만들지 않고 종류별 묶음(MultiMesh)으로 한꺼번에 그린다 (v0.27).
+##   적의 자리는 enemies[i].pos, 코인은 coin_list[i].pos. 보스·탑·병사·기사·왕만 노드다.
+##
+## 흐름: 스테이지 선택 화면 -> 플레이 -> 결과 화면(다음 / 다시 / 선택)
+##   화면을 바꿀 때마다 장면을 통째로 다시 읽는다. 어느 화면인지는 아래 static 변수 2개가 기억한다.
+##   (static = 장면을 다시 읽어도 지워지지 않는 변수. C의 static 전역과 같다)
+##
+## 매 프레임 순서 (_process):
+##   왕 이동 -> 적 스폰/이동 -> 왕 공격 -> 탑 공격 -> 불바닥 -> 병사 -> 코인 -> 칸 결제 -> 카메라/HUD
+##
+## v0.8에서 바뀐 것
+##   - 스테이지 5개, 깰 때마다 새 탑 해금: 화살 -> 대포 -> 화염 -> 병영(파란 병사) -> 얼음
+##   - 칸마다 지을 탑이 정해져 있다 (칸에 이름이 써 있다). 고르는 메뉴 없음
+##   - 영상 요소: 탑 사이 울타리(2단계부터 돌벽), 병영에서 나오는 파란 병사, 막바지에 해가 진다
+##   - 모바일: 세로 화면, 화면을 누르고 끌면 그 방향으로 이동(떠 있는 조이스틱), 버튼식 메뉴
+##   - 진행 상황(몇 스테이지까지 열었는지) 저장
+##
+## v0.9에서 바뀐 것
+##   - 난이도 상향: 적 체력이 더 빨리 오르고 줄이 더 촘촘 (stages.gd), 보스 체력 30 -> 40배, 전체+1 첫 가격 200 -> 300
+##   - 울타리는 길을 가로지르지 않는다 (길 건너편 탑과는 잇지 않고, 같은 편에서 가장 가까운 탑과 잇는다)
+##
+## v0.11에서 바뀐 것
+##   - 적 종류 추가 (stages.gd의 UNITS): 방패병 = 느리고 체력 3배, 몇 줄마다 한 줄씩 섞여 온다
+##                                      기병 = 2배 빠르고 체력 1.5배, 몇 초마다 한 줄로 서너 마리가 달려온다
+##   - 난이도 한 번 더 상향 (체력 증가 12~16초마다, 줄 간격 더 촘촘)
+##
+## v0.12에서 바뀐 것
+##   - 스테이지 번호를 "월드-칸"(1-1 ~ 5-5)으로. 지금은 월드 1~2의 10개만 있고 나머지는 "준비 중"
+##   - 영구 재화 "보석": 판이 끝나면 받는다. 홈 화면 "강화"에서 시작 코인·회관 체력·왕 범위·자석 범위를 올린다
+##   - 테스트용 명령줄 옵션 (아래 _parse_test_args 참고). 자동 플레이 봇으로 난이도를 터미널에서 잴 수 있다
+
+const Data := preload("res://stages.gd")
+
+static var current_stage := 0   # 지금 할 스테이지 번호 (0부터. 0 = 1-1, 5 = 2-1)
+static var show_menu := true    # true면 홈 화면을 띄운다
+static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터)
+static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화
+static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
+static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
+static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
+static var test_cam_at := Vector3.ZERO   # --camat=x:z : 카메라가 왕 대신 이 자리를 비춘다 (화면 찍기용)
+static var test_cam_on := false
+
+# 테스트용 명령줄 옵션. Godot 실행 명령 끝에 -- 를 쓰고 그 뒤에 붙인다. 예:
+#   Godot..._console.exe --headless --path . --fixed-fps 60 -- --stage=1-3 --bot --quit
+#   --stage=1-3   홈 화면을 건너뛰고 그 스테이지를 바로 시작
+#   --bot         왕을 자동으로 움직인다 (코인 줍기, 살 수 있는 칸 사기, 회관에 가까운 적 잡기)
+#   --quit        판이 끝나면 결과를 한 줄 찍고 종료
+#   --validate    모든 스테이지의 칸 배치를 검사하고 종료
+#   --upgrades=N  모든 영구 강화를 N단계로 놓고 시작 (기본 0. 저장 파일은 읽지도 쓰지도 않는다)
+#   --upg=키:N    강화 하나만 N단계로 (예: --upg=knights:2). --upgrades와 같이 쓰면 이쪽이 우선
+#   --rule=키:값  (--hard와 같이) 어려움 판 조건 하나를 바꿔서 시작. 예: --rule=hp:2.0 --rule=speed:-
+#   --set=키:값   그 스테이지의 숫자 하나를 바꿔서 시작. 예: --set=hp_ramp:10 --set=row_end:0.15
+#   --shot=경로   잠시 뒤 화면을 PNG로 저장하고 종료 (--headless 없이). --page=upgrades 와 같이 쓰면 강화 화면
+#   --seed=N      난수 씨앗 고정. --fixed-fps 60과 같이 쓰면 같은 판이 그대로 다시 나온다 (RESULT 줄이 글자까지 같다).
+#                 로직을 안 바꾸는 정리·최적화를 한 뒤에는 고치기 전후의 RESULT 줄을 diff로 비교한다
+#   --hard        어려움 판으로 (--endless와 같이 쓰지 않는다)
+#   --end=win:3   3초 뒤 이긴 것으로 판을 끝낸다 (lose면 진 것으로). 결과 화면을 --shot으로 찍을 때
+#   --perf        판이 끝날 때 PERF 한 줄: 프레임당 스크립트 시간(avg_ms, --headless에서만 믿을 만하다),
+#                 최대 적·코인 수, 그리기 명령 수(peak_draws, 창을 띄워야 나온다), 노드 수
+# 10개를 한 번에 돌리려면 tools/run_all.sh (Git Bash에서: sh tools/run_all.sh)
+# --fixed-fps 60 은 Godot 자체 옵션으로, 실제 시간과 상관없이 1/60초씩 진행시켜 빨리 돌게 한다.
+static var test_parsed := false
+static var test_mode := false
+static var test_bot := false
+static var test_quit := false
+static var test_upgrades := 0
+static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
+static var test_rule_overrides := {}  # --rule=hp:2.0 처럼 어려움 판 조건 하나를 바꿔서 돌려볼 때 (값 - 는 빼기)
+static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
+static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
+static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
+static var test_end_at := 0.0      # --end=win:3 / --end=lose:3 : 3초 뒤 이기거나 진 것으로 판을 끝낸다 (결과 화면 찍기용)
+static var test_end_won := false
+
+const SAVE_PATH := "user://save.cfg"
+# 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
+# 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
+const SAVE_VERSION := 2   # v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음)
+
+# ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
+const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
+const KING_RANGE := 2.3            # 왕이 휘두르는 범위(반지름)
+const KING_ATTACK_INTERVAL := 0.35 # 휘두르는 간격(초)
+const KING_MAX_HITS := 3           # 한 번에 맞히는 쫄몹 수 (보스는 별개로 항상 맞는다). 영구 강화로 늘어난다
+# 왕 공격력 = 지금 나오는 쫄몹 체력 (항상 한 방)
+
+const ENEMY_SPEED := 2.4
+const ROW_OFFSETS := [-0.75, 0.0, 0.75]  # 한 줄에 서는 자리 (길 중심에서 좌우 거리)
+const MAX_ENEMIES := 500
+const SLOW_FACTOR := 0.45          # 얼음에 맞은 적의 속도 배수
+const SLOW_SECONDS := 2.5
+const HEAL_EVERY := 2.0           # 치료사가 주변 적을 치료하는 간격(초)
+const HEAL_RADIUS := 3.0          # 치료 범위
+
+const BOSS_HP_PER_LEVEL := 40      # 보스 체력 = 이 값 x 그 시점의 쫄몹 체력
+const BOSS_SPEED := 1.4
+const BOSS_HALL_DAMAGE := 25
+const BOSS_COINS := 30
+
+const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 끌려온다 (직접 걸어가서 먹는다)
+const COIN_PICKUP_RANGE := 0.8
+const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인이 사라진다
+
+# 보스가 떨구는 아이템 (둘 중 하나가 랜덤으로 나온다)
+const PICKUP_RANGE := 1.3          # 아이템을 줍는 거리
+const HOURGLASS_SECONDS := 3.5     # 모래시계: 화면의 모든 적이 멈춰 있는 시간
+const TORCH_SECONDS := 9.0         # 횃불: 왕 주변에 불 오라가 도는 시간
+const TORCH_RADIUS := 3.2          # 불 오라 반지름
+const TORCH_TICK := 0.4            # 불 오라 피해 간격. 피해 = 지금 쫄몹 체력 (쫄몹은 한 방)
+
+# 기사 (보석 강화로 늘어난다. 왕을 따라다니며 근처 적을 친다)
+const KNIGHT_INTERVAL := 1.1       # 기사 한 명의 공격 간격. 피해 = 지금 쫄몹 체력, 한 번에 한 마리
+const KNIGHT_LEASH := 4.5          # 왕에게서 이 거리 안의 적만 쫓는다
+const KNIGHT_HIT_RANGE := 1.3
+const KNIGHT_SPEED_MULT := 1.15    # 왕보다 조금 빨라야 뒤처지지 않는다
+
+const PLOT_RADIUS := 1.5           # 칸 위에 섰다고 치는 거리
+const PLOT_PAY_RATE := 30.0        # 칸에 처음 올라섰을 때 초당 빠져나가는 코인 수
+const PLOT_PAY_ACCEL := 3.0        # 서 있는 1초마다 속도가 300%씩 더해진다
+const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 시작된다 (지나가다 코인이 새지 않게)
+const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
+const TOWER_TINTS := [Color(0.62, 0.44, 0.28), Color(0.60, 0.60, 0.64), Color(0.95, 0.82, 0.50)]   # 단계별 몸통 색 (나무, 돌, 금빛 돌)
+const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
+const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
+const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
+const HOUSE_COSTS := [150, 250, 400]   # 울타리 안 집: 한 채씩 차례로 열린다 (최대 3채)
+const HOUSE_GEM_BONUS := 0.15          # 집 한 채마다 판 끝 보석 +15% (이기든 지든)
+const ENDLESS_BOSS_GAP := 35.0         # 끝없는 판: 적힌 보스가 다 나온 뒤에는 이 간격으로 길을 돌아가며 보스가 나온다
+const ENDLESS_GEM_CAP := 1.5           # 끝없는 판 보석: 진 판과 같은 식(버틴 시간 비율)인데 비율을 이 값까지만 쳐준다
+const ENDLESS_RAMP := 15.0             # 끝없는 판: 스테이지 시간을 넘긴 뒤 적 체력이 (넘긴 초 / 이 값)의 제곱만큼 더 오른다
+
+const FIRE_SECONDS := 2.5          # 불바닥이 남는 시간
+const FIRE_TICK := 0.5             # 불바닥이 피해를 주는 간격
+
+const SOLDIERS_PER_LEVEL := 3
+const SOLDIER_SPEED := 6.0
+const SOLDIER_INTERVAL := 0.5      # 병사 한 명의 공격 간격
+const SOLDIER_HIT_RANGE := 1.5
+
+const FENCE_MAX_DIST := 14.0       # 이 거리 안의 가장 가까운 탑과 울타리로 이어진다
+
+const JOY_RADIUS := 80.0           # 조이스틱 반지름(화면 픽셀)
+const HALL_BAR_LEN := 6.0          # 회관 뒤(적이 오는 반대편) 바닥에 깔린 체력바 길이(월드 단위)
+const HALL_BAR_BACK := 6.6         # 회관 문 쪽 끝에서 체력바까지 거리(+z, 화면 아래쪽)
+const ARROW_EDGE := 56.0           # 아이템 화살표가 화면 가장자리에서 떨어진 거리(픽셀)
+
+# ───────────── 한꺼번에 그리기용 ─────────────
+const PILE_CELL := 0.8             # 코인 무더기: 바닥을 이 크기 칸으로 나눠 같은 칸의 코인을 위로 쌓는다
+const PILE_MAX := 30               # 한 무더기에 쌓이는 높이 한도(개). 넘는 코인은 맨 위에 겹쳐 그린다
+# 울타리 등급: 양쪽 탑의 단계 중 낮은 쪽을 따른다. [두께, 높이, 색] (1단계 나무, 2단계 돌, 3단계 금빛 돌)
+const FENCE_STYLES := [
+	[0.22, 1.0, Color(0.45, 0.30, 0.18)], [0.55, 1.5, Color(0.62, 0.63, 0.68)], [0.60, 1.7, Color(0.90, 0.68, 0.20)],
+]
+const DYING_SLOTS := 96           # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
+const FLASH_SLOTS := 160           # 동시에 보이는 섬광 수의 한도
+const DEATH_SECONDS := 0.17        # 쓰러진 적이 튕겨 오르며 사라지는 시간
+const FLASH_SECONDS := 0.18        # 섬광이 커지며 사라지는 시간
+const FX_NONE := Color(0, 0, 0, 0) # 적 한 마리의 표시 상태 (셰이더로 넘어간다): 평소
+const FX_FLASH := Color(1, 0, 0, 0)   # 방금 맞음 (하얗게)
+const FX_ICE := Color(0, 1, 0, 0)     # 얼음·모래시계 (하늘색)
+# 셰이더 = 그래픽카드에서 도는 작은 프로그램. 적 모형의 꼭짓점 색을 그대로 칠하되, 위 상태에 따라 하얗게/하늘색으로 바꾼다.
+const UNIT_SHADER := "
+shader_type spatial;
+uniform vec3 ice : source_color = vec3(0.55, 0.8, 1.0);
+varying vec2 fx;
+void vertex() {
+	fx = INSTANCE_CUSTOM.xy;
+}
+void fragment() {
+	float white = step(0.5, fx.x);
+	ALBEDO = mix(COLOR.rgb, ice, step(0.5, fx.y)) * (1.0 - white);
+	EMISSION = vec3(white);
+	ROUGHNESS = 1.0;
+}
+"
+# 코인: 눕혀 만든 원통을 세워서(x축 90도) y축으로 빙글 돌린다. 도는 각도 spin은 매 프레임 한 번만 넘긴다.
+const COIN_SHADER := "
+shader_type spatial;
+uniform vec3 albedo : source_color = vec3(1.0, 0.8, 0.15);
+uniform float spin = 0.0;
+void vertex() {
+	vec3 v = vec3(VERTEX.x, -VERTEX.z, VERTEX.y);
+	vec3 n = vec3(NORMAL.x, -NORMAL.z, NORMAL.y);
+	float c = cos(spin);
+	float s = sin(spin);
+	VERTEX = vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+	NORMAL = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x);
+}
+void fragment() {
+	ALBEDO = albedo;
+	ROUGHNESS = 1.0;
+}
+"
+
+# ───────────── 게임 상태 ─────────────
+var stage: Dictionary          # 지금 스테이지 데이터 (stages.gd의 한 덩어리)
+var playing := false
+
+# 저장되는 것
+var cleared := 0               # 앞에서부터 깬 스테이지 수 (다음 스테이지 하나가 더 열려 있다)
+var gems := 0                  # 영구 재화
+var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
+var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 받은 별 (0~3)
+
+# 영구 강화가 반영된 값 (판 시작 때 정해진다)
+var king_hits := KING_MAX_HITS
+var king_speed := KING_SPEED
+var king_ring: MeshInstance3D  # 왕 발밑의 공격 범위 표시
+var pay_mult := 1.0            # 칸 결제 속도 배수 (강화)
+var pickups: Array = []        # 보스가 떨군 아이템 {node, age, kind} kind = "hourglass" / "torch"
+var freeze_left := 0.0         # 모래시계: 적이 멈춰 있는 남은 시간
+var torch_left := 0.0          # 횃불: 불 오라 남은 시간
+var torch_tick := 0.0
+var torch_ring: MeshInstance3D # 왕 발밑의 불 고리 (횃불 켜져 있을 때만 보인다)
+var knights: Array = []        # {node, angle, cd, retarget, target}
+var menu_layer: CanvasLayer    # 홈 화면 (쪽을 바꿀 때 지우고 다시 만든다)
+
+var coins := 0
+var hall_hp := 100
+var hall_max := 100
+var hall_bar_fill: MeshInstance3D  # 회관 뒤 바닥 체력바의 채워진 부분 (scale.x = 남은 비율)
+var elapsed := 0.0
+var kills := 0
+var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"
+var rate_bonus := 0            # 공격속도 칸을 산 횟수
+var houses_built := 0          # 이번 판에 지은 집 수
+var house_spots: Array = []    # 이번 판 집 자리 (회관 근처 빈 땅에서 자동으로 고른다)
+var boss_index := 0
+var row_rules: Array = []       # 줄 단위로 섞여 나오는 적 {kind, from, every, phase} (stages.gd UNITS의 spawn = "row")
+var timed_rules: Array = []     # 몇 초마다 나오는 적 {kind, from, gap, count, spacing, jitter, timer} (spawn = "timed")
+var pending_splits: Array = []  # 이번 프레임에 쓰러진 분열병 [길, 거리, 갈라져 나올 종류] (다음 프레임에 한 줄로 만든다)
+var heal_timer := 0.0           # 다음 치료까지 남은 시간 (모든 치료사가 같이 친다)
+var mat_bolt: StandardMaterial3D
+
+var king: Node3D
+var king_cd := 0.0
+var cam: Camera3D
+var cam_base := Vector3.ZERO   # 흔들림을 뺀 카메라 위치
+var shake := 0.0
+var env: Environment
+var sun: DirectionalLight3D
+var bounds_min := Vector3.ZERO # 왕이 돌아다닐 수 있는 범위
+var bounds_max := Vector3.ZERO
+
+var lanes: Array = []      # {pts, len, rights, yaws, total, open_at, mult, timer, announced, rows}
+var enemies: Array = []    # {lane, dist, seg, pos, scale, hp, max_hp, side, phase, flash, slow, speed, boss, dead, kind, ki, unit, big, turns, hp_mult, shape, node, label}
+                           # pos·scale이 화면에 그려지는 자리와 크기다. node와 label은 보스만 가진다 (쫄몹은 노드가 없다)
+var coin_list: Array = []  # {pos, vel, landed, age, basis}
+
+# 한꺼번에 그리기. MultiMesh = 같은 모형 수백 개를 그리기 명령 한 번으로 그리는 묶음.
+# 적·코인·섬광·나무는 노드를 하나씩 만들지 않고, 매 프레임 "몇 번째 것은 어디에"만 적어 넣는다.
+var unit_kinds: Array = []         # 적 종류 이름 (stages.gd UNITS의 순서). enemies[i].ki가 이 배열의 번호
+var unit_mm: Array = []            # 종류별 MultiMesh
+var unit_alive := PackedInt32Array()   # 이번 프레임에 종류별로 그린 살아 있는 적 수
+var dying: Array = []              # 쓰러지는 연출 중인 쫄몹 {ki, from, to, sc, rot, t}
+var coin_mm: MultiMesh             # 날아가는·끌려오는 코인
+var pile_mm: MultiMesh             # 바닥에 쌓인 코인
+var pile_heights := {}             # 이번 프레임에 바닥 칸마다 쌓은 코인 수 (칸 번호 -> 개수)
+var hall_fence: Node3D             # 회관 둘레 울타리 (건설 칸을 다 지으면 생긴다)
+var hall_fence_tier := 0           # 지금 회관 울타리 등급 (0 = 없음, 1 나무, 2 돌, 3 금)
+var coin_mat: ShaderMaterial
+var coin_serial := 0               # 코인마다 도는 각도를 다르게 하려고 센다
+var flash_mm: MultiMesh
+var flashes: Array = []            # 섬광 {pos, r, color, flat, t}
+var plots: Array = []      # {pos, left, cost, node, label, stand, acc, armed, kind, type, tower, prefix}
+var towers: Array = []     # {type, info, pos, cd, node, top, base, level, base_cost}
+var patches: Array = []    # 불바닥 {pos, radius, left, tick, dmg, node, mat}
+var soldiers: Array = []   # {node, tower, angle, cd, retarget, target}
+var fences: Array = []     # 울타리 노드들
+
+# 조이스틱
+var joy_active := false
+var joy_origin := Vector2.ZERO
+var joy_vec := Vector2.ZERO    # -1 ~ 1
+var joy_ring: Panel
+var joy_knob: Panel
+
+# 연출용 상태
+var hud_pop := 0.0
+var pickup_streak := 0
+var pickup_streak_timer := 0.0
+var coin_snd_cd := 0.0
+var boom_snd_cd := 0.0
+var tick_snd_cd := 0.0
+var last_hits := 0
+var notice_timer := 0.0
+
+# 공용 자원
+var font: SystemFont
+var mesh_boss: Mesh
+var mesh_coin: CylinderMesh
+var mesh_ball: SphereMesh
+var mesh_debris: BoxMesh
+var mesh_spark: BoxMesh
+var mesh_arrow: BoxMesh
+var mesh_soldier: Mesh
+var mesh_knight: Mesh
+var mat_coin: StandardMaterial3D
+var mat_white: StandardMaterial3D
+var mat_ice: StandardMaterial3D
+var mat_arrow: StandardMaterial3D
+var mat_vcol: StandardMaterial3D     # 꼭짓점 색을 쓰는 공용 재질 (_compose로 만든 모형용)
+var shot_mats := {}            # 탑 종류 -> 탄 재질
+var unit_meshes := {}          # 적 종류 -> 모양(색 포함)
+
+# 소리
+var snd_coin: AudioStreamPlayer
+var snd_boom: AudioStreamPlayer
+var snd_swing: AudioStreamPlayer
+var snd_tick: AudioStreamPlayer
+var snd_build: AudioStreamPlayer
+var snd_shoot: AudioStreamPlayer
+var snd_win: AudioStreamPlayer     # 클리어 징글 (수식으로 만든 임시음)
+var snd_lose: AudioStreamPlayer    # 실패 징글
+var sound_on := true              # 소리 켜짐 여부. 저장 파일 [settings] sound
+var shadows_on := true            # 그림자 켜짐 여부. 저장 파일 [settings] shadows. 폰에서 느리면 끈다
+var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 번호(0부터) -> 버틴 시간(초). 저장 파일 [endless]
+var endless_boss_at := 0.0        # 끝없는 판: 스테이지에 적힌 보스가 다 나온 뒤 다음 보스가 나올 시각
+var hard_stars := {}              # 어려움 판 별: 스테이지 번호(0부터) -> 1~3 (없으면 안 깸). 저장 파일 [hard]
+var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
+var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다: 다음 칸 처리 때 남은 건설 칸을 닫는다
+
+# HUD
+var hud_layer: CanvasLayer
+var lbl_coins: Label
+var lbl_info: Label
+var lbl_info_sub: Label           # 왼쪽 위 두 번째 줄 (작은 글씨: 탑 +n, 공속, 처치, 적 체력)
+var lbl_center: Label
+var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자
+var refund_armed := false       # 보석 되돌리기: 한 번 누르면 확인 상태, 한 번 더 누르면 실행
+
+# 첫 판 안내 (1-1을 아직 못 깬 사람에게만). 단계: 0 움직이기 -> 1 코인 줍기 -> 2 칸에 서기 -> 3 강화 안내 -> 끝(-1)
+var tut_step := -1
+var tut_timer := 0.0
+var tut_start := Vector3.ZERO      # 안내를 시작할 때 왕이 있던 자리 (움직였는지 보려고)
+var tut_label: Label
+var tut_arrow: Polygon2D           # 지을 칸을 가리키는 화살표 (보스 아이템 화살표와 같은 것)
+var tut_finger: Panel              # 끄는 손가락 흉내 (좌우로 움직이는 동그라미)
+var btn_speed: Button           # 판 안의 배속 버튼 (x1 / x2)
+var perf := {"frames": 0, "sum_ms": 0.0, "max_ms": 0.0, "enemies": 0, "coins": 0, "draws": 0, "nodes": 0}   # --perf 측정값
+
+
+
+# ───────────── 진행 상황을 읽기만 하는 작은 함수 (여러 파일이 쓴다) ─────────────
+## 0부터 세는 스테이지 순번 -> "1-1" 같은 번호
+func _stage_id(index: int) -> String:
+	return "%d-%d" % [index / Data.STAGES_PER_WORLD + 1, index % Data.STAGES_PER_WORLD + 1]
+
+
+## 열려 있는 스테이지 수 (깬 것 + 다음 하나)
+func _unlocked_count() -> int:
+	return mini(cleared + 1, Data.STAGES.size())
+
+
+## 어려움 판 i가 열렸나: 보통으로 깼고, 어려움 바로 앞 판을 깼다 (어려움 1-1은 보통 1-1만 깨면 된다)
+func _hard_open(i: int) -> bool:
+	if i >= Data.STAGES.size() or i >= cleared:
+		return false
+	return i == 0 or int(hard_stars.get(i - 1, 0)) > 0
+
+
+## 도전 조건 목록 -> "적 속도 x1.3 · 탑 5개까지" (문구는 stages.gd HARD_RULES)
+func _rules_text(r: Dictionary) -> String:
+	var parts: Array = []
+	for key in r:
+		var v: Variant = r[key]
+		var shown := ""
+		if v is String:
+			shown = str(Data.TOWERS[v].label) if Data.TOWERS.has(v) else str(v)
+		elif v is float:
+			shown = _fmt_amount(v)
+		else:
+			shown = str(v)
+		parts.append(str(Data.HARD_RULES[key].text).replace("%s", shown))
+	return " · ".join(parts)
+
+
+## 강화 key가 지금 단계에서 더해주는 양
+func _upgrade_value(key: String) -> float:
+	return float(Data.UPGRADES[key].per) * int(upgrades.get(key, 0))
+
+
+## 이 스테이지를 이겼을 때 받는 보석 (처음 깬 것이면 2배)
+func _gem_reward(index: int, first_clear: bool) -> int:
+	var base := Data.GEM_WIN_BASE + Data.GEM_WIN_STEP * index
+	return base * (2 if first_clear else 1)
+
+
+## 0.25 -> "0.25", 10.0 -> "10"
+func _fmt_amount(v: float) -> String:
+	if is_equal_approx(v, roundf(v)):
+		return str(int(roundf(v)))
+	return str(snappedf(v, 0.01))
+
+
+
+
+# ───────────── 아래 파일(main.gd)에 있는 함수의 이름표 ─────────────
+# 위 파일(game_world·game_play·game_ui)이 main.gd의 함수를 부를 수 있게 이름만 적어 둔다. 몸통은 main.gd에 있다.
+@abstract func _version() -> String
+@abstract func _show_notice(text: String, seconds: float) -> void
+@abstract func _end_game(won: bool) -> void
+@abstract func _start_stage(index: int) -> void
+@abstract func _go_menu() -> void
+@abstract func _unlock_all() -> void
+@abstract func _release_joystick() -> void
+@abstract func _save_progress() -> void

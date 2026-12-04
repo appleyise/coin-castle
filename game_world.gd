@@ -1,0 +1,609 @@
+@abstract
+extends "res://game_base.gd"
+## 세상 만들기: 재질·모형·땅·나무·회관·왕·소리·길. 판 시작 때 한 번 부른다
+## (파일 구성은 game_base.gd 맨 위)
+
+
+
+# ───────────── 길 계산 ─────────────
+func _build_lanes() -> void:
+	var lo := Vector3(1e9, 0, 1e9)
+	var hi := Vector3(-1e9, 0, -1e9)
+	for src in stage.lanes:
+		var pts := PackedVector3Array()
+		for v in src.pts:
+			pts.append(v)
+		var lens := PackedFloat32Array()
+		lens.append(0.0)
+		var total := 0.0
+		for i in pts.size():
+			if i > 0:
+				total += pts[i - 1].distance_to(pts[i])
+				lens.append(total)
+			lo.x = minf(lo.x, pts[i].x)
+			lo.z = minf(lo.z, pts[i].z)
+			hi.x = maxf(hi.x, pts[i].x)
+			hi.z = maxf(hi.z, pts[i].z)
+		# 구간마다 오른쪽 방향과 진행 각도를 미리 구해 둔다 (i번째 = pts[i-1] -> pts[i] 구간, 0번은 안 쓴다)
+		var rights := PackedVector3Array([Vector3.ZERO])
+		var yaws := PackedFloat32Array([0.0])
+		for i in range(1, pts.size()):
+			var forward := (pts[i] - pts[i - 1]).normalized()
+			rights.append(Vector3(forward.z, 0.0, -forward.x))
+			yaws.append(atan2(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z))
+		lanes.append({
+			"pts": pts, "len": lens, "rights": rights, "yaws": yaws, "total": total,
+			"open_at": float(src.open_at), "mult": float(src.mult),
+			"timer": 0.0, "announced": false, "rows": 0,
+		})
+	for def in stage.plots:
+		lo.x = minf(lo.x, float(def[0]))
+		hi.x = maxf(hi.x, float(def[0]))
+	bounds_min = lo - Vector3(6, 0, 2)
+	bounds_max = hi + Vector3(6, 0, 6)
+
+
+## 길 시작점에서 dist만큼 걸어간 지점의 좌표. side는 길 중심에서 옆으로 비켜난 거리.
+func _lane_pos(lane: Dictionary, dist: float, side: float) -> Vector3:
+	var pts: PackedVector3Array = lane.pts
+	var lens: PackedFloat32Array = lane.len
+	for i in range(1, pts.size()):
+		if dist <= lens[i]:
+			var a := pts[i - 1]
+			var b := pts[i]
+			var t := (dist - lens[i - 1]) / (lens[i] - lens[i - 1])
+			var right: Vector3 = lane.rights[i]
+			return a.lerp(b, t) + right * side + Vector3(0, 0.35, 0)
+	return pts[pts.size() - 1]
+
+
+# ───────────── 소리 만들기 ─────────────
+## 짧은 효과음을 수식으로 만든다. freq=음높이(Hz), dur=길이(초), noise=잡음 비율(0이면 맑은 '띵', 1이면 '퍽')
+func _make_sound(freq: float, dur: float, noise: float) -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(rate * dur)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / float(rate)
+		var envelope := pow(1.0 - float(i) / float(n), 2.0)
+		var s := sin(TAU * freq * t) * (1.0 - noise) + randf_range(-1.0, 1.0) * noise
+		data.encode_s16(i * 2, int(clampf(s * envelope, -1.0, 1.0) * 12000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+## 음 몇 개를 차례로 울리는 짧은 가락. notes = 음높이(Hz) 목록, note_dur = 한 음 길이(초). 마지막 음은 두 배로 길게 끈다.
+## (_make_sound와 달리 난수를 쓰지 않는다. --seed로 돌린 결과가 안 바뀌게)
+func _make_jingle(notes: Array, note_dur: float) -> AudioStreamWAV:
+	var rate := 22050
+	var per := int(rate * note_dur)
+	var n := per * (notes.size() + 1)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var k := mini(i / per, notes.size() - 1)
+		var into := i - k * per   # 이 음이 시작된 뒤 지난 샘플 수
+		var length := per * (2 if k == notes.size() - 1 else 1)
+		var t := float(into) / float(rate)
+		var envelope := pow(1.0 - float(into) / float(length), 1.5) * minf(1.0, into / 60.0)
+		var f := float(notes[k])
+		var s := sin(TAU * f * t) * 0.65 + sin(TAU * f * 2.0 * t) * 0.25 + sin(TAU * f * 3.0 * t) * 0.10
+		data.encode_s16(i * 2, int(clampf(s * envelope, -1.0, 1.0) * 12000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+func _make_player(stream: AudioStream, volume_db: float, polyphony: int) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.volume_db = volume_db
+	p.max_polyphony = polyphony
+	add_child(p)
+	return p
+
+
+func _build_sounds() -> void:
+	snd_coin = _make_player(_make_sound(1320.0, 0.09, 0.0), -14.0, 8)
+	snd_boom = _make_player(_make_sound(110.0, 0.16, 0.6), -8.0, 4)
+	snd_swing = _make_player(_make_sound(300.0, 0.07, 0.85), -18.0, 2)
+	snd_tick = _make_player(_make_sound(660.0, 0.04, 0.1), -16.0, 4)
+	snd_build = _make_player(_make_sound(196.0, 0.35, 0.25), -6.0, 2)
+	snd_shoot = _make_player(_make_sound(520.0, 0.05, 0.7), -20.0, 4)
+	# 징글: 이기면 도-미-솔-높은 도로 올라가고, 지면 솔-미-도-낮은 솔로 내려간다
+	snd_win = _make_player(_make_jingle([523.25, 659.25, 783.99, 1046.5], 0.13), -8.0, 1)
+	snd_lose = _make_player(_make_jingle([392.0, 329.63, 261.63, 196.0], 0.20), -8.0, 1)
+
+
+# ───────────── 세상 만들기 (시작할 때 한 번) ─────────────
+func _mat(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	return m
+
+
+func _unshaded(color: Color) -> StandardMaterial3D:
+	var m := _mat(color)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+
+## 꼭짓점마다 칠해 둔 색을 그대로 쓰는 재질. tint를 곱해서 전체 색조를 바꿀 수 있다 (흰색 = 그대로)
+func _vcol_mat(tint: Color) -> StandardMaterial3D:
+	var m := _mat(tint)
+	m.vertex_color_use_as_albedo = true
+	return m
+
+
+## 기본 도형 여러 개를 색칠해서 모형 하나로 합친다 (중세 미니어처 느낌의 탑·병사·나무 등).
+## parts = [[도형, 위치, 색], ...] 또는 [[도형, 위치, 색, 크기(Vector3)], ...]
+## 합친 결과는 그리기 한 번(드로우콜 1개)으로 그려진다. 색은 꼭짓점에 칠해지므로 재질은 _vcol_mat 하나로 충분하다.
+func _compose(parts: Array) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for part in parts:
+		var prim: PrimitiveMesh = part[0]
+		var xf := Transform3D(Basis(), part[1])
+		if part.size() > 3:
+			xf = xf.scaled_local(part[3])
+		var arr := prim.get_mesh_arrays()
+		var pv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var pn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var pi: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var start := verts.size()
+		for k in pv.size():
+			verts.append(xf * pv[k])
+			norms.append((xf.basis * pn[k]).normalized())
+			cols.append(part[2])
+		for k in pi.size():
+			idx.append(start + pi[k])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	am.surface_set_material(0, mat_vcol)
+	return am
+
+
+func _box(x: float, y: float, z: float) -> BoxMesh:
+	var m := BoxMesh.new()
+	m.size = Vector3(x, y, z)
+	return m
+
+
+func _cyl(top: float, bottom: float, h: float, seg: int = 10) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = top
+	m.bottom_radius = bottom
+	m.height = h
+	m.radial_segments = seg
+	m.rings = 1
+	return m
+
+
+func _ball(r: float, seg: int = 10) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = r
+	m.height = r * 2.0
+	m.radial_segments = seg
+	m.rings = seg / 2
+	return m
+
+
+## 졸병 모형 (말판 위의 체스 말 같은 모양). 높이 약 0.7, 앞이 +z.
+func _pawn_parts(body: Color, helmet: Color, extra: String) -> Array:
+	var skin := Color(0.93, 0.78, 0.62)
+	var parts := [
+		[_cyl(0.26, 0.28, 0.06, 12), Vector3(0, -0.32, 0), Color(0.30, 0.25, 0.20)],   # 받침
+		[_cyl(0.15, 0.24, 0.40, 10), Vector3(0, -0.10, 0), body],                     # 몸통
+		[_ball(0.14, 8), Vector3(0, 0.20, 0), skin],                                   # 머리
+		[_cyl(0.10, 0.16, 0.12, 8), Vector3(0, 0.30, 0), helmet],                     # 투구
+	]
+	if extra == "shield":
+		parts.append([_box(0.40, 0.42, 0.06), Vector3(0, -0.08, 0.24), Color(0.55, 0.42, 0.25)])
+		parts.append([_ball(0.06, 6), Vector3(0, -0.08, 0.28), Color(0.75, 0.70, 0.60)])
+	elif extra == "cavalry":
+		parts.append([_box(0.30, 0.18, 0.50), Vector3(0, -0.18, 0.0), Color(0.45, 0.30, 0.18)])   # 말 몸
+		parts.append([_box(0.14, 0.20, 0.14), Vector3(0, -0.02, 0.28), Color(0.40, 0.26, 0.15)])  # 말 머리
+	elif extra == "club":
+		parts.append([_cyl(0.05, 0.09, 0.60, 6), Vector3(0.26, 0.05, 0.08), Color(0.45, 0.30, 0.18)])
+		parts.append([_ball(0.10, 6), Vector3(0.26, 0.38, 0.08), Color(0.40, 0.27, 0.16)])
+	elif extra == "staff":
+		parts.append([_box(0.04, 0.80, 0.04), Vector3(0.24, 0.05, 0.05), Color(0.55, 0.42, 0.28)])
+		parts.append([_ball(0.09, 6), Vector3(0.24, 0.48, 0.05), Color(0.45, 1.0, 0.55)])
+	elif extra == "spear":
+		parts.append([_box(0.04, 0.80, 0.04), Vector3(0.22, 0.05, 0.05), Color(0.55, 0.42, 0.28)])
+		parts.append([_cyl(0.0, 0.05, 0.12, 6), Vector3(0.22, 0.50, 0.05), Color(0.80, 0.82, 0.85)])
+	elif extra == "horns":
+		parts.append([_cyl(0.0, 0.05, 0.18, 6), Vector3(-0.12, 0.40, 0), Color(0.95, 0.90, 0.80)])
+		parts.append([_cyl(0.0, 0.05, 0.18, 6), Vector3(0.12, 0.40, 0), Color(0.95, 0.90, 0.80)])
+	return parts
+
+
+func _pawn_mesh(body: Color, helmet: Color, extra: String) -> ArrayMesh:
+	return _compose(_pawn_parts(body, helmet, extra))
+
+
+## 작은 졸병 여럿을 한 덩어리로 묶은 모형 (병영의 병사 한 "명"이 작은 부대처럼 보이게. 보이는 것만 바뀐다).
+## offsets = 한 명씩 설 자리, size = 한 명의 크기 배수
+func _squad_mesh(body: Color, helmet: Color, extra: String, offsets: Array, size: float) -> ArrayMesh:
+	var all := []
+	for off in offsets:
+		for part in _pawn_parts(body, helmet, extra):
+			var at: Vector3 = part[1]
+			all.append([part[0], off + at * size, part[2], Vector3.ONE * size])
+	return _compose(all)
+
+
+## 나무 한 그루 (줄기 + 뾰족한 잎 두 겹)
+func _tree_mesh(green: Color) -> ArrayMesh:
+	return _compose([
+		[_cyl(0.15, 0.2, 0.8, 6), Vector3(0, 0.4, 0), Color(0.42, 0.28, 0.18)],
+		[_cyl(0.0, 1.0, 1.4, 8), Vector3(0, 1.3, 0), green],
+		[_cyl(0.0, 0.75, 1.1, 8), Vector3(0, 2.0, 0), green.lightened(0.08)],
+	])
+
+
+func _build_shared_resources() -> void:
+	mat_vcol = _vcol_mat(Color(1, 1, 1))
+	mesh_boss = _pawn_mesh(Color(0.45, 0.05, 0.12), Color(0.15, 0.12, 0.12), "horns")
+	mesh_debris = BoxMesh.new()
+	mesh_debris.size = Vector3(0.2, 0.2, 0.2)
+	mesh_debris.material = _mat(Color(0.86, 0.16, 0.16))
+	mesh_spark = BoxMesh.new()
+	mesh_spark.size = Vector3(0.16, 0.16, 0.16)
+	mesh_spark.material = _unshaded(Color(1.0, 0.92, 0.4))
+	mat_coin = _mat(Color(1.0, 0.80, 0.15))
+	mesh_coin = CylinderMesh.new()
+	mesh_coin.top_radius = 0.3
+	mesh_coin.bottom_radius = 0.3
+	mesh_coin.height = 0.09
+	mesh_coin.radial_segments = 12
+	mesh_coin.material = mat_coin
+	mesh_ball = SphereMesh.new()
+	mesh_ball.radius = 1.0
+	mesh_ball.height = 2.0
+	mesh_ball.radial_segments = 16
+	mesh_ball.rings = 8
+	# 병사: 작은 창병 셋이 한 조 (세모꼴). 병영 하나에 최대 9조 = 27명이 둘러선다
+	mesh_soldier = _squad_mesh(Color(0.25, 0.45, 0.95), Color(0.78, 0.80, 0.85), "spear",
+			[Vector3(0, -0.1, 0.30), Vector3(-0.28, -0.1, -0.18), Vector3(0.28, -0.1, -0.18)], 0.7)
+	mesh_knight = _pawn_mesh(Color(0.78, 0.79, 0.84), Color(0.95, 0.78, 0.30), "shield")   # 기사: 은빛 갑옷 + 금 투구 + 방패
+	mat_white = _unshaded(Color(1, 1, 1))
+	mat_ice = _mat(Color(0.55, 0.8, 1.0))
+	mesh_arrow = BoxMesh.new()
+	mesh_arrow.size = Vector3(0.16, 0.16, 1.7)
+	mat_arrow = _unshaded(Color(1.0, 0.95, 0.7))
+	for type in Data.TOWERS:
+		shot_mats[type] = _unshaded(Data.TOWERS[type].color)
+
+	# 적: 종류마다 모형 하나와 그리기 묶음 하나. 새 적은 stages.gd UNITS에 한 줄 더하면 여기서 저절로 만들어진다.
+	# 투구는 몸통 색을 어둡게 한 것 (위에서 내려다보면 투구가 제일 크게 보이므로 부대 색이 살아야 한다)
+	var unit_mat := ShaderMaterial.new()
+	unit_mat.shader = Shader.new()
+	unit_mat.shader.code = UNIT_SHADER
+	for kind in Data.UNITS:
+		var u: Dictionary = Data.UNITS[kind]
+		var body: Color = u.color
+		unit_meshes[kind] = _pawn_mesh(body, u.get("helmet", body.darkened(0.35)), str(u.get("extra", "")))
+		unit_kinds.append(kind)
+		unit_mm.append(_make_multimesh(unit_meshes[kind], MAX_ENEMIES + DYING_SLOTS, unit_mat, true, false))
+	unit_alive.resize(unit_kinds.size())
+	# 코인
+	coin_mat = ShaderMaterial.new()
+	coin_mat.shader = Shader.new()
+	coin_mat.shader.code = COIN_SHADER
+	coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, coin_mat, false, false)
+	pile_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, mat_coin, false, false)
+	# 섬광: 공 하나를 색·크기만 바꿔 가며 그린다 (색은 묶음 안의 번호마다 따로 준다)
+	var flash_mat := _unshaded(Color(1, 1, 1))
+	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash_mat.vertex_color_use_as_albedo = true
+	flash_mat.vertex_color_is_srgb = true
+	flash_mm = _make_multimesh(mesh_ball, FLASH_SLOTS, flash_mat, false, true, false)
+
+
+## 그리기 묶음(MultiMesh)을 만들어 장면에 넣는다. capacity = 한 번에 그릴 수 있는 최대 개수.
+## 처음에는 0개를 그린다. 그릴 때 set_instance_transform으로 자리를 적고 visible_instance_count로 개수를 정한다.
+func _make_multimesh(mesh: Mesh, capacity: int, material: Material, custom: bool, colors: bool, shadows: bool = true) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = custom
+	mm.use_colors = colors or custom   # 개체별 값(custom)만 켜면 적이 검게 나온다. 색도 같이 켜고 흰색(= 원래 색 그대로)으로 채워 둔다
+	mm.mesh = mesh
+	mm.instance_count = capacity
+	if custom and not colors:
+		for k in capacity:
+			mm.set_instance_color(k, Color(1, 1, 1))
+	mm.visible_instance_count = 0
+	# 맵 전체를 덮는 상자를 "보이는 범위"로 정해 둔다 (안 정하면 엔진이 매 프레임 범위를 다시 잰다)
+	mm.custom_aabb = AABB(Vector3(-150, -5, -150), Vector3(300, 60, 300))
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	node.material_override = material
+	if not shadows:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return mm
+
+
+## 지금 월드의 땅·흙길·하늘 색 (stages.gd의 WORLD_THEMES)
+func _theme() -> Dictionary:
+	var w := current_stage / Data.STAGES_PER_WORLD
+	return Data.WORLD_THEMES[w] if w < Data.WORLD_THEMES.size() else Data.WORLD_THEMES[0]
+
+
+func _build_world() -> void:
+	# 하늘색·조명
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = _theme().sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(1, 1, 1)
+	env.ambient_light_energy = 0.45
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC   # 밝은 색이 하얗게 날아가지 않게 눌러준다
+	env.tonemap_white = 2.2
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.light_energy = 1.1
+	sun.light_color = Color(1.0, 0.95, 0.85)   # 살짝 따뜻한 햇빛
+	sun.shadow_enabled = shadows_on                # 모형 아래 그림자 (미니어처 느낌의 절반은 그림자)
+	sun.directional_shadow_max_distance = 70.0
+	add_child(sun)
+
+	# 풀밭 (돌아다닐 수 있는 범위보다 넉넉하게)
+	var ground := MeshInstance3D.new()
+	var gm := PlaneMesh.new()
+	gm.size = Vector2(bounds_max.x - bounds_min.x + 80.0, bounds_max.z - bounds_min.z + 80.0)
+	ground.mesh = gm
+	ground.material_override = _mat(_theme().ground)
+	ground.position = (bounds_min + bounds_max) * 0.5
+	add_child(ground)
+
+	# 흙길: 꺾이는 점 사이마다 납작한 상자 하나 + 꺾이는 점마다 원판 하나
+	var dirt := _mat(_theme().dirt)
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in range(1, pts.size()):
+			var a := pts[i - 1]
+			var b := pts[i]
+			var seg := MeshInstance3D.new()
+			var sm := BoxMesh.new()
+			sm.size = Vector3(3.0, 0.04, a.distance_to(b))
+			seg.mesh = sm
+			seg.material_override = dirt
+			add_child(seg)
+			seg.look_at_from_position((a + b) * 0.5 + Vector3(0, 0.02, 0), b + Vector3(0, 0.02, 0), Vector3.UP)
+		for p in pts:
+			var joint := MeshInstance3D.new()
+			var jm := CylinderMesh.new()
+			jm.top_radius = 1.5
+			jm.bottom_radius = 1.5
+			jm.height = 0.04
+			joint.mesh = jm
+			joint.material_override = dirt
+			joint.position = p + Vector3(0, 0.02, 0)
+			add_child(joint)
+
+	# 마을 회관 (길의 끝, 길보다 조금 아래쪽)
+	# 작은 성채 모양: 돌 본관 + 빨간 지붕 + 양쪽 둥근 망루 + 문 + 깃발
+	var first: PackedVector3Array = lanes[0].pts
+	var hall_pos := first[first.size() - 1]
+	var stone := Color(0.72, 0.70, 0.64)
+	var roof_red := Color(0.62, 0.22, 0.18)
+	var prism := PrismMesh.new()
+	prism.size = Vector3(5.4, 1.6, 4.4)
+	var parts := [
+		[_box(5.0, 3.0, 4.0), Vector3(0, 1.5, 0), stone],
+		[prism, Vector3(0, 3.8, 0), roof_red],
+		[_box(1.3, 1.9, 0.12), Vector3(0, 0.95, -2.02), Color(0.38, 0.25, 0.15)],
+		[_box(0.06, 1.6, 0.06), Vector3(0, 5.3, 0), Color(0.35, 0.25, 0.18)],
+		[_box(0.9, 0.55, 0.04), Vector3(0.48, 5.8, 0), Color(0.20, 0.40, 0.90)],
+	]
+	for sx in [-1.0, 1.0]:
+		parts.append([_cyl(0.85, 0.95, 4.4, 12), Vector3(2.7 * sx, 2.2, -1.7), stone.darkened(0.08)])
+		parts.append([_cyl(0.0, 1.15, 1.7, 12), Vector3(2.7 * sx, 5.25, -1.7), roof_red])
+	var hall := MeshInstance3D.new()
+	hall.mesh = _compose(parts)
+	hall.position = hall_pos + Vector3(0, 0, 2.5)
+	add_child(hall)
+	_build_hall_bar(hall_pos + Vector3(0, 0, HALL_BAR_BACK))
+
+	_scatter_decor(hall_pos)
+
+	cam = Camera3D.new()
+	add_child(cam)
+	cam.current = true
+
+
+## 회관 뒤 바닥에 깔린 체력바: 어두운 판 + 파란 막대 + 바닥에 누운 숫자
+func _build_hall_bar(at: Vector3) -> void:
+	var plate := MeshInstance3D.new()
+	plate.mesh = _box(HALL_BAR_LEN + 0.4, 0.10, 1.3)
+	plate.material_override = _unshaded(Color(0.10, 0.10, 0.12))
+	plate.position = at + Vector3(0, 0.05, 0)
+	add_child(plate)
+	hall_bar_fill = MeshInstance3D.new()
+	hall_bar_fill.mesh = _box(HALL_BAR_LEN, 0.12, 0.95)
+	hall_bar_fill.material_override = _unshaded(Color(0.25, 0.55, 0.95))
+	hall_bar_fill.position = at + Vector3(0, 0.07, 0)
+	add_child(hall_bar_fill)
+	lbl_hall = Label3D.new()
+	lbl_hall.font = font
+	lbl_hall.font_size = 72
+	lbl_hall.outline_size = 18
+	lbl_hall.pixel_size = 0.011
+	lbl_hall.rotation_degrees.x = -90.0   # 바닥에 눕힌다 (글자 위쪽이 화면 위쪽)
+	lbl_hall.position = at + Vector3(0, 0.16, 0)
+	add_child(lbl_hall)
+
+
+## 남은 체력에 맞춰 바닥 체력바를 줄인다 (왼쪽 끝 고정)
+func _update_hall_bar() -> void:
+	var r := clampf(float(hall_hp) / maxf(1.0, float(hall_max)), 0.0, 1.0)
+	var left := lbl_hall.position.x - HALL_BAR_LEN * 0.5
+	hall_bar_fill.visible = r > 0.0
+	hall_bar_fill.scale.x = maxf(r, 0.001)
+	hall_bar_fill.position.x = left + HALL_BAR_LEN * r * 0.5
+	var mat := hall_bar_fill.material_override as StandardMaterial3D
+	mat.albedo_color = Color(0.25, 0.55, 0.95) if r > 0.3 else Color(0.90, 0.25, 0.20)
+	lbl_hall.text = "회관 %d" % hall_hp
+
+
+## 길·칸·회관을 피해서 나무와 바위를 흩뿌린다. 스테이지마다 같은 배치가 나오도록 스테이지 번호를 씨앗으로 쓴다.
+## 움직이지 않는 장식이라 모형 종류(나무 3 + 덤불 + 바위)마다 그리기 묶음 하나로 합친다.
+func _scatter_decor(hall_pos: Vector3) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1000 + current_stage
+	var rock := _compose([
+		[_ball(0.6, 7), Vector3(0, 0.15, 0), Color(0.58, 0.57, 0.55), Vector3(1.0, 0.55, 0.8)],
+		[_ball(0.35, 6), Vector3(0.45, 0.08, 0.2), Color(0.52, 0.51, 0.50), Vector3(1.0, 0.6, 1.0)],
+	])
+	var bush := _compose([
+		[_ball(0.45, 7), Vector3(0, 0.25, 0), Color(0.28, 0.50, 0.22)],
+		[_ball(0.35, 7), Vector3(0.4, 0.2, 0.15), Color(0.32, 0.55, 0.24)],
+	])
+	var tree_count := 3
+	var meshes: Array = [
+		_tree_mesh(Color(0.16, 0.34, 0.17)), _tree_mesh(Color(0.22, 0.40, 0.16)), _tree_mesh(Color(0.13, 0.29, 0.19)),
+		bush, rock,
+	]
+	var spots: Array = []   # 모형마다 놓일 자리(Transform3D) 목록
+	for m in meshes:
+		spots.append([])
+	var blocked: Array = []   # [위치(Vector2), 반지름]
+	for def in stage.plots:
+		blocked.append([Vector2(def[0], def[1]), 2.6])
+	blocked.append([Vector2(stage.star.x, stage.star.z), 2.6])
+	blocked.append([Vector2(stage.king.x, stage.king.z), 2.0])
+	blocked.append([Vector2(hall_pos.x, hall_pos.z + 2.5), 6.0])
+	var lo := bounds_min - Vector3(14, 0, 14)
+	var hi := bounds_max + Vector3(14, 0, 10)
+	var placed := 0
+	for attempt in 600:
+		if placed >= 110:
+			break
+		var p := Vector2(rng.randf_range(lo.x, hi.x), rng.randf_range(lo.z, hi.z))
+		var ok := true
+		for b in blocked:
+			if p.distance_to(b[0]) < b[1]:
+				ok = false
+				break
+		if ok:
+			for lane in lanes:
+				var pts: PackedVector3Array = lane.pts
+				for i in range(1, pts.size()):
+					var q := Geometry2D.get_closest_point_to_segment(p, Vector2(pts[i - 1].x, pts[i - 1].z), Vector2(pts[i].x, pts[i].z))
+					if q.distance_to(p) < 3.2:
+						ok = false
+						break
+				if not ok:
+					break
+		if not ok:
+			continue
+		var which := tree_count + 1   # 바위
+		var roll := rng.randf()
+		if roll < 0.6:
+			which = rng.randi() % tree_count
+		elif roll < 0.8:
+			which = tree_count   # 덤불
+		var turn := rng.randf_range(0.0, TAU)
+		var size := rng.randf_range(0.8, 1.35)
+		spots[which].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
+		blocked.append([p, 1.6])
+		placed += 1
+	for k in meshes.size():
+		var list: Array = spots[k]
+		if list.is_empty():
+			continue
+		var mm := _make_multimesh(meshes[k], list.size(), mat_vcol, false, false)
+		for j in list.size():
+			mm.set_instance_transform(j, list[j])
+		mm.visible_instance_count = list.size()
+
+
+func _build_king() -> void:
+	king = Node3D.new()
+	king.position = stage.king
+	add_child(king)
+	# 왕 모형: 파란 옷, 빨간 망토(등 쪽 = -z), 금관, 오른손의 칼. 앞이 +z (이동 방향을 본다)
+	var gold := Color(1.0, 0.80, 0.15)
+	var body := MeshInstance3D.new()
+	body.mesh = _compose([
+		[_cyl(0.50, 0.55, 0.10, 14), Vector3(0, 0.05, 0), Color(0.30, 0.25, 0.20)],    # 받침
+		[_cyl(0.30, 0.48, 1.00, 12), Vector3(0, 0.60, 0), Color(0.20, 0.40, 0.90)],    # 옷
+		[_box(0.70, 1.00, 0.08), Vector3(0, 0.62, -0.36), Color(0.75, 0.12, 0.15)],    # 망토
+		[_cyl(0.34, 0.34, 0.10, 12), Vector3(0, 1.12, 0), Color(0.95, 0.95, 0.90)],    # 흰 털 깃
+		[_ball(0.28, 10), Vector3(0, 1.38, 0), Color(0.93, 0.78, 0.62)],               # 머리
+		[_cyl(0.26, 0.22, 0.24, 10), Vector3(0, 1.66, 0), gold],                      # 관
+		[_box(0.08, 0.90, 0.05), Vector3(0.52, 0.85, 0.15), Color(0.85, 0.87, 0.92)],  # 칼날
+		[_box(0.30, 0.06, 0.08), Vector3(0.52, 0.42, 0.15), gold],                    # 칼자루
+	])
+	king.add_child(body)
+	# 발밑 고리 = 코인이 끌려오는 범위 (이 안에 들어온 코인만 줍는다)
+	king_ring = MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = COIN_PULL_RANGE - 0.1
+	tor.outer_radius = COIN_PULL_RANGE
+	tor.rings = 48
+	king_ring.mesh = tor
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.albedo_color = Color(1.0, 0.85, 0.25, 0.5)
+	king_ring.material_override = rm
+	king_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	king_ring.position = Vector3(0, 0.06, 0)
+	king_ring.scale = Vector3(1, 0.05, 1)
+	king.add_child(king_ring)
+	# 횃불 오라: 불 오라 범위의 주황 고리 + 둘레의 불꽃 8개 (횃불을 주웠을 때만 보인다)
+	torch_ring = MeshInstance3D.new()
+	var flames := []
+	for k in 8:
+		var a := TAU * k / 8.0
+		flames.append([_ball(0.28, 6), Vector3(cos(a), 0.3, sin(a)) * TORCH_RADIUS, Color(1.0, 0.5, 0.08)])
+		flames.append([_ball(0.16, 6), Vector3(cos(a) * TORCH_RADIUS, 0.6, sin(a) * TORCH_RADIUS), Color(1.0, 0.9, 0.4)])
+	torch_ring.mesh = _compose(flames)
+	var flame_mat := _unshaded(Color(1, 1, 1))
+	flame_mat.vertex_color_use_as_albedo = true
+	torch_ring.material_override = flame_mat
+	var fire_line := MeshInstance3D.new()
+	var ft := TorusMesh.new()
+	ft.inner_radius = TORCH_RADIUS - 0.12
+	ft.outer_radius = TORCH_RADIUS
+	ft.rings = 48
+	fire_line.mesh = ft
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.albedo_color = Color(1.0, 0.45, 0.08, 0.7)
+	fire_line.material_override = fm
+	fire_line.scale = Vector3(1, 0.05, 1)
+	fire_line.position.y = 0.08
+	torch_ring.add_child(fire_line)
+	torch_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	torch_ring.visible = false
+	king.add_child(torch_ring)
+	# 카메라: 비스듬히 내려다본다. 적이 위에서 오니까 왕보다 조금 위쪽(-z)을 바라본다.
+	cam_base = king.position + Vector3(0, 30, 15)
+	cam.position = cam_base
+	cam.look_at(king.position + Vector3(0, 0, -5), Vector3.UP)
+
+

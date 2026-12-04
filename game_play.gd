@@ -1,0 +1,1447 @@
+@abstract
+extends "res://game_world.gd"
+## 판 진행: 왕 이동·공격, 적, 코인, 보스 아이템, 기사, 칸, 탑, 불바닥, 병사, 연출, 집
+## (파일 구성은 game_base.gd 맨 위)
+
+# ───────────── 왕 ─────────────
+func _move_king(delta: float) -> void:
+	var dir := Vector3.ZERO
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		dir.z -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		dir.z += 1.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		dir.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		dir.x += 1.0
+	if dir == Vector3.ZERO and joy_active and joy_vec.length() > 0.15:
+		dir = Vector3(joy_vec.x, 0.0, joy_vec.y)   # 화면 위쪽 = 맵의 -z
+	var step := king_speed * delta
+	if test_bot:
+		var to := _bot_goal() - king.position
+		to.y = 0.0
+		dir = to if to.length() > 0.2 else Vector3.ZERO
+		step = minf(step, to.length())   # 목표를 지나쳐서 왔다갔다하지 않게
+	if dir != Vector3.ZERO:
+		dir = dir.normalized()
+		king.position += dir * step
+		king.position.x = clampf(king.position.x, bounds_min.x, bounds_max.x)
+		king.position.z = clampf(king.position.z, bounds_min.z, bounds_max.z)
+		king.rotation.y = atan2(dir.x, dir.z)
+
+
+## 자동 플레이 봇이 갈 곳. 사람보다 단순하게 판단하므로, 봇이 남긴 회관 체력은 난이도의 "상대 비교"용이다.
+## 우선순위: 살 수 있는 칸(남은 가격이 가장 싼 것) -> 보스 아이템 -> 가장 가까운 코인 -> 회관에 가장 가까이 온 적 -> 시작 위치
+func _bot_goal() -> Vector3:
+	var best_plot := -1
+	for i in plots.size():
+		var p: Dictionary = plots[i]
+		if not p.armed or int(p.left) > coins:
+			continue   # armed가 false = 방금 지은 탑 위에 서 있어서 아직 결제가 안 되는 강화 칸
+		if p.kind == "house" and (coins < int(p.left) + 150 or hall_hp < hall_max * 0.8):
+			continue   # 봇은 코인이 남아돌고 회관이 멀쩡할 때만 집을 짓는다
+		if best_plot == -1 or int(p.left) < int(plots[best_plot].left):
+			best_plot = i
+	if best_plot != -1:
+		return plots[best_plot].pos
+	if not pickups.is_empty():
+		return pickups[0].node.position
+	var best_coin: Variant = null
+	var best_d := 1e12
+	for c in coin_list:
+		var d := king.position.distance_squared_to(c.pos)
+		if d < best_d:
+			best_d = d
+			best_coin = c.pos
+	if best_coin != null:
+		return best_coin
+	var front := -1
+	var front_left := 1e12
+	for i in enemies.size():
+		var left: float = enemies[i].lane.total - enemies[i].dist
+		if left < front_left:
+			front_left = left
+			front = i
+	if front != -1:
+		return enemies[front].pos
+	return stage.king
+
+
+func _king_attack(delta: float) -> void:
+	king_cd -= delta
+	if king_cd > 0.0:
+		return
+	if _nearest_enemy(king.position, KING_RANGE) == -1:
+		return
+	king_cd = KING_ATTACK_INTERVAL
+	var killed := _damage_area(king.position, KING_RANGE, _hp_level(), king_hits, 1)
+	_spawn_flash(king.position + Vector3(0, 0.3, 0), KING_RANGE, Color(0.75, 0.9, 1.0, 0.55), true)
+	if killed > 0:
+		_spawn_debris(king.position + Vector3(0, 0.5, 0), 3 + killed * 2, mesh_debris)
+	elif last_hits > 0:
+		_spawn_debris(king.position + Vector3(0, 0.5, 0), 4, mesh_spark)
+	snd_swing.pitch_scale = randf_range(0.9, 1.15)
+	snd_swing.play()
+
+
+# ───────────── 적 ─────────────
+## 지금 나오는 쫄몹의 체력
+func _hp_level() -> int:
+	var level := int(stage.hp_start) + int(elapsed / float(stage.hp_ramp))
+	if endless and elapsed > float(stage.time):
+		# 끝없는 판: 원래 스테이지 시간을 넘기면 넘긴 시간의 제곱으로 더 오른다 (언젠가는 반드시 무너지게)
+		var over := (elapsed - float(stage.time)) / ENDLESS_RAMP
+		level += int(over * over)
+	if rules.has("hp"):
+		level = ceili(level * float(rules.hp))   # 어려움 판. 왕·기사·횃불 피해도 이 값이라 쫄몹은 여전히 한 방. 탑만 힘들어진다
+	return level
+
+
+## 이 스테이지에 어떤 적이 어떻게 섞여 나오는지 정리해 둔다 (판 시작 때 한 번).
+## 적 종류마다 stages.gd UNITS의 spawn·key를 보고, 스테이지에서 "<key>_from" 같은 숫자를 읽는다.
+func _build_spawn_rules() -> void:
+	for kind in Data.UNITS:
+		var u: Dictionary = Data.UNITS[kind]
+		var key := str(u.get("key", ""))
+		var from := float(stage.get(key + "_from", 0.0))
+		if u.get("spawn", "") == "row":
+			var every := int(stage.get(key + "_every", 0))
+			if every > 0:
+				row_rules.append({"kind": kind, "from": from, "every": every, "phase": int(u.get("row_phase", 0))})
+		elif u.get("spawn", "") == "timed":
+			var gap := float(stage.get(key + "_gap", 0.0))
+			var count := int(stage.get(key + "_count", 1))
+			if gap > 0.0 and count > 0:
+				timed_rules.append({"kind": kind, "from": from, "gap": gap, "count": count,
+						"spacing": float(u.get("spacing", 0.0)), "jitter": float(u.get("jitter", 0.0)), "timer": 0.0})
+
+
+func _spawn_enemies(delta: float) -> void:
+	# 분열병이 쓰러진 자리에서 한 줄 (적 배열을 도는 중에 늘리지 않으려고 한 프레임 미룬다)
+	for sp in pending_splits:
+		for offset in ROW_OFFSETS:
+			_spawn_unit(sp[0], sp[2], float(sp[1]) + randf_range(-0.3, 0.3), float(offset) + randf_range(-0.15, 0.15))
+	pending_splits.clear()
+	var ramp := clampf(elapsed / (float(stage.time) * 0.66), 0.0, 1.0)
+	var interval := lerpf(float(stage.row_start), float(stage.row_end), ramp)
+	var open_lanes: Array = []
+	for lane in lanes:
+		if elapsed < lane.open_at:
+			continue
+		open_lanes.append(lane)
+		if not lane.announced:
+			lane.announced = true
+			if lane.open_at > 0.0:
+				_show_notice("새 길에서 적이 옵니다!", 2.5)
+		lane.timer -= delta
+		while lane.timer <= 0.0:
+			lane.timer += interval * lane.mult
+			lane.rows += 1
+			# 기본은 보병 줄. every번째 줄마다 한 줄은 방패병·분열병 같은 다른 종류의 줄 (뒤에 있는 규칙이 이긴다)
+			var kind := "grunt"
+			for r in row_rules:
+				if elapsed >= r.from and int(lane.rows) % int(r.every) == int(r.phase):
+					kind = r.kind
+			for offset in ROW_OFFSETS:
+				_spawn_unit(lane, kind, randf_range(0.0, 0.25), float(offset) + randf_range(-0.15, 0.15))
+	# gap초마다 열려 있는 길 하나를 골라 나오는 적 (기병 무리, 거인, 치료사)
+	if open_lanes.is_empty():
+		return
+	for r in timed_rules:
+		if elapsed < r.from:
+			continue
+		r.timer -= delta
+		if r.timer > 0.0:
+			continue
+		r.timer = r.gap
+		var lane: Dictionary = open_lanes[randi() % open_lanes.size()]
+		for k in int(r.count):
+			var side := 0.0
+			if r.jitter > 0.0:
+				side = randf_range(-r.jitter, r.jitter)
+			_spawn_unit(lane, r.kind, -float(r.spacing) * k, side)   # 음수 = 길 시작점보다 뒤에서 출발 (한 줄로 늘어선다)
+
+
+## 적 한 마리를 만든다. kind는 stages.gd의 UNITS에 있는 종류 이름.
+func _spawn_unit(lane: Dictionary, kind: String, dist: float, side: float) -> void:
+	if enemies.size() >= MAX_ENEMIES:
+		return
+	var unit: Dictionary = Data.UNITS[kind]
+	var hp := maxi(1, int(ceil(_hp_level() * float(unit.hp_mult))))
+	var e := {
+		"lane": lane, "dist": dist, "seg": 1, "hp": hp, "max_hp": hp,
+		"side": side, "phase": randf_range(0.0, TAU), "flash": 0.0, "slow": 0.0,
+		"speed": float(unit.speed) * float(rules.get("speed", 1.0)), "boss": false, "dead": false,
+		"kind": kind, "ki": unit_kinds.find(kind), "unit": unit, "hp_mult": float(unit.hp_mult), "shape": unit.shape,
+		"big": unit.has("big"),       # 투석기가 먼저 노린다
+		"turns": unit.has("extra"),   # 방패·말처럼 앞뒤가 있는 모형은 가는 방향을 본다
+		"pos": _lane_pos(lane, dist, side), "scale": Vector3.ONE, "node": null,
+	}
+	e.scale = _scale_of(e)
+	enemies.append(e)
+
+
+func _spawn_boss(lane_idx: int) -> void:
+	var lane: Dictionary = lanes[mini(lane_idx, lanes.size() - 1)]
+	var hp := roundi(BOSS_HP_PER_LEVEL * _hp_level() * float(rules.get("boss_hp", 1.0)))
+	var node := MeshInstance3D.new()
+	node.mesh = mesh_boss
+	add_child(node)
+	var e := {
+		"lane": lane, "dist": 0.0, "seg": 1, "hp": hp, "max_hp": hp,
+		"side": 0.0, "phase": 0.0, "flash": 0.0, "slow": 0.0,
+		"speed": BOSS_SPEED * float(rules.get("speed", 1.0)), "boss": true, "dead": false,
+		"kind": "boss", "ki": -1, "unit": {}, "hp_mult": 1.0, "shape": Vector3.ONE,
+		"big": true, "turns": false,
+		"pos": _lane_pos(lane, 0.0, 0.0), "scale": Vector3.ONE, "node": node,
+	}
+	e.scale = _scale_of(e)
+	node.scale = e.scale
+	node.position = e.pos
+	# 머리 위 체력 숫자 (보스 노드의 자식이라 보스 크기만큼 같이 커진다)
+	var label := Label3D.new()
+	label.text = str(hp)
+	label.font = font
+	label.font_size = 96
+	label.outline_size = 24
+	label.pixel_size = 0.003
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.position.y = 0.75
+	node.add_child(label)
+	e["label"] = label
+	enemies.append(e)
+	_show_notice("보스 등장!", 2.5)
+	snd_build.pitch_scale = 0.6
+	snd_build.play()
+
+
+## 모든 적을 한 걸음 옮기고, 옮긴 자리를 그리기 묶음(MultiMesh)에 적어 넣는다.
+## 적이 수백 마리라 이 함수가 프레임 시간의 큰 몫을 쓴다. 그래서 길 위의 자리 계산을 여기에 풀어 썼다
+## (_lane_pos와 같은 식이지만, 적은 앞으로만 가므로 지난번 구간 번호 seg에서부터 찾는다).
+func _move_enemies(delta: float) -> void:
+	var frozen := freeze_left > 0.0   # 모래시계: 모든 적이 제자리에 멈춘다 (얼음 둔화 시간도 흐르지 않는다)
+	var drawn := unit_alive
+	drawn.fill(0)
+	var cap := MAX_ENEMIES
+	# 뒤에서부터 도는 이유: 도는 중에 배열에서 빼도 인덱스가 안 꼬인다
+	for i in range(enemies.size() - 1, -1, -1):
+		var e: Dictionary = enemies[i]
+		var lane: Dictionary = e.lane
+		if e.flash > 0.0:
+			e.flash -= delta
+		if e.slow > 0.0 and not frozen:
+			e.slow -= delta
+		var step: float = 0.0 if frozen else e.speed * delta
+		if e.slow > 0.0:
+			step *= SLOW_FACTOR
+		var dist: float = e.dist + step
+		e.dist = dist
+		if dist >= lane.total:
+			e.dead = true
+			if e.boss:
+				e.node.queue_free()
+			enemies.remove_at(i)
+			_hit_hall(BOSS_HALL_DAMAGE if e.boss else int(e.unit.get("hall_dmg", 1)))
+			continue
+		var lens: PackedFloat32Array = lane.len
+		var pts: PackedVector3Array = lane.pts
+		var seg: int = e.seg
+		var last := lens.size() - 1
+		while seg < last and dist > lens[seg]:
+			seg += 1
+		e.seg = seg
+		var right: Vector3 = lane.rights[seg]
+		var side: float = e.side
+		var sc: Vector3 = e.scale
+		var pos := pts[seg - 1].lerp(pts[seg], (dist - lens[seg - 1]) / (lens[seg] - lens[seg - 1])) + right * side + Vector3(0, 0.35, 0)
+		pos.y += 0.35 * (sc.y - 1.0)   # 큰 적이 땅에 파묻히지 않게
+		if not frozen:
+			pos.y += absf(sin(elapsed * (4.0 if e.boss else 9.0) + e.phase)) * 0.22   # 통통 튀는 행군
+		e.pos = pos
+		# 색: 방금 맞았으면 흰색, 얼었으면 하늘색, 아니면 원래 색
+		if e.boss:
+			var node: MeshInstance3D = e.node
+			node.position = pos
+			var want: Material = null
+			if e.flash > 0.0:
+				want = mat_white
+			elif e.slow > 0.0 or frozen:
+				want = mat_ice
+			if node.material_override != want:
+				node.material_override = want
+			continue
+		var ki: int = e.ki
+		var n := drawn[ki]
+		if n >= cap:
+			continue
+		drawn[ki] = n + 1
+		var mm: MultiMesh = unit_mm[ki]
+		var basis := Basis.from_scale(sc)
+		if e.turns:
+			basis = Basis(Vector3.UP, lane.yaws[seg]) * basis   # 가는 방향을 보게
+		mm.set_instance_transform(n, Transform3D(basis, pos))
+		if e.flash > 0.0:
+			mm.set_instance_custom_data(n, FX_FLASH)
+		elif e.slow > 0.0 or frozen:
+			mm.set_instance_custom_data(n, FX_ICE)
+		else:
+			mm.set_instance_custom_data(n, FX_NONE)
+	unit_alive = drawn
+	_draw_dying(delta)
+
+
+## 쓰러지는 쫄몹: 하얗게 변해서 맞은 반대쪽으로 튕겨 오르며 쪼그라든다. 살아 있는 적 뒤의 빈 자리에 이어서 그린다.
+func _draw_dying(delta: float) -> void:
+	var drawn := unit_alive.duplicate()
+	var cap := MAX_ENEMIES + DYING_SLOTS
+	for i in range(dying.size() - 1, -1, -1):
+		var d: Dictionary = dying[i]
+		var t: float = d.t + delta / DEATH_SECONDS
+		if t >= 1.0:
+			dying.remove_at(i)
+			continue
+		d.t = t
+		var ki: int = d.ki
+		var n := drawn[ki]
+		if n >= cap:
+			continue
+		drawn[ki] = n + 1
+		var from: Vector3 = d.from
+		var sc: Vector3 = d.sc
+		var rot: Basis = d.rot
+		var mm: MultiMesh = unit_mm[ki]
+		mm.set_instance_transform(n, Transform3D(rot * Basis.from_scale(sc.lerp(Vector3.ONE * 0.05, t * t)), from.lerp(d.to, t)))
+		mm.set_instance_custom_data(n, FX_FLASH)
+	for k in unit_mm.size():
+		unit_mm[k].visible_instance_count = drawn[k]
+
+
+## enemies[i]에게 피해를 준다. 죽였으면 true.
+func _apply_damage(i: int, dmg: int, hit_from: Vector3, boss_mult: int) -> bool:
+	var e: Dictionary = enemies[i]
+	e.hp -= dmg * (boss_mult if e.boss else 1)
+	if e.hp <= 0:
+		_kill_enemy(i, hit_from)
+		return true
+	e.flash = 0.14
+	e.scale = _scale_of(e)   # 남은 체력만큼 작아진다
+	if e.boss:
+		e.node.scale = e.scale
+		e.label.text = str(e.hp)
+	return false
+
+
+## 중심에서 radius 안의 적(쫄몹은 최대 max_hits마리, 보스는 제한 없이)에게 피해. 죽인 수를 돌려준다.
+func _damage_area(center: Vector3, radius: float, dmg: int, max_hits: int, boss_mult: int) -> int:
+	var killed := 0
+	var hits := 0      # 맞은 쫄몹 수
+	var touched := 0   # 보스 포함 맞은 전체 수
+	var r2 := radius * radius
+	var cx := center.x
+	var cz := center.z
+	for i in range(enemies.size() - 1, -1, -1):
+		var e: Dictionary = enemies[i]
+		if hits >= max_hits and not e.boss:
+			continue
+		var p: Vector3 = e.pos
+		var dx := p.x - cx
+		var dz := p.z - cz
+		if dx * dx + dz * dz > r2:
+			continue
+		touched += 1
+		if not e.boss:
+			hits += 1
+		if _apply_damage(i, dmg, center, boss_mult):
+			killed += 1
+	last_hits = touched
+	return killed
+
+
+## 중심에서 radius 안의 적을 seconds초 동안 느리게 한다
+func _slow_area(center: Vector3, radius: float, seconds: float) -> void:
+	var r2 := radius * radius
+	for e in enemies:
+		var p: Vector3 = e.pos
+		var dx := p.x - center.x
+		var dz := p.z - center.z
+		if dx * dx + dz * dz <= r2:
+			e.slow = maxf(e.slow, seconds)
+
+
+## 적 한 마리(딕셔너리)가 배열의 몇 번째인지. 없으면 -1.
+func _index_of(e: Dictionary) -> int:
+	for i in enemies.size():
+		if is_same(enemies[i], e):
+			return i
+	return -1
+
+
+## 적의 크기 = 종류별 모양 x 남은 체력 (맞을수록 작아진다)
+func _scale_of(e: Dictionary) -> Vector3:
+	if e.boss:
+		return Vector3.ONE * lerpf(3.0, 5.5, float(e.hp) / float(e.max_hp))
+	var shape: Vector3 = e.shape
+	return shape * minf(0.82 + 0.18 * (float(e.hp) / float(e.hp_mult)), 2.4)
+
+
+## 적을 배열에서 빼고 코인을 떨군다. 죽는 연출: 하얗게 변해서, 맞은 반대쪽으로 튕겨 오르며 쪼그라든 뒤 사라진다
+func _kill_enemy(idx: int, hit_from: Vector3) -> void:
+	var e: Dictionary = enemies[idx]
+	var is_boss: bool = e.boss
+	var p: Vector3 = e.pos
+	if e.unit.has("split_into"):
+		pending_splits.append([e.lane, e.dist, e.unit.split_into])
+		_spawn_flash(p, 2.0, Color(0.8, 0.3, 0.9, 0.7), false)
+	var coin_count := BOSS_COINS if is_boss else int(ceil(float(e.max_hp) / 2.0))
+	if rules.has("hp") or rules.has("coins"):
+		# 어려움 판: 체력 배수만큼 나눠 보통 판과 같은 코인으로 맞춘 뒤 "코인" 조건을 곱한다
+		var cm := float(rules.get("coins", 1.0))
+		coin_count = roundi(BOSS_COINS * cm) if is_boss else maxi(1, ceili(float(e.max_hp) / 2.0 / float(rules.get("hp", 1.0)) * cm))
+	e.dead = true
+	enemies.remove_at(idx)
+	kills += 1
+	if is_boss:
+		_spawn_flash(p, 5.0, Color(1.0, 0.5, 0.1, 0.9), false)
+		_spawn_debris(p, 24, mesh_debris)
+		shake = maxf(shake, 0.35)
+		var kind := "hourglass" if randf() < 0.5 else "torch"
+		_show_notice("보스 처치! %s을 주우세요" % ("모래시계" if kind == "hourglass" else "횃불"), 1.5)
+		_drop_pickup(p, kind)
+	for k in coin_count:
+		_drop_coin(p)
+	var away := Vector3(p.x - hit_from.x, 0.0, p.z - hit_from.z)
+	if away.length() > 0.05:
+		away = away.normalized()
+	var to := p + away * 1.4 + Vector3(0, 1.0, 0)
+	if not is_boss:
+		var rot := Basis.IDENTITY
+		if e.turns:
+			rot = Basis(Vector3.UP, e.lane.yaws[e.seg])
+		dying.append({"ki": e.ki, "from": p, "to": to, "sc": e.scale, "rot": rot, "t": 0.0})
+		return
+	var node: MeshInstance3D = e.node
+	node.material_override = mat_white
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(node, "position", to, DEATH_SECONDS)
+	tw.tween_property(node, "scale", Vector3.ONE * 0.05, DEATH_SECONDS).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(node.queue_free)
+
+
+func _hit_hall(dmg: int) -> void:
+	hall_hp -= dmg
+	shake = maxf(shake, 0.08 if dmg == 1 else 0.4)
+	if hall_hp <= 0 and playing:
+		hall_hp = 0
+		_end_game(false)
+
+
+func _nearest_enemy(from: Vector3, max_range: float) -> int:
+	var best := -1
+	var best_d := max_range * max_range
+	for i in enemies.size():
+		var d: float = from.distance_squared_to(enemies[i].pos)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+## 사거리 안에서 먼저 노릴 적. what = "boss"(보스만) / "big"(거인·보스). 없으면 -1.
+func _priority_in_range(from: Vector3, max_range: float, what: String) -> int:
+	var r2 := max_range * max_range
+	var boss_only := what == "boss"
+	for i in enemies.size():
+		var e: Dictionary = enemies[i]
+		if (e.boss if boss_only else e.big) and from.distance_squared_to(e.pos) < r2:
+			return i
+	return -1
+
+
+# ───────────── 코인 ─────────────
+func _drop_coin(pos: Vector3) -> void:
+	if coin_list.size() >= MAX_COINS_ON_GROUND:
+		coin_list.pop_front()   # 줍지 않고 내버려 둔 코인은 오래된 것부터 사라진다
+	coin_serial += 1
+	coin_list.append({
+		"pos": Vector3(pos.x, 0.5, pos.z),
+		"vel": Vector3(randf_range(-2.6, 2.6), randf_range(5.0, 7.5), randf_range(-2.6, 2.6)),
+		"landed": false,
+		"age": 0.0,
+		"basis": Basis(Vector3.UP, coin_serial * 1.7),   # 코인마다 다른 각도에서 돌기 시작한다
+		"jit": Vector3(cos(coin_serial * 2.4), 0.0, sin(coin_serial * 2.4)) * 0.13,   # 무더기 안에서 살짝 어긋나게 (난수를 쓰지 않는다)
+	})
+
+
+# ───────────── 보스 아이템 (모래시계·횃불) ─────────────
+## 보스가 죽은 자리에 아이템을 떨군다. kind = "hourglass"(적 전체 정지) / "torch"(왕 주변 불 오라)
+func _drop_pickup(pos: Vector3, kind: String) -> void:
+	var node := MeshInstance3D.new()
+	var glow_color: Color
+	if kind == "hourglass":
+		var wood := Color(0.55, 0.38, 0.20)
+		var glass := Color(0.80, 0.92, 1.0)
+		var sand := Color(0.95, 0.80, 0.40)
+		node.mesh = _compose([   # 모래시계: 위아래 나무판 + 유리 원뿔 두 개 + 모래
+			[_cyl(0.34, 0.34, 0.08, 10), Vector3(0, 0.80, 0), wood],
+			[_cyl(0.34, 0.34, 0.08, 10), Vector3(0, 0.0, 0), wood],
+			[_cyl(0.28, 0.04, 0.36, 10), Vector3(0, 0.58, 0), glass],
+			[_cyl(0.04, 0.28, 0.36, 10), Vector3(0, 0.22, 0), sand],
+			[_box(0.05, 0.80, 0.05), Vector3(0.30, 0.40, 0), wood],
+			[_box(0.05, 0.80, 0.05), Vector3(-0.30, 0.40, 0), wood],
+		])
+		glow_color = Color(0.6, 0.85, 1.0, 0.7)
+	else:
+		node.mesh = _compose([   # 횃불: 나무 자루 + 천 감은 머리 + 불꽃
+			[_cyl(0.06, 0.08, 0.80, 8), Vector3(0, 0.20, 0), Color(0.45, 0.30, 0.18)],
+			[_cyl(0.13, 0.11, 0.18, 8), Vector3(0, 0.66, 0), Color(0.35, 0.28, 0.22)],
+			[_ball(0.20, 8), Vector3(0, 0.86, 0), Color(1.0, 0.55, 0.10)],
+			[_ball(0.12, 8), Vector3(0, 1.00, 0), Color(1.0, 0.90, 0.40)],
+		])
+		glow_color = Color(1.0, 0.55, 0.15, 0.7)
+	add_child(node)
+	node.position = Vector3(clampf(pos.x, bounds_min.x, bounds_max.x), 1.0, clampf(pos.z, bounds_min.z, bounds_max.z))
+	node.scale = Vector3.ONE * 1.4
+	# 바닥의 빛 고리: 멀리서도 보이게
+	var glow := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.7
+	tor.outer_radius = 0.95
+	glow.mesh = tor
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = glow_color
+	glow.material_override = m
+	glow.position = Vector3(0, -0.68, 0)
+	glow.scale = Vector3(1, 0.08, 1)
+	node.add_child(glow)
+	pickups.append({"node": node, "age": 0.0, "kind": kind, "arrow": _make_pickup_arrow(glow_color)})
+
+
+## 아이템을 가리키는 화면 화살표 (뱀서처럼). 화면 안이면 아이템 위에서 아래를 가리키고, 밖이면 화면 가장자리에서 그쪽을 가리킨다.
+func _make_pickup_arrow(color: Color) -> Polygon2D:
+	if hud_layer == null:
+		return null
+	var shape := PackedVector2Array([Vector2(26, 0), Vector2(-16, -20), Vector2(-6, 0), Vector2(-16, 20)])
+	var arrow := Polygon2D.new()
+	arrow.polygon = shape
+	arrow.color = Color(color, 1.0)
+	var edge := Polygon2D.new()   # 검은 테두리: 같은 모양을 조금 크게 뒤에 깐다
+	var big := PackedVector2Array()
+	for v in shape:
+		big.append(v * 1.3 + Vector2(-2, 0))
+	edge.polygon = big
+	edge.color = Color(0, 0, 0, 0.85)
+	edge.show_behind_parent = true
+	arrow.add_child(edge)
+	hud_layer.add_child(arrow)
+	return arrow
+
+
+func _place_pickup_arrow(arrow: Polygon2D, world: Vector3, age: float) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var lo := Vector2(ARROW_EDGE, 120.0)   # 위쪽은 글자·코인 표시를 피한다
+	var hi := vp - Vector2(ARROW_EDGE, ARROW_EDGE)
+	var above := world + Vector3(0, 1.8, 0)
+	if not cam.is_position_behind(above):
+		var sp := cam.unproject_position(above)
+		if sp.x > lo.x and sp.x < hi.x and sp.y > lo.y and sp.y < hi.y:
+			arrow.rotation = PI * 0.5   # 아래를 가리킨다
+			arrow.position = sp - Vector2(0, 34.0 + 10.0 * sin(age * 6.0))
+			return
+	# 화면 밖: 화면 가운데에서 아이템 쪽으로 뻗은 선이 가장자리와 만나는 곳
+	var center := (lo + hi) * 0.5
+	var target := cam.unproject_position(world) if not cam.is_position_behind(world) \
+			else center + Vector2(world.x - king.position.x, world.z - king.position.z) * 100.0
+	var dir := (target - center).normalized()
+	if dir == Vector2.ZERO:
+		dir = Vector2.DOWN
+	var half := (hi - lo) * 0.5
+	var t := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+	arrow.rotation = dir.angle()
+	arrow.position = center + dir * t - dir * (6.0 * sin(age * 6.0))   # 살짝 들락날락
+
+
+## 떨어진 아이템을 돌리고, 왕이 주우면 효과를 켠다. 켜진 효과(정지·불 오라)의 남은 시간도 여기서 줄인다.
+func _update_pickups(delta: float) -> void:
+	for i in range(pickups.size() - 1, -1, -1):
+		var g: Dictionary = pickups[i]
+		var node: Node3D = g.node
+		g.age += delta
+		node.rotation.y += delta * 2.5
+		node.position.y = 1.0 + 0.2 * sin(g.age * 4.0)
+		var flat := Vector3(node.position.x - king.position.x, 0, node.position.z - king.position.z)
+		if g.arrow != null:
+			_place_pickup_arrow(g.arrow, node.position, g.age)
+		if g.age > 0.4 and flat.length() < PICKUP_RANGE:
+			node.queue_free()
+			if g.arrow != null:
+				g.arrow.queue_free()
+			pickups.remove_at(i)
+			if g.kind == "hourglass":
+				freeze_left = HOURGLASS_SECONDS
+				_spawn_flash(king.position + Vector3(0, 0.3, 0), 8.0, Color(0.6, 0.85, 1.0, 0.6), true)
+				_show_notice("모래시계! 적이 %d초 동안 멈춥니다" % int(HOURGLASS_SECONDS), 1.2)
+			else:
+				torch_left = TORCH_SECONDS
+				torch_tick = 0.0
+				_spawn_flash(king.position + Vector3(0, 0.3, 0), TORCH_RADIUS * 1.5, Color(1.0, 0.55, 0.15, 0.7), true)
+				_show_notice("횃불! %d초 동안 왕 주변이 불탑니다" % int(TORCH_SECONDS), 1.2)
+			snd_build.pitch_scale = 1.8
+			snd_build.play()
+	if freeze_left > 0.0:
+		freeze_left -= delta
+	torch_ring.visible = torch_left > 0.0
+	if torch_left > 0.0:
+		torch_left -= delta
+		torch_ring.rotation.y += delta * 6.0
+		torch_tick -= delta
+		if torch_tick <= 0.0:
+			torch_tick = TORCH_TICK
+			var killed := _damage_area(king.position, TORCH_RADIUS, _hp_level(), 999, 1)
+			_spawn_flash(king.position + Vector3(0, 0.2, 0), TORCH_RADIUS, Color(1.0, 0.45, 0.08, 0.45), true)
+			if killed > 0:
+				_spawn_debris(king.position + Vector3(0, 0.5, 0), 3 + killed, mesh_debris)
+
+
+# ───────────── 기사 (보석 강화) ─────────────
+func _add_knights(count: int) -> void:
+	for k in count:
+		var node := MeshInstance3D.new()
+		node.mesh = mesh_knight
+		node.scale = Vector3.ONE * 1.6   # 병사보다 크게: 왕 옆에서 잘 보이게
+		add_child(node)
+		var angle := TAU * float(k) / float(maxi(count, 1)) + PI * 0.5
+		node.position = king.position + Vector3(cos(angle), 0.0, sin(angle)) * 1.6 + Vector3(0, 0.8, 0)
+		knights.append({"node": node, "angle": angle, "cd": randf_range(0.0, KNIGHT_INTERVAL), "retarget": 0.0, "target": null})
+
+
+## 기사는 왕 둘레의 제자리를 따라다니다가, 왕 가까이(KNIGHT_LEASH)에 적이 있으면 달려가서 친다.
+func _update_knights(delta: float) -> void:
+	var speed := king_speed * KNIGHT_SPEED_MULT
+	for kn in knights:
+		var node: Node3D = kn.node
+		kn.retarget -= delta
+		var has_target: bool = kn.target != null and not kn.target.dead
+		if kn.retarget <= 0.0 or not has_target:
+			kn.retarget = 0.3
+			kn.target = _soldier_target(node.position, king.position, KNIGHT_LEASH)
+			has_target = kn.target != null
+		var goal: Vector3
+		if has_target:
+			goal = kn.target.pos
+		else:
+			goal = king.position + Vector3(cos(kn.angle), 0.0, sin(kn.angle)) * 1.6
+		goal.y = 0.8
+		var dist := node.position.distance_to(goal)
+		var stop := 0.9 if has_target else 0.05
+		if dist > stop:
+			var d := goal - node.position
+			node.position = node.position.move_toward(goal, minf(speed * delta, dist - stop))
+			node.rotation.y = atan2(d.x, d.z)
+		kn.cd -= delta
+		if has_target and dist < KNIGHT_HIT_RANGE and kn.cd <= 0.0:
+			kn.cd = KNIGHT_INTERVAL
+			var idx := _index_of(kn.target)
+			if idx != -1:
+				var p: Vector3 = kn.target.pos
+				if _apply_damage(idx, _hp_level(), node.position, 1):
+					_spawn_debris(p, 4, mesh_debris)
+				else:
+					_spawn_debris(p, 2, mesh_spark)
+
+
+# ───────────── 공격속도 칸 ─────────────
+## 탑·병사 공격 간격을 나누는 값 (공격속도 칸을 살수록 커진다)
+func _rate_mult() -> float:
+	return 1.0 + RATE_STEP * rate_bonus
+
+
+## 공격속도 칸 위치. stages.gd에 "rate"가 있으면 그 자리, 없으면 회관을 사이에 두고 전체+1 칸의 좌우 반대편.
+func _rate_pos(s: Dictionary) -> Vector3:
+	if s.has("rate"):
+		return s.rate
+	var pts: Array = s.lanes[0].pts
+	var hall_pos: Vector3 = pts[pts.size() - 1]
+	return Vector3(2.0 * hall_pos.x - s.star.x, 0.0, s.star.z)
+
+
+func _update_coins(delta: float) -> void:
+	var target := king.position + Vector3(0, 0.8, 0)
+	var drawn := 0    # 날아가거나 끌려오는 코인 (세워서 빙글 돈다)
+	var piled := 0    # 바닥에 놓인 코인 (눕혀서 쌓는다)
+	pile_heights.clear()
+	for i in range(coin_list.size() - 1, -1, -1):
+		var c: Dictionary = coin_list[i]
+		var pos: Vector3 = c.pos
+		var age: float = c.age + delta
+		c.age = age
+		if not c.landed:
+			var v: Vector3 = c.vel
+			v.y -= 22.0 * delta
+			c.vel = v
+			pos += v * delta
+			# 왕이 못 가는 곳에 떨어지면 못 줍게 되니까, 왕이 다닐 수 있는 범위 안으로 붙잡아 둔다
+			pos.x = clampf(pos.x, bounds_min.x, bounds_max.x)
+			pos.z = clampf(pos.z, bounds_min.z, bounds_max.z)
+			if pos.y <= 0.25:
+				pos.y = 0.25
+				c.landed = true
+			c.pos = pos
+		var pulled := false
+		if age >= 0.25:
+			var d := pos.distance_to(target)
+			if d < COIN_PICKUP_RANGE:
+				coin_list.remove_at(i)
+				_gain_coins(1, true)
+				continue
+			elif d < COIN_PULL_RANGE:
+				c.landed = true
+				pulled = true
+				pos = pos.move_toward(target, 10.0 * delta)
+				c.pos = pos
+		if c.landed and not pulled:
+			# 무더기: 바닥을 PILE_CELL 크기 칸으로 나눠, 같은 칸에 놓인 코인은 눕혀서 위로 쌓아 그린다.
+			# 그리는 자리만 바꾼다. 줍는 판정은 여전히 c.pos로 하므로 규칙은 그대로다.
+			var cx := floori(pos.x / PILE_CELL)
+			var cz := floori(pos.z / PILE_CELL)
+			var key := cx * 4096 + cz
+			var h: int = pile_heights.get(key, 0)
+			pile_heights[key] = h + 1
+			var jit: Vector3 = c.jit
+			pile_mm.set_instance_transform(piled, Transform3D(c.basis, Vector3(
+					(cx + 0.5) * PILE_CELL + jit.x, 0.07 + 0.09 * mini(h, PILE_MAX), (cz + 0.5) * PILE_CELL + jit.z)))
+			piled += 1
+		else:
+			coin_mm.set_instance_transform(drawn, Transform3D(c.basis, pos))
+			drawn += 1
+	coin_mm.visible_instance_count = drawn
+	pile_mm.visible_instance_count = piled
+	coin_mat.set_shader_parameter("spin", elapsed * 5.0)   # 모든 코인이 같은 속도로 돈다 (도는 계산은 셰이더가 한다)
+
+
+func _gain_coins(n: int, with_sound: bool) -> void:
+	coins += n
+	hud_pop = 1.0
+	if not with_sound or coin_snd_cd > 0.0:
+		return
+	coin_snd_cd = 0.035
+	pickup_streak = mini(pickup_streak + 1, 24)
+	pickup_streak_timer = 0.45
+	snd_coin.pitch_scale = 1.0 + pickup_streak * 0.035
+	snd_coin.play()
+
+
+# ───────────── 칸 ─────────────
+## kind: "build" = type 종류의 새 탑 / "upgrade" = tower를 강화 / "star" = 모든 탑 공격력 +1 / "rate" = 모든 탑 공격속도 +10%
+func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Variant) -> void:
+	var prefix := ""
+	var tile_color := Color(1, 1, 1, 0.55)
+	var text_color := Color(1.0, 0.88, 0.25)
+	var label_y := 1.2
+	if kind == "build":
+		prefix = str(Data.TOWERS[type].label) + " "
+	elif kind == "upgrade":
+		prefix = "강화 "
+		tile_color = Color(0.6, 0.85, 1.0, 0.5)
+		text_color = Color(0.6, 0.9, 1.0)
+		label_y = 4.6
+	elif kind == "rate":
+		prefix = "공속+ "
+		tile_color = Color(0.5, 1.0, 0.6, 0.6)
+		text_color = Color(0.55, 1.0, 0.6)
+	elif kind == "house":
+		prefix = "집 "
+		tile_color = Color(1.0, 0.80, 0.50, 0.6)
+		text_color = Color(1.0, 0.82, 0.55)
+	else:
+		prefix = "전체+1 "
+		tile_color = Color(1.0, 0.6, 0.9, 0.6)
+		text_color = Color(1.0, 0.65, 0.95)
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	var tile := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(2.6, 0.06, 2.6)
+	tile.mesh = tm
+	var tile_mat := _mat(tile_color)
+	tile_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tile_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tile.material_override = tile_mat
+	tile.position.y = 0.05
+	root.add_child(tile)
+	var label := Label3D.new()
+	label.text = prefix + str(cost)
+	label.font = font
+	label.font_size = 72
+	label.outline_size = 20
+	label.pixel_size = 0.012
+	label.modulate = text_color
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.position.y = label_y
+	root.add_child(label)
+	plots.append({
+		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,
+		"stand": 0.0,   # 왕이 이 칸에 연속으로 서 있은 시간(초)
+		"acc": 0.0,     # 아직 코인 1개가 못 된 소수점 누적분
+		"armed": kind == "build",   # 강화·전체 칸은 한 번 칸 밖으로 나갔다 와야 결제가 시작된다
+		"kind": kind, "type": type, "tower": tower, "prefix": prefix,
+	})
+
+
+func _update_plots(delta: float) -> void:
+	if close_builds:
+		close_builds = false
+		_close_build_plots()
+	for i in range(plots.size() - 1, -1, -1):
+		var p: Dictionary = plots[i]
+		var on_plot: bool = Vector2(king.position.x - p.pos.x, king.position.z - p.pos.z).length() < PLOT_RADIUS
+		if not on_plot:
+			p.armed = true
+			p.stand = 0.0
+			p.acc = 0.0
+			continue
+		if not p.armed or coins <= 0:
+			continue
+		# 오래 서 있을수록 초당 빠져나가는 코인 수가 늘어난다
+		p.stand += delta
+		if p.stand < PLOT_PAY_DELAY:
+			continue
+		p.acc += delta * PLOT_PAY_RATE * pay_mult * (1.0 + PLOT_PAY_ACCEL * (p.stand - PLOT_PAY_DELAY))
+		var whole := int(p.acc)
+		p.acc -= float(whole)
+		var n: int = mini(whole, mini(coins, int(p.left)))
+		if n > 0:
+			coins -= n
+			p.left -= n
+			p.label.text = p.prefix + str(p.left)
+			if tick_snd_cd <= 0.0:
+				tick_snd_cd = 0.03
+				snd_tick.pitch_scale = 0.8 + 1.0 * (1.0 - float(p.left) / float(p.cost))
+				snd_tick.play()
+		if p.left > 0:
+			continue
+		# ── 다 냈다 ──
+		p.node.queue_free()
+		plots.remove_at(i)
+		if p.kind == "star":
+			tower_bonus += 1
+			_spawn_flash(p.pos + Vector3(0, 0.3, 0), 6.0, Color(1.0, 0.6, 0.9, 0.7), true)
+			snd_build.pitch_scale = 1.5
+			snd_build.play()
+			_show_notice("모든 탑 공격력 +%d" % tower_bonus, 1.5)
+			_make_plot(p.pos, int(p.cost) * 2, "star", "", null)
+			continue
+		if p.kind == "house":
+			_build_house(p.pos)
+			continue
+		if p.kind == "rate":
+			rate_bonus += 1
+			_spawn_flash(p.pos + Vector3(0, 0.3, 0), 6.0, Color(0.5, 1.0, 0.6, 0.7), true)
+			snd_build.pitch_scale = 1.7
+			snd_build.play()
+			_show_notice("모든 탑 공격속도 +%d%%" % roundi(RATE_STEP * 100.0 * rate_bonus), 1.5)
+			_make_plot(p.pos, int(p.cost) * 2, "rate", "", null)
+			continue
+		var tower: Dictionary
+		if p.kind == "build":
+			tower = _build_tower(p.pos, p.type, p.cost)
+			if rules.has("max_towers") and towers.size() >= int(rules.max_towers):
+				close_builds = true   # 남은 건설 칸은 이 반복이 끝난 뒤 닫는다 (도는 중에 목록을 지우지 않게)
+		else:
+			tower = p.tower
+			_upgrade_tower(tower)
+		if tower.level < TOWER_MAX_LEVEL:
+			var next_cost: int = tower.base_cost * (2 if tower.level == 1 else 4)
+			_make_plot(tower.pos, next_cost, "upgrade", tower.type, tower)
+		_refresh_fences()
+
+
+## 어려움 판 "탑 N개까지": 다 지었으면 남은 건설 칸을 없앤다 (이미 지은 탑의 강화 칸은 남는다)
+func _close_build_plots() -> void:
+	for i in range(plots.size() - 1, -1, -1):
+		if plots[i].kind == "build":
+			plots[i].node.queue_free()
+			plots.remove_at(i)
+	_show_notice("탑 %d개를 다 지었습니다\n남은 칸은 닫힙니다 (강화는 됩니다)" % towers.size(), 2.0)
+	_refresh_fences()
+
+
+# ───────────── 탑 ─────────────
+func _build_tower(pos: Vector3, type: String, base_cost: int) -> Dictionary:
+	var info: Dictionary = Data.TOWERS[type]
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	# base = 몸통(단계마다 색조가 바뀐다: 나무 -> 돌 -> 금빛 돌), top = 탑 종류 색의 지붕과 깃발
+	var base := MeshInstance3D.new()
+	var top := MeshInstance3D.new()
+	var light := Color(0.95, 0.95, 0.95)
+	var dark := Color(0.35, 0.33, 0.32)
+	var roof_col: Color = info.color
+	var mode := str(info.get("mode", "shot"))
+	if mode == "soldiers":
+		# 병영: 기둥과 들보가 보이는 집 + 박공지붕 + 굴뚝
+		var roof := PrismMesh.new()
+		roof.size = Vector3(2.8, 1.1, 2.8)
+		base.mesh = _compose([
+			[_box(2.4, 1.5, 2.4), Vector3(0, 0.75, 0), light],
+			[_box(2.5, 0.14, 2.5), Vector3(0, 1.45, 0), dark],
+			[_box(0.14, 1.5, 0.14), Vector3(-1.2, 0.75, 1.2), dark],
+			[_box(0.14, 1.5, 0.14), Vector3(1.2, 0.75, 1.2), dark],
+			[_box(0.7, 1.0, 0.08), Vector3(0, 0.5, 1.22), dark],
+		])
+		top.mesh = _compose([
+			[roof, Vector3(0, 2.05, 0), roof_col],
+			[_box(0.35, 0.8, 0.35), Vector3(0.7, 2.4, -0.5), Color(0.55, 0.45, 0.40)],
+		])
+	else:
+		# 망루: 원통 몸통 + 테 + 성가퀴(톱니) + 문 + 원뿔 지붕 + 깃발
+		var parts := [
+			[_cyl(0.72, 0.9, 2.4, 12), Vector3(0, 1.2, 0), light],
+			[_cyl(0.95, 0.95, 0.3, 12), Vector3(0, 2.45, 0), light],
+			[_box(0.55, 0.9, 0.1), Vector3(0, 0.45, 0.86), dark],
+			[_box(0.14, 0.45, 0.1), Vector3(0, 1.75, 0.76), dark],
+		]
+		for k in 6:
+			var a := TAU * k / 6.0
+			parts.append([_box(0.28, 0.35, 0.28), Vector3(cos(a) * 0.84, 2.77, sin(a) * 0.84), light])
+		base.mesh = _compose(parts)
+		top.mesh = _compose([
+			[_cyl(0.0, 0.66, 1.4, 12), Vector3(0, 3.3, 0), roof_col],   # 톱니 안쪽에 앉는 뾰족 지붕
+			[_box(0.05, 0.9, 0.05), Vector3(0, 4.3, 0), Color(0.35, 0.25, 0.18)],
+			[_box(0.55, 0.32, 0.03), Vector3(0.3, 4.55, 0), roof_col.lightened(0.25)],
+		])
+	base.material_override = _vcol_mat(TOWER_TINTS[0])
+	root.add_child(base)
+	root.add_child(top)
+	root.scale = Vector3(1, 0.1, 1)
+	create_tween().tween_property(root, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_spawn_flash(pos + Vector3(0, 0.3, 0), 3.0, Color(1.0, 0.9, 0.5, 0.6), true)
+	snd_build.pitch_scale = 1.0
+	snd_build.play()
+	var tower := {
+		"type": type, "info": info, "pos": pos, "cd": 0.3,
+		"node": root, "top": top, "base": base, "level": 1, "base_cost": base_cost,
+		"mode": mode, "first": str(info.get("first", "")),
+	}
+	towers.append(tower)
+	if mode == "soldiers":
+		_add_soldiers(tower, SOLDIERS_PER_LEVEL)
+	return tower
+
+
+func _upgrade_tower(tower: Dictionary) -> void:
+	tower.level += 1
+	var s: float = 1.0 + 0.2 * (tower.level - 1)
+	var node: Node3D = tower.node
+	node.scale = Vector3(s, s * 0.6, s)
+	create_tween().tween_property(node, "scale", Vector3(s, s, s), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 1단계 나무, 2단계 돌(회색), 3단계 밝은 금빛 돌
+	var base: MeshInstance3D = tower.base
+	base.material_override = _vcol_mat(TOWER_TINTS[mini(tower.level, TOWER_TINTS.size()) - 1])
+	_spawn_flash(tower.pos + Vector3(0, 0.3, 0), 3.6, Color(0.6, 0.9, 1.0, 0.7), true)
+	snd_build.pitch_scale = 1.0 + 0.25 * (tower.level - 1)
+	snd_build.play()
+	if tower.mode == "soldiers":
+		_add_soldiers(tower, SOLDIERS_PER_LEVEL)
+
+
+func _add_soldiers(tower: Dictionary, count: int) -> void:
+	for k in count:
+		var node := MeshInstance3D.new()
+		node.mesh = mesh_soldier
+		add_child(node)
+		node.position = tower.pos + Vector3(0, 0.5, 0)
+		soldiers.append({
+			"node": node, "tower": tower,
+			"angle": 0.0, "cd": randf_range(0.0, SOLDIER_INTERVAL), "retarget": 0.0, "target": null,
+		})
+	# 같은 병영의 병사들이 건물 둘레에 고르게 서도록 각도를 다시 나눈다
+	var mine: Array = []
+	for s in soldiers:
+		if is_same(s.tower, tower):
+			mine.append(s)
+	for k in mine.size():
+		mine[k].angle = TAU * float(k) / float(mine.size())
+
+
+## 두 점을 잇는 선이 적이 다니는 길을 가로지르는지
+func _crosses_path(a: Vector3, b: Vector3) -> bool:
+	var a2 := Vector2(a.x, a.z)
+	var b2 := Vector2(b.x, b.z)
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in range(1, pts.size()):
+			var c := Vector2(pts[i - 1].x, pts[i - 1].z)
+			var d := Vector2(pts[i].x, pts[i].z)
+			if Geometry2D.segment_intersects_segment(a2, b2, c, d) != null:
+				return true
+	return false
+
+
+## 같은 편의 가까운 탑끼리 울타리로 잇는다 (장식. 적을 막지는 않는다). 둘 다 2단계 이상이면 돌벽.
+## 길 건너편 탑과는 잇지 않는다.
+func _refresh_fences() -> void:
+	for node in fences:
+		node.queue_free()
+	fences.clear()
+	var lowest := FENCE_STYLES.size()   # 지금 서 있는 울타리 중 가장 낮은 등급
+	var done := {}
+	for i in towers.size():
+		var best := -1
+		var best_d := FENCE_MAX_DIST
+		for j in towers.size():
+			if j == i:
+				continue
+			var d: float = towers[i].pos.distance_to(towers[j].pos)
+			if d < best_d and not _crosses_path(towers[i].pos, towers[j].pos):
+				best_d = d
+				best = j
+		if best == -1:
+			continue
+		var key := "%d_%d" % [mini(i, best), maxi(i, best)]
+		if done.has(key):
+			continue
+		done[key] = true
+		var a: Vector3 = towers[i].pos
+		var b: Vector3 = towers[best].pos
+		# 등급 = 양쪽 탑 단계 중 낮은 쪽 (둘 다 2단계면 돌벽, 둘 다 3단계면 금빛 벽)
+		var tier := clampi(mini(int(towers[i].level), int(towers[best].level)), 1, FENCE_STYLES.size())
+		lowest = mini(lowest, tier)
+		var seg := _fence_segment(a, b, tier)
+		add_child(seg)
+		fences.append(seg)
+	# 회관 둘레 울타리: 건설 칸을 다 지었으면, 울타리 중 가장 낮은 등급으로 두른다 (전부 돌이어야 돌, 전부 금이어야 금)
+	var all_built := not fences.is_empty()
+	for p in plots:
+		if p.kind == "build":
+			all_built = false
+	if all_built and lowest != hall_fence_tier:
+		_build_hall_fence(lowest)
+
+
+## 울타리 한 구간 (a에서 b까지). tier = 1 나무 / 2 돌 / 3 금빛 돌
+func _fence_segment(a: Vector3, b: Vector3, tier: int) -> MeshInstance3D:
+	var style: Array = FENCE_STYLES[tier - 1]
+	var h: float = style[1]
+	var seg := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(style[0], h, a.distance_to(b))
+	seg.mesh = sm
+	seg.material_override = _mat(style[2])
+	var up := Vector3(0, h * 0.5, 0)
+	seg.look_at_from_position((a + b) * 0.5 + up, b + up, Vector3.UP)
+	return seg
+
+
+## 회관을 옆과 뒤에서 감싸는 울타리 (ㄷ자). 적이 들어오는 앞쪽은 열어 둔다. 등급이 오르면 새로 짓는다.
+func _build_hall_fence(tier: int) -> void:
+	if hall_fence != null:
+		hall_fence.queue_free()
+	var first_time := hall_fence_tier == 0
+	hall_fence_tier = tier
+	var pts: PackedVector3Array = lanes[0].pts
+	hall_fence = Node3D.new()
+	hall_fence.position = pts[pts.size() - 1]
+	add_child(hall_fence)
+	var style: Array = FENCE_STYLES[tier - 1]
+	var x := 4.4
+	var front := 1.2
+	var back := 5.5
+	var corners := [Vector3(-x, 0, front), Vector3(-x, 0, back), Vector3(x, 0, back), Vector3(x, 0, front)]
+	for k in corners.size():
+		if k > 0:
+			hall_fence.add_child(_fence_segment(corners[k - 1], corners[k], tier))
+		var post := MeshInstance3D.new()   # 모서리 기둥
+		post.mesh = _box(float(style[0]) + 0.35, float(style[1]) + 0.35, float(style[0]) + 0.35)
+		post.material_override = _mat((style[2] as Color).darkened(0.12))
+		post.position = corners[k] + Vector3(0, (float(style[1]) + 0.35) * 0.5, 0)
+		hall_fence.add_child(post)
+	hall_fence.scale = Vector3(1, 0.1, 1)
+	create_tween().tween_property(hall_fence, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var names := ["나무 울타리", "돌벽", "금빛 성벽"]
+	_show_notice(("마을 완성! 회관에 %s" if first_time else "회관 울타리가 %s으로") % names[tier - 1], 1.5)
+
+
+func _towers_attack(delta: float) -> void:
+	for t in towers:
+		var mode: String = t.mode
+		if mode == "soldiers":
+			continue   # 병영은 쏘지 않는다 (_update_soldiers)
+		t.cd -= delta
+		if t.cd > 0.0:
+			continue
+		var info: Dictionary = t.info
+		var reach: float = info.reach
+		if mode == "chain":
+			_zap(t, reach)
+			continue
+		if mode == "coins":
+			t.cd = float(info.interval)
+			for k in int(info.coins) + int(t.level) - 1:
+				_drop_coin(t.pos + Vector3(randf_range(-1.2, 1.2), 0, randf_range(0.8, 1.8)))
+			_spawn_flash(t.pos + Vector3(0, 0.3, 0), 2.0, Color(1.0, 0.85, 0.3, 0.6), true)
+			continue
+		var idx := -1
+		if t.first != "":
+			idx = _priority_in_range(t.pos, reach, t.first)   # 화살탑은 보스 먼저, 투석기는 거인·보스 먼저
+		if idx == -1:
+			idx = _nearest_enemy(t.pos, reach)
+		if idx == -1:
+			continue
+		t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult()
+		var e: Dictionary = enemies[idx]
+		var s: float = 1.0 + 0.2 * (t.level - 1)
+		var from: Vector3 = t.pos + Vector3(0, 2.9 * s, 0)
+		var fly: float = info.fly
+		# 탄이 날아가는 동안 적이 걸어갈 만큼 앞을 겨눈다
+		var lead: float = minf(e.dist + e.speed * fly, e.lane.total)
+		var to := _lane_pos(e.lane, lead, e.side)
+		var dmg: int = int(info.damage) * int(t.level) + tower_bonus
+		_fire_shot(t.type, from, to, dmg)
+
+
+## 번개탑: 사거리 안의 가까운 적 여러 마리를 사슬처럼 한 번에 지진다 (탄 없음)
+func _zap(t: Dictionary, reach: float) -> void:
+	var r2 := reach * reach
+	var cands: Array = []
+	for e in enemies:
+		var d2: float = t.pos.distance_squared_to(e.pos)
+		if d2 < r2:
+			cands.append([d2, e.pos])
+	if cands.is_empty():
+		return
+	cands.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var info: Dictionary = t.info
+	t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult()
+	var n := mini(cands.size(), int(info.chain) + int(t.level) - 1)
+	var dmg: int = int(info.damage) * int(t.level) + tower_bonus
+	var from: Vector3 = t.pos + Vector3(0, 2.9 * (1.0 + 0.2 * (t.level - 1)), 0)
+	var killed := 0
+	for k in n:
+		var p: Vector3 = cands[k][1] + Vector3(0, 0.4, 0)
+		_spawn_bolt(from, p)
+		killed += _damage_area(cands[k][1], 0.45, dmg, 1, int(info.boss_mult))
+		from = p   # 다음 적으로 이어진다
+	if killed > 0:
+		_spawn_debris(cands[0][1], 4 + killed * 2, mesh_debris)
+	snd_shoot.pitch_scale = randf_range(1.6, 2.0)
+	snd_shoot.play()
+
+
+## 번개 줄기 하나 (0.15초 보였다 사라진다)
+func _spawn_bolt(a: Vector3, b: Vector3) -> void:
+	if mat_bolt == null:
+		mat_bolt = _unshaded(Color(0.85, 0.80, 1.0))
+	var bolt := MeshInstance3D.new()
+	var m := BoxMesh.new()
+	m.size = Vector3(0.14, 0.14, maxf(0.1, a.distance_to(b)))
+	bolt.mesh = m
+	bolt.material_override = mat_bolt
+	add_child(bolt)
+	bolt.look_at_from_position((a + b) * 0.5, b, Vector3.UP if absf((b - a).normalized().y) < 0.98 else Vector3.FORWARD)
+	var tw := create_tween()
+	tw.tween_property(bolt, "scale", Vector3(0.2, 0.2, 1.0), 0.15)
+	tw.tween_callback(bolt.queue_free)
+
+
+## 치료사: HEAL_EVERY초마다 주변 적(보스 빼고)의 체력을 가득 채운다. 모래시계로 멈춘 동안은 쉰다.
+func _update_healers(delta: float) -> void:
+	heal_timer -= delta
+	if heal_timer > 0.0 or freeze_left > 0.0:
+		return
+	heal_timer = HEAL_EVERY
+	var r2 := HEAL_RADIUS * HEAL_RADIUS
+	for h in enemies:
+		if h.dead or not h.unit.has("heals"):
+			continue
+		var hp: Vector3 = h.pos
+		for e in enemies:
+			if not e.boss and e.hp < e.max_hp and hp.distance_squared_to(e.pos) < r2:
+				e.hp = e.max_hp
+				e.scale = _scale_of(e)
+		_spawn_flash(hp + Vector3(0, 0.2, 0), HEAL_RADIUS, Color(0.4, 1.0, 0.5, 0.45), true)
+
+
+func _fire_shot(type: String, from: Vector3, to: Vector3, dmg: int) -> void:
+	var info: Dictionary = Data.TOWERS[type]
+	var shot := MeshInstance3D.new()
+	if info.get("shot_shape", "") == "arrow":
+		shot.mesh = mesh_arrow
+		shot.material_override = mat_arrow
+	else:
+		shot.mesh = mesh_ball
+		shot.material_override = shot_mats[type]
+		shot.scale = Vector3.ONE * float(info.shot_size)
+	add_child(shot)
+	shot.position = from
+	var tw := create_tween()
+	tw.tween_method(_shot_step.bind(shot, from, to, float(info.arc)), 0.0, 1.0, float(info.fly))
+	tw.tween_callback(_shot_impact.bind(to, type, dmg))
+	tw.tween_callback(shot.queue_free)
+	snd_shoot.pitch_scale = randf_range(0.9, 1.2) * float(info.get("shoot_pitch", 1.0))
+	snd_shoot.play()
+
+
+## t가 0 -> 1로 가는 동안 매 프레임 불린다. 탄을 포물선 위에 놓고 진행 방향을 보게 돌린다.
+func _shot_step(t: float, shot: Node3D, from: Vector3, to: Vector3, arc: float) -> void:
+	var prev := shot.position
+	var pos := from.lerp(to, t)
+	pos.y += sin(t * PI) * arc
+	shot.position = pos
+	var d := pos - prev
+	if d.length() > 0.01 and absf(d.normalized().y) < 0.98:
+		shot.look_at(pos + d, Vector3.UP)
+
+
+func _shot_impact(pos: Vector3, type: String, dmg: int) -> void:
+	if not playing:
+		return
+	var info: Dictionary = Data.TOWERS[type]
+	var blast: float = info.blast
+	var killed := _damage_area(pos, blast, dmg, 999, int(info.boss_mult))
+	var hits := last_hits
+	# 착탄 효과는 전부 stages.gd TOWERS의 값으로 정해진다 (burn·slow·hit_*)
+	var pitch := float(info.get("hit_pitch", 1.0))
+	if info.get("burn", false):
+		_add_patch(pos, blast, dmg)
+	if info.get("slow", false):
+		_slow_area(pos, blast, SLOW_SECONDS)
+	if info.has("hit_flash"):
+		_spawn_flash(pos, blast * float(info.get("hit_flash_scale", 1.0)), info.hit_flash, false)
+	if info.has("hit_ring"):
+		_spawn_flash(pos + Vector3(0, -0.2, 0), blast * float(info.get("hit_ring_scale", 1.0)), info.hit_ring, true)
+	shake = maxf(shake, float(info.get("hit_shake", 0.0)))
+	if hits > 0:
+		_spawn_debris(pos + Vector3(0, 0.3, 0), 3 + hits, mesh_spark)
+	if killed > 0:
+		_spawn_debris(pos, 4 + killed * 2, mesh_debris)
+		shake = maxf(shake, 0.12)
+	if boom_snd_cd <= 0.0:
+		boom_snd_cd = 0.06
+		snd_boom.pitch_scale = randf_range(0.85, 1.2) * pitch
+		snd_boom.play()
+
+
+# ───────────── 불바닥 (화염탑) ─────────────
+func _add_patch(pos: Vector3, radius: float, dmg: int) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh_ball
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.4, 0.05, 0.5)
+	node.material_override = m
+	add_child(node)
+	node.position = Vector3(pos.x, 0.12, pos.z)
+	node.scale = Vector3(radius, 0.03, radius)
+	patches.append({
+		"pos": pos, "radius": radius, "left": FIRE_SECONDS, "tick": 0.0,
+		"dmg": dmg, "node": node, "mat": m,
+	})
+
+
+func _update_patches(delta: float) -> void:
+	for i in range(patches.size() - 1, -1, -1):
+		var p: Dictionary = patches[i]
+		p.left -= delta
+		if p.left <= 0.0:
+			p.node.queue_free()
+			patches.remove_at(i)
+			continue
+		# 일렁이는 밝기 + 끝나기 직전에 흐려진다
+		var m: StandardMaterial3D = p.mat
+		var c := m.albedo_color
+		c.a = minf(0.5, float(p.left)) * (0.8 + 0.2 * sin(elapsed * 18.0 + float(i)))
+		m.albedo_color = c
+		p.tick -= delta
+		if p.tick <= 0.0:
+			p.tick = FIRE_TICK
+			_damage_area(p.pos, p.radius, p.dmg, 999, 1)
+
+
+# ───────────── 병사 (병영) ─────────────
+func _update_soldiers(delta: float) -> void:
+	for s in soldiers:
+		var node: Node3D = s.node
+		var tower: Dictionary = s.tower
+		var leash: float = tower.info.reach
+		# 0.3초마다 목표를 다시 고른다 (매 프레임 고르면 느리다)
+		s.retarget -= delta
+		var has_target: bool = s.target != null and not s.target.dead
+		if s.retarget <= 0.0 or not has_target:
+			s.retarget = 0.3
+			s.target = _soldier_target(node.position, tower.pos, leash)
+			has_target = s.target != null
+		var goal: Vector3
+		if has_target:
+			goal = s.target.pos
+		else:
+			# 할 일이 없으면 병영 둘레의 제자리로 돌아간다
+			goal = tower.pos + Vector3(cos(s.angle), 0.0, sin(s.angle)) * 2.4
+		goal.y = 0.5
+		var dist := node.position.distance_to(goal)
+		var stop := 1.0 if has_target else 0.1
+		if dist > stop:
+			node.position = node.position.move_toward(goal, minf(SOLDIER_SPEED * delta, dist - stop))
+		s.cd -= delta
+		if has_target and dist < SOLDIER_HIT_RANGE and s.cd <= 0.0:
+			s.cd = SOLDIER_INTERVAL / _rate_mult()
+			var idx := _index_of(s.target)
+			if idx != -1:
+				var dmg: int = int(tower.info.damage) * int(tower.level) + tower_bonus
+				var p: Vector3 = s.target.pos
+				if _apply_damage(idx, dmg, node.position, int(tower.info.boss_mult)):
+					_spawn_debris(p, 4, mesh_debris)
+				else:
+					_spawn_debris(p, 2, mesh_spark)
+
+
+## 병영(home)에서 leash 안에 있는 적 중 병사(from)에게 가장 가까운 적. 없으면 null.
+func _soldier_target(from: Vector3, home: Vector3, leash: float) -> Variant:
+	var best: Variant = null
+	var best_d := 1e12
+	var leash2 := leash * leash
+	for e in enemies:
+		var p: Vector3 = e.pos
+		if home.distance_squared_to(p) > leash2:
+			continue
+		var d := from.distance_squared_to(p)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
+# ───────────── 연출 ─────────────
+## 0.18초 동안 커지면서 투명해지는 섬광. flat=true면 바닥에 깔리는 원반 모양.
+func _spawn_flash(pos: Vector3, radius: float, color: Color, flat: bool) -> void:
+	flashes.append({"pos": pos, "r": radius, "color": color, "flat": flat, "t": 0.0})
+
+
+## 섬광을 키우고 흐리게 해서 한꺼번에 그린다 (섬광마다 노드·재질을 만들지 않는다)
+func _draw_flashes(delta: float) -> void:
+	var drawn := 0
+	for i in range(flashes.size() - 1, -1, -1):
+		var f: Dictionary = flashes[i]
+		var t: float = f.t + delta / FLASH_SECONDS
+		if t >= 1.0:
+			flashes.remove_at(i)
+			continue
+		f.t = t
+		if drawn >= FLASH_SLOTS:
+			continue
+		var s: float = f.r * lerpf(0.35, 1.0, t)
+		var col: Color = f.color
+		col.a *= 1.0 - t
+		flash_mm.set_instance_transform(drawn, Transform3D(Basis.from_scale(Vector3(s, 0.04 if f.flat else s, s)), f.pos))
+		flash_mm.set_instance_color(drawn, col)
+		drawn += 1
+	flash_mm.visible_instance_count = drawn
+
+
+## 작은 조각들이 한 번에 튀었다가 떨어진다 (mesh_debris = 빨간 파편, mesh_spark = 노란 불꽃)
+func _spawn_debris(pos: Vector3, amount: int, mesh: Mesh) -> void:
+	var ps := CPUParticles3D.new()
+	ps.mesh = mesh
+	ps.amount = mini(amount, 24)
+	ps.lifetime = 0.5
+	ps.one_shot = true
+	ps.explosiveness = 1.0
+	ps.direction = Vector3.UP
+	ps.spread = 75.0
+	ps.initial_velocity_min = 3.0
+	ps.initial_velocity_max = 8.0
+	ps.gravity = Vector3(0, -22, 0)
+	ps.scale_amount_min = 0.6
+	ps.scale_amount_max = 1.3
+	# 위치를 먼저 정하고 나서 장면에 넣는다. (넣은 뒤에 옮기면 원점에서 터지는 버그가 있었다)
+	ps.local_coords = true
+	ps.emitting = false
+	ps.position = pos
+	add_child(ps)
+	ps.emitting = true
+	var tw := create_tween()
+	tw.tween_interval(0.9)
+	tw.tween_callback(ps.queue_free)
+
+
+## 스테이지 시간의 마지막 25% 동안 해가 진다
+func _update_dusk() -> void:
+	var total := float(stage.time)
+	var t := clampf((elapsed - total * 0.75) / (total * 0.25), 0.0, 1.0)
+	if t <= 0.0:
+		return
+	env.background_color = _theme().sky.lerp(Color(0.10, 0.12, 0.28), t)
+	env.ambient_light_color = Color(1, 1, 1).lerp(Color(0.55, 0.62, 1.0), t)
+	env.ambient_light_energy = lerpf(0.45, 0.35, t)
+	sun.light_energy = lerpf(1.1, 0.25, t)
+
+
+
+
+# ───────────── 집 (회관 둘레, v0.26) ─────────────
+## 집 자리: 회관 둘레의 후보 중 길·칸·회관과 안 겹치는 곳을 앞에서부터 HOUSE_COSTS 개수만큼 고른다
+func _house_spots(s: Dictionary) -> Array:
+	var pts0: Array = s.lanes[0].pts
+	var hall: Vector3 = pts0[pts0.size() - 1]
+	var taken: Array = []   # 이미 쓰인 자리 (Vector2)
+	for def in s.plots:
+		taken.append(Vector2(def[0], def[1]))
+	taken.append(Vector2(s.star.x, s.star.z))
+	var rp := _rate_pos(s)
+	taken.append(Vector2(rp.x, rp.z))
+	var cands := [Vector2(-11, 1), Vector2(11, 1), Vector2(-11, -5), Vector2(11, -5), Vector2(-12, 6),
+			Vector2(12, 6), Vector2(-15, -1), Vector2(15, -1), Vector2(-6, -7), Vector2(6, -7)]
+	var out: Array = []
+	for c in cands:
+		if out.size() >= HOUSE_COSTS.size():
+			break
+		var p: Vector2 = Vector2(hall.x, hall.z) + c
+		if p.distance_to(Vector2(hall.x, hall.z + 2.5)) < 6.0 or p.distance_to(Vector2(hall.x, hall.z + HALL_BAR_BACK)) < 4.5:
+			continue   # 회관·바닥 체력바 자리
+		var ok := true
+		for lane in s.lanes:
+			var lp: Array = lane.pts
+			for i in range(1, lp.size()):
+				var q := Geometry2D.get_closest_point_to_segment(p, Vector2(lp[i - 1].x, lp[i - 1].z), Vector2(lp[i].x, lp[i].z))
+				if q.distance_to(p) < 3.2:
+					ok = false
+		for t in taken:
+			if p.distance_to(t) < 5.0:   # 칸 이름 글자가 겹치지 않게 넉넉히
+				ok = false
+		if ok:
+			out.append(Vector3(p.x, 0, p.y))
+			taken.append(p)
+	return out
+
+
+## 집 한 채를 세운다. 다음 집 자리가 남았으면 그 칸을 연다.
+func _build_house(pos: Vector3) -> void:
+	houses_built += 1
+	var roof := PrismMesh.new()
+	roof.size = Vector3(2.4, 1.0, 2.0)
+	var node := MeshInstance3D.new()
+	node.mesh = _compose([
+		[_box(2.0, 1.3, 1.6), Vector3(0, 0.65, 0), Color(0.95, 0.90, 0.80)],
+		[roof, Vector3(0, 1.8, 0), Color(0.80, 0.35, 0.22)],
+		[_box(0.45, 0.80, 0.06), Vector3(0, 0.40, 0.81), Color(0.45, 0.30, 0.18)],
+		[_box(0.35, 0.35, 0.06), Vector3(0.60, 0.85, 0.81), Color(0.55, 0.75, 0.95)],
+		[_box(0.30, 0.70, 0.30), Vector3(-0.60, 2.10, -0.30), Color(0.55, 0.45, 0.40)],
+	])
+	add_child(node)
+	node.position = pos
+	node.scale = Vector3(1, 0.1, 1)
+	create_tween().tween_property(node, "scale", Vector3.ONE * 1.3, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_spawn_flash(pos + Vector3(0, 0.3, 0), 4.0, Color(1.0, 0.85, 0.5, 0.7), true)
+	snd_build.pitch_scale = 1.2
+	snd_build.play()
+	_show_notice("집 %d채! 판이 끝나면 보석 +%d%%" % [houses_built, roundi(HOUSE_GEM_BONUS * 100.0 * houses_built)], 1.5)
+	if houses_built < house_spots.size():
+		_make_plot(house_spots[houses_built], HOUSE_COSTS[houses_built], "house", "", null)
+

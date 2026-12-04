@@ -128,6 +128,9 @@ const UPGRADES := {
 }
 # v0.13까지 있던 "코인 자석 범위" 강화의 가격. 옛 저장 파일을 불러올 때 쓴 보석을 돌려준다.
 const REMOVED_MAGNET_COSTS := [10, 25, 45, 70]
+# 진 판의 결과 화면에서 권하는 강화 순서 (v0.33). 아직 끝까지 안 올린 첫 항목을 권한다.
+# 봇 기준 "베기"가 가장 크다 (어려움 1-1: 베기 0이면 회관 31%, 2면 78%)
+const UPGRADE_HINT := ["king_hits", "knights", "hall_hp", "pay_speed", "start_coins", "king_speed"]
 
 # 보석 보상: 이기면 GEM_WIN_BASE + GEM_WIN_STEP x (스테이지 순번, 1-1이 0), 처음 깨면 2배.
 # 지면 이길 때 몫 x GEM_LOSE_RATE x (버틴 시간 비율).
