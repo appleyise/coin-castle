@@ -553,7 +553,7 @@ const STAGES := [
 	{
 		"name": "눈길", "new": "치료사",
 		"time": 200.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 12.0, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 6.0, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 35.0, "giant_gap": 18.0, "healer_from": 30.0, "healer_gap": 16.0,
 		"lanes": [
@@ -575,7 +575,7 @@ const STAGES := [
 	{
 		"name": "얼음 호수", "new": "",
 		"time": 200.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 8.0, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 6.5, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 25.0, "giant_gap": 14.0, "healer_from": 15.0, "healer_gap": 10.0,
 		"lanes": [
@@ -597,7 +597,7 @@ const STAGES := [
 	{
 		"name": "번개 골짜기", "new": "번개탑",
 		"time": 210.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 16.0, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 12.0, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 45.0, "giant_gap": 16.0, "healer_from": 45.0, "healer_gap": 14.0,
 		"lanes": [
@@ -645,7 +645,7 @@ const STAGES := [
 	{
 		"name": "눈보라 요새", "new": "",
 		"time": 260.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 20.0, "row_start": 0.28, "row_end": 0.16,
+		"hp_start": 1, "hp_ramp": 17.0, "row_start": 0.28, "row_end": 0.16,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 45.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 50.0, "giant_gap": 16.0, "healer_from": 50.0, "healer_gap": 14.0,
 		"lanes": [
@@ -672,7 +672,7 @@ const STAGES := [
 	{
 		"name": "성문 앞길", "new": "분열병",
 		"time": 210.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 17.0, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 14.0, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 40.0, "giant_gap": 18.0, "healer_from": 45.0, "healer_gap": 16.0,
 		"split_from": 20.0, "split_every": 14,
@@ -694,7 +694,7 @@ const STAGES := [
 	{
 		"name": "시장 거리", "new": "",
 		"time": 210.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 12.0, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 8.0, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 35.0, "giant_gap": 16.0, "healer_from": 40.0, "healer_gap": 14.0,
 		"split_from": 20.0, "split_every": 14,
@@ -717,7 +717,7 @@ const STAGES := [
 	{
 		"name": "왕실 금고", "new": "금고",
 		"time": 220.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 21.0, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 18.0, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 45.0, "giant_gap": 16.0, "healer_from": 45.0, "healer_gap": 14.0,
 		"split_from": 25.0, "split_every": 14,
@@ -741,7 +741,7 @@ const STAGES := [
 	{
 		"name": "세 갈래 성벽", "new": "",
 		"time": 240.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 22.0, "row_start": 0.28, "row_end": 0.16,
+		"hp_start": 1, "hp_ramp": 19.0, "row_start": 0.28, "row_end": 0.16,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 35.0, "giant_gap": 14.0, "healer_from": 35.0, "healer_gap": 14.0,
 		"split_from": 25.0, "split_every": 14,
@@ -765,7 +765,7 @@ const STAGES := [
 	{
 		"name": "왕좌", "new": "",
 		"time": 280.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 26.0, "row_start": 0.28, "row_end": 0.16,
+		"hp_start": 1, "hp_ramp": 22.0, "row_start": 0.28, "row_end": 0.16,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 45.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 60.0, "giant_gap": 16.0, "healer_from": 60.0, "healer_gap": 14.0,
 		"split_from": 30.0, "split_every": 16,
