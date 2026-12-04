@@ -250,14 +250,6 @@ func _squad_mesh(body: Color, helmet: Color, extra: String, offsets: Array, size
 
 
 ## 나무 한 그루 (줄기 + 뾰족한 잎 두 겹)
-func _tree_mesh(green: Color) -> ArrayMesh:
-	return _compose([
-		[_cyl(0.15, 0.2, 0.8, 6), Vector3(0, 0.4, 0), Color(0.42, 0.28, 0.18)],
-		[_cyl(0.0, 1.0, 1.4, 8), Vector3(0, 1.3, 0), green],
-		[_cyl(0.0, 0.75, 1.1, 8), Vector3(0, 2.0, 0), green.lightened(0.08)],
-	])
-
-
 func _build_shared_resources() -> void:
 	mat_vcol = _vcol_mat(Color(1, 1, 1))
 	mesh_debris = BoxMesh.new()
@@ -455,19 +447,11 @@ func _update_hall_bar() -> void:
 func _scatter_decor(hall_pos: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1000 + current_stage
-	var rock := _compose([
-		[_ball(0.6, 7), Vector3(0, 0.15, 0), Color(0.58, 0.57, 0.55), Vector3(1.0, 0.55, 0.8)],
-		[_ball(0.35, 6), Vector3(0.45, 0.08, 0.2), Color(0.52, 0.51, 0.50), Vector3(1.0, 0.6, 1.0)],
-	])
-	var bush := _compose([
-		[_ball(0.45, 7), Vector3(0, 0.25, 0), Color(0.28, 0.50, 0.22)],
-		[_ball(0.35, 7), Vector3(0.4, 0.2, 0.15), Color(0.32, 0.55, 0.24)],
-	])
+	# 나무·바위: KayKit Medieval Hexagon (v0.38). 앞 3개 = 나무(60%), 넷째 = 작은 나무 무리(20%), 다섯째 = 바위(20%)
 	var tree_count := 3
-	var meshes: Array = [
-		_tree_mesh(Color(0.16, 0.34, 0.17)), _tree_mesh(Color(0.22, 0.40, 0.16)), _tree_mesh(Color(0.13, 0.29, 0.19)),
-		bush, rock,
-	]
+	var meshes: Array = []
+	for def in DECOR_MODELS:
+		meshes.append(_decor_mesh(def[0], def[1]))
 	var spots: Array = []   # 모형마다 놓일 자리(Transform3D) 목록
 	for m in meshes:
 		spots.append([])
@@ -512,11 +496,16 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 		spots[which].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
 		blocked.append([p, 1.6])
 		placed += 1
+	var tinted := ShaderMaterial.new()   # 채도를 낮추고 월드 색으로 눌러 칠한다 (DECOR_SHADER)
+	tinted.shader = Shader.new()
+	tinted.shader.code = DECOR_SHADER
+	tinted.set_shader_parameter("tex", (decor_mat as StandardMaterial3D).albedo_texture)
+	tinted.set_shader_parameter("tint", _theme().get("decor", Color(1, 1, 1)))
 	for k in meshes.size():
 		var list: Array = spots[k]
 		if list.is_empty():
 			continue
-		var mm := _make_multimesh(meshes[k], list.size(), mat_vcol, false, false)
+		var mm := _make_multimesh(meshes[k], list.size(), tinted, false, false)
 		for j in list.size():
 			mm.set_instance_transform(j, list[j])
 		mm.visible_instance_count = list.size()
@@ -695,6 +684,29 @@ func _fence_mesh(style: Dictionary, length: float) -> ArrayMesh:
 		mat.albedo_color = style.tint
 		fence_mats[style.model + str(style.tint)] = mat
 	st.set_material(fence_mats[style.model + str(style.tint)])
+	inst.free()
+	return st.commit()
+
+
+## 맵 장식 모형 하나(나무·바위): 바닥 가운데를 원점에 맞추고 높이가 height m가 되게 합쳐 둔다 (MultiMesh로 수십 개 그린다)
+func _decor_mesh(file: String, height: float) -> ArrayMesh:
+	var inst: Node3D = (load(VILLAGE % file) as PackedScene).instantiate()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box := AABB()
+	var first := true
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var b := _mesh_bounds((mi as MeshInstance3D).mesh, _local_xf(mi, inst))
+		box = b if first else box.merge(b)
+		first = false
+	var s := height / box.size.y
+	var xf := Transform3D(Basis.from_scale(Vector3.ONE * s), -Vector3(box.get_center().x, box.position.y, box.get_center().z) * s)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).mesh
+		if decor_mat == null:
+			decor_mat = m.surface_get_material(0)
+		for k in m.get_surface_count():
+			st.append_from(m, k, xf * _local_xf(mi, inst))
 	inst.free()
 	return st.commit()
 

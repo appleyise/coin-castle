@@ -182,6 +182,10 @@ const FENCE_STYLES := [
 ]
 const HOUSE_MODELS := ["building_home_A_blue", "building_home_B_blue", "building_tavern_blue"]   # 집 1·2·3채째 모형
 const HALL_MODEL := "building_castle_blue"
+# 맵 장식 [KayKit 모형, 높이(m)]: 나무 3종, 작은 나무 무리(예전 덤불 자리), 바위. 놓이는 비율은 _scatter_decor
+const DECOR_MODELS := [
+	["tree_single_A", 3.0], ["tree_single_B", 3.0], ["trees_A_medium", 3.4], ["trees_B_small", 1.8], ["rock_single_A", 0.7],
+]
 const HALL_WIDTH := 6.0            # 회관 모형 폭(m)
 const HALL_TURN := PI              # 회관 모형을 돌리는 각도 (문이 길 쪽 = -z를 보게)
 const DYING_SLOTS := 96           # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
@@ -221,6 +225,19 @@ void fragment() {
 	c = mix(c, accent * (0.55 + lum), band);
 	c = mix(c, c * stone, float(cell == vec2(13.0, 3.0)));
 	ALBEDO = c;
+	ROUGHNESS = 1.0;
+}
+"
+# 나무·바위 (KayKit): 팔레트 그림의 초록이 너무 쨍해서 채도를 gray만큼 빼고 월드 색 tint를 곱한다
+const DECOR_SHADER := "
+shader_type spatial;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float gray = 0.35;
+void fragment() {
+	vec3 c = texture(tex, UV).rgb;
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), gray);
+	ALBEDO = c * tint;
 	ROUGHNESS = 1.0;
 }
 "
@@ -348,6 +365,7 @@ var king_model: Node3D               # 왕의 KayKit 모형 (달리기·서기 �
 var tower_meshes := {}             # Kenney 탑 모형 (종류+단계마다 한 번 합쳐 둔다)
 var tower_mats := {}
 var fence_mats := {}              # 울타리 재질 (모형+색마다 하나)
+var decor_mat: Material = null     # 나무·바위가 같이 쓰는 KayKit 재질
 var mat_coin: StandardMaterial3D
 var mat_white: StandardMaterial3D
 var mat_ice: StandardMaterial3D

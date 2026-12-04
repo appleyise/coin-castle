@@ -214,13 +214,13 @@ const HARD := [
 # 아래 STAGES에 아직 없는 칸은 홈 화면에 "준비 중"으로 나온다.
 const STAGES_PER_WORLD := 5
 const WORLDS := ["푸른 들판", "강 건너", "산 고개", "눈 숲", "왕도"]
-# 월드마다 땅·흙길·하늘 색 (없는 월드는 첫 번째 것을 쓴다)
+# 월드마다 땅·흙길·하늘 색, decor = 나무·바위 모형 색에 곱하는 색 (없는 월드는 첫 번째 것을 쓴다)
 const WORLD_THEMES := [
-	{"ground": Color(0.30, 0.45, 0.21), "dirt": Color(0.60, 0.48, 0.33), "sky": Color(0.55, 0.75, 0.90)},
-	{"ground": Color(0.24, 0.44, 0.27), "dirt": Color(0.62, 0.52, 0.38), "sky": Color(0.52, 0.74, 0.92)},
-	{"ground": Color(0.33, 0.37, 0.20), "dirt": Color(0.52, 0.46, 0.40), "sky": Color(0.66, 0.74, 0.84)},
-	{"ground": Color(0.55, 0.62, 0.69), "dirt": Color(0.42, 0.37, 0.33), "sky": Color(0.74, 0.80, 0.88)},
-	{"ground": Color(0.22, 0.33, 0.18), "dirt": Color(0.36, 0.35, 0.35), "sky": Color(0.86, 0.78, 0.64)},
+	{"ground": Color(0.30, 0.45, 0.21), "dirt": Color(0.60, 0.48, 0.33), "sky": Color(0.55, 0.75, 0.90), "decor": Color(0.85, 0.92, 0.80)},
+	{"ground": Color(0.24, 0.44, 0.27), "dirt": Color(0.62, 0.52, 0.38), "sky": Color(0.52, 0.74, 0.92), "decor": Color(0.80, 0.92, 0.84)},
+	{"ground": Color(0.33, 0.37, 0.20), "dirt": Color(0.52, 0.46, 0.40), "sky": Color(0.66, 0.74, 0.84), "decor": Color(0.88, 0.86, 0.70)},
+	{"ground": Color(0.55, 0.62, 0.69), "dirt": Color(0.42, 0.37, 0.33), "sky": Color(0.74, 0.80, 0.88), "decor": Color(0.85, 0.95, 1.0)},
+	{"ground": Color(0.22, 0.33, 0.18), "dirt": Color(0.36, 0.35, 0.35), "sky": Color(0.86, 0.78, 0.64), "decor": Color(0.72, 0.80, 0.66)},
 ]
 
 # ───────────── 스테이지 ─────────────
