@@ -79,9 +79,9 @@ func _build_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
 
-	# 왼쪽 위: 반투명 상자 안에 큰 줄(스테이지·시간) + 작은 줄(탑·공속·처치·적 체력). 어두운 맵에서도 읽히게 (v0.33)
+	# 왼쪽 위: 반투명 어두운 알약 안에 큰 줄(스테이지·회관·시간) + 작은 줄(탑·공속·처치·적 체력). 어두운 맵에서도 읽히게 (v0.33, v0.50 알약)
 	var info_box := PanelContainer.new()
-	info_box.add_theme_stylebox_override("panel", _round_box(Color(0, 0, 0, 0.45), 14, 14))
+	info_box.add_theme_stylebox_override("panel", _round_box(HUD_PILL, 26, 18))
 	info_box.position = Vector2(16, 16)
 	info_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(info_box)
@@ -93,19 +93,26 @@ func _build_hud() -> void:
 	lbl_info_sub = _make_rich(20, Color(0.85, 0.85, 0.85))
 	info_col.add_child(lbl_info_sub)
 
-	lbl_coins = _make_rich(48, Color(1.0, 0.86, 0.25))
+	# 오른쪽 위: 코인 수 (화면에서 가장 큰 글자, 홈 화면 보석 알약과 같은 받침)
+	lbl_coins = _make_rich(50, Color(1.0, 0.86, 0.25))
 	lbl_coins.fit_content = false
+	lbl_coins.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl_coins.add_theme_stylebox_override("normal", _round_box(HUD_PILL, 34, 20))
 	lbl_coins.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	lbl_coins.offset_left = -320
-	lbl_coins.offset_right = -24
-	lbl_coins.offset_top = 14
-	lbl_coins.offset_bottom = 80
-	lbl_coins.pivot_offset = Vector2(296, 33)
+	lbl_coins.offset_left = -236
+	lbl_coins.offset_right = -16
+	lbl_coins.offset_top = 16
+	lbl_coins.offset_bottom = 92
+	lbl_coins.pivot_offset = Vector2(220, 38)
 	hud_layer.add_child(lbl_coins)
 
 	# 코인 숫자 아래: 배속(x1/x2), 일시정지
-	btn_speed = _hud_button("x1", _toggle_speed, Vector2(-196, 92))
-	_hud_button("II", _pause_game, Vector2(-104, 92))
+	btn_speed = _hud_button("x1", _toggle_speed, Vector2(-196, 108))
+	var pause := _hud_button("", _pause_game, Vector2(-100, 108))
+	pause.icon = _icon("pause")
+	pause.expand_icon = true
+	pause.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause.add_theme_constant_override("icon_max_width", 40)
 
 	lbl_center = _make_label("", 36, Color(1, 1, 1))
 	lbl_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -131,7 +138,8 @@ func _hud_button(text: String, on_press: Callable, offset: Vector2) -> Button:
 	b.offset_left = offset.x
 	b.offset_right = offset.x + 80.0
 	b.offset_top = offset.y
-	b.offset_bottom = offset.y + 64.0
+	b.offset_bottom = offset.y + 80.0
+	_style_states(b, UI_CREAM, 40)   # 동그라미 버튼 (v0.50)
 	b.pressed.connect(on_press)
 	hud_layer.add_child(b)
 	return b
@@ -149,11 +157,14 @@ func _pause_game() -> void:
 	get_tree().paused = true
 	var box := _make_overlay(Color(0, 0, 0, 0.6))
 	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS   # 멈춘 동안에도 버튼이 눌려야 한다
-	box.add_child(_centered_label("일시정지", 48, Color(1, 1, 1)))
-	box.add_child(_make_button("계속하기", _resume_game, false))
-	box.add_child(_make_button("설정", _pause_settings, false))
-	box.add_child(_make_button("다시 하기", _start_stage.bind(current_stage), false))
-	box.add_child(_make_button("스테이지 선택", _go_menu, false))
+	var col := _make_card(box, 560)
+	col.add_child(_centered_label("일시정지", 48, Color(1, 1, 1)))
+	var go := _make_button("계속하기", _resume_game, false)
+	_style_button(go, true)
+	col.add_child(go)
+	col.add_child(_make_button("설정", _pause_settings, false))
+	col.add_child(_make_button("다시 하기", _start_stage.bind(current_stage), false))
+	col.add_child(_make_button("스테이지 선택", _go_menu, false))
 
 
 ## 일시정지 화면에서 설정 열기 (v0.44). 돌아가기를 누르면 일시정지 화면으로
@@ -596,7 +607,7 @@ func _buy_upgrade(key: String) -> void:
 func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	var box := _make_overlay(Color(0, 0, 0, 0.55))
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _round_box(Color(0.10, 0.11, 0.14, 0.96), 24, 28))
+	card.add_theme_stylebox_override("panel", _panel_box())
 	card.custom_minimum_size = Vector2(620, 0)
 	box.add_child(card)
 	var col := VBoxContainer.new()
@@ -635,7 +646,7 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	col.add_child(_make_button("스테이지 선택", _go_menu, false))
 	# 이번 판의 강화 단계: 준기님이 결과 화면을 찍어 보내면 어떤 강화로 했는지 알 수 있게 (작게)
 	col.add_child(_gap(4))
-	col.add_child(_centered_label(_upgrade_summary(), 20, Color(0.55, 0.58, 0.62)))
+	col.add_child(_centered_label(_upgrade_summary(), 20, Color(0.86, 0.78, 0.66)))
 
 
 ## 결과 화면의 빈 줄 (높이 px)
@@ -684,6 +695,28 @@ func _style_states(b: Button, base: Color, radius: int) -> void:
 ## 버튼 겉모양 (v0.50): primary = 금색(가장 먼저 누를 것), 나머지 = 크림색. 둘 다 어두운 글자
 func _style_button(b: Button, primary: bool) -> void:
 	_style_states(b, UI_GOLD if primary else UI_CREAM, 18)
+
+
+## 창(결과·일시정지) 판 (v0.50): 나무색 면 + 버튼과 같은 굵은 테두리·아래 두께. 흰 글자(검은 테두리)가 잘 읽힌다
+func _panel_box() -> StyleBoxFlat:
+	var sb := _ui_box(Color(0.40, 0.27, 0.17), 26, UI_DEPTH + 3)
+	sb.content_margin_left = 28
+	sb.content_margin_right = 28
+	sb.content_margin_top = 24
+	sb.content_margin_bottom = 28
+	return sb
+
+
+## 화면 가운데 창 하나를 만들어 그 안의 세로 상자를 돌려준다
+func _make_card(box: VBoxContainer, width: float) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _panel_box())
+	card.custom_minimum_size = Vector2(width, 0)
+	box.add_child(card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	card.add_child(col)
+	return col
 
 
 ## 진 판의 결과 화면에 붙는 강화 권유. stages.gd의 UPGRADE_HINT 순서대로, 아직 끝까지 안 올린 첫 강화를 권한다.

@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.50"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.51"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -269,6 +269,9 @@ func _draw_icon(n: Node2D, key: String) -> void:
 			n.draw_circle(c, s * 0.39, Color(0.86, 0.2, 0.18))
 			n.draw_circle(c + Vector2(0, -0.12) * s, 0.12 * s, Color(1, 1, 1))
 			n.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.08, 0.0) * s, c + Vector2(0.08, 0.0) * s, c + Vector2(0.19, 0.26) * s, c + Vector2(-0.19, 0.26) * s]), Color(1, 1, 1))
+		"pause":   # 일시정지: 어두운 막대 둘 (밝은 버튼 위)
+			for dx in [-0.17, 0.07]:
+				n.draw_rect(Rect2(c + Vector2(dx, -0.28) * s, Vector2(0.10, 0.56) * s), Color(0.26, 0.16, 0.07))
 		"hall":   # 성 (회관): 양쪽 망루 + 가운데 건물 + 파란 지붕 + 문
 			var stone := Color(0.82, 0.82, 0.86)
 			var parts := [Rect2(-0.40, -0.18, 0.22, 0.56), Rect2(0.18, -0.18, 0.22, 0.56), Rect2(-0.20, 0.0, 0.40, 0.38),

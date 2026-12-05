@@ -211,7 +211,7 @@ const BUS_SFX := "SFX"       # 효과음·징글 통로
 const ICON_DIR := "res://art/icons/"   # UI 아이콘 그림 (v0.48, main.gd --make-icons로 만든다. v0.49부터 전부 코드로 그림, tower_<종류>는 TOWERS의 icon 기호)
 const ICON_PX := 128                   # 아이콘 그림 한 변(px)
 const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.65배
-const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy"]   # 코드로 그리는 아이콘 (_draw_icon)
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause"]   # 코드로 그리는 아이콘 (_draw_icon)
 # 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
 const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
 const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
@@ -220,6 +220,7 @@ const UI_GRAY := Color(0.66, 0.66, 0.64)     # 못 누르는 버튼
 const UI_TEXT := Color(0.26, 0.16, 0.07)     # 밝은 버튼 위 글자
 const UI_BORDER := 4                          # 테두리 두께(px)
 const UI_DEPTH := 7                           # 버튼 아래 두께(px). 누르면 2
+const HUD_PILL := Color(0.05, 0.04, 0.03, 0.5)  # 판 화면 글자 받침 (반투명 어두운 알약)
 const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
 const MUSIC_STAGE := "battle.mp3"       # 판 음악
 const MUSIC_DB := -16.0                 # 음악 볼륨(dB). 효과음보다 작게
