@@ -71,6 +71,13 @@ Godot에 스크립트 탭이 열려 있을 때 밖에서 파일을 고치면, �
 - 배치 검사 `-- --validate`, 봇으로 한 판 `-- --stage=1-3 --bot --quit`, 전부 돌리기 `sh tools/run_all.sh`. 같은 판 다시: `--seed=N`, 속도: `--perf`. 버전마다 속도 비교: `sh tools/perf_check.sh`(기준보다 느려지면 그 버전에서 고친다).
 - 봇 결과는 사람과 다르다(사람이 회관 체력을 20~40 더 남긴다). 난이도의 최종 기준은 준기님이 해본 결과다.
 
+## 서브에이전트 (.claude/agents/, 2026-12-05)
+
+- 코드는 메인만 고친다. 서브에이전트는 검사하고 결과만 돌려준다(handoff-writer만 문서 수정, 커밋은 메인).
+- 숫자를 바꾸면 balance-tester, UI를 바꾸면 screen-checker, 커밋 전에는 regression-checker, 큰 변경 끝엔 handoff-writer.
+- balance-tester·regression-checker·screen-checker 중 둘을 동시에 부르지 않는다(봇이 CPU를 다 쓰고, 속도 값이 흔들린다).
+- 서브에이전트가 돌려준 것은 보고일 뿐이다. 준기님께 "됐다"고 하기 전에 핵심(예: RESULT 같음, 사진)은 메인이 한 번 본다.
+
 ## 준기님께 설명할 때
 
 - C/C++/Python/SQL은 아는 개발자. 웹·게임 개발 용어는 낯설다 → 용어는 한 줄로 풀어서, 아는 것에 빗대서.

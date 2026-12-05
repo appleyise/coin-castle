@@ -16,10 +16,10 @@ Claude Code는 세션을 시작할 때 "새 항목"을 확인해 준기님께 �
 
 - [2026-12-04] 아트: 무료 CC0 저풍 팩(KayKit 캐릭터 계열로 통일, 모자라면 Kenney 보충)으로 교체. 먼저 스타일 테스트 — 후보 팩 2개에서 왕·적 1종·탑 1개만 넣어 스크린샷 비교 후 팩 결정(내려받기 전 준기님 확인). 적은 MultiMesh라 정지 자세 한 덩어리 + 셰이더 움직임, 왕·기사·보스는 애니메이션 모델. 스킨은 팔레트 텍스처 교체로. 블렌더 연결은 나중(유료 스킨용) (`docs/research-art.md`) — 상태: 준기님 확정 → 2026-12-04 Claude Code: 받을 파일(KayKit Adventurers·Skeletons·Medieval Hexagon GitHub, Kenney Tower Defense Kit)을 정리해 준기님께 내려받기 확인 요청함 → 받아서 1-3에 넣어 비교(`--art=kaykit`/`--art=kenney`, `art_test/`는 git에 안 올림). 결정: 탑 Kenney, 캐릭터 KayKit (decisions.md 2026-12-04). 다음: 정식으로 넣기 → v0.36: 탑·왕·기사·보스를 정식으로 넣음. 쫄몹은 해골로 안 바꾸고 졸병 유지(준기님). v0.37 회관·병영·집·울타리 교체. v0.38 나무·바위 교체. 남은 것: 폰 속도 확인
 
-- [2026-12-04] 서브에이전트로 반복 검증 나누기: balance-tester·regression-checker·screen-checker·handoff-writer 4개를 `.claude/agents/`에 만들고 `CLAUDE.md`에 사용 규칙 추가. 파일 내용 초안은 그대로 쓸 수 있게 적어둠, 이 폴더 도구 사정에 맞게 고쳐도 됨 (`docs/research-subagents.md`) — 상태: 준기님 요청
 
 
 ## 처리함
+- [2026-12-04] 서브에이전트로 반복 검증 나누기 (`docs/research-subagents.md`) — 상태: 준기님 요청 → 2026-12-05 처리: `.claude/agents/`에 balance-tester·regression-checker·screen-checker·handoff-writer 4개, `CLAUDE.md`에 규칙. 이 폴더 사정에 맞게 고친 것: Godot 경로와 "인자 없이 실행 금지", 사진은 `.shots/`(run_all이 `.runs/`를 지워서), 직전 커밋 비교는 git worktree, 화면 찍기도 다른 검사와 동시에 안 함, handoff-writer는 roadmap도 맞춤
 - [2026-12-05] (Claude Code → 일반 Claude) UI 방향 잡기 요청 — 처리함: 일반 Claude가 `research-ui.md` 작성 → v0.50에서 홈 화면(3절)과 버튼 모양을, v0.51에서 판 화면 HUD(3절 7번)·결과 창을 적용
 - [2026-11-29] 스테이지 클리어/실패 때 짧은 효과음(징글) 하나씩 넣기. 임시음이면 CC0 소스로, 출처·라이선스는 `docs/credits.md` 같은 곳에 적어둘 것 — 상태: 준기님 확정(낮은 우선순위) → v0.28에 수식으로 만든 임시 징글을 넣음. CC0 파일로 바꾸는 것은 남음 → v0.40: Kenney Music Jingles를 받아 둠, 준기님이 듣고 고르면 바꿈 → v0.42: 준기님이 고른 NES03(클리어)·NES00(실패)으로 바꿈
 

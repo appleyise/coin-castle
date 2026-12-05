@@ -17,3 +17,6 @@ build/
 
 # 아트 스타일 테스트용 후보 모델 (정하기 전까지 올리지 않는다)
 art_test/
+
+# 서브에이전트 screen-checker가 찍는 화면 사진
+.shots/
