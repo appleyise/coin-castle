@@ -867,3 +867,11 @@ func _build_king() -> void:
 	cam.look_at(king.position + Vector3(0, 0, -5), Vector3.UP)
 
 
+
+
+## UI 아이콘 그림 (v0.48, art/icons/<key>.png). 한 번 읽은 것은 캐시에 둔다. 없으면 null (그림 없이 숫자만 보인다)
+func _icon(key: String) -> Texture2D:
+	if not icon_tex.has(key):
+		var path := ICON_DIR + key + ".png"
+		icon_tex[key] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return icon_tex[key]

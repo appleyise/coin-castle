@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.47"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.48"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -104,6 +104,8 @@ func _ready() -> void:
 		_build_gallery()
 	if "--icon" in OS.get_cmdline_user_args():
 		_build_icon()
+	if "--make-icons" in OS.get_cmdline_user_args():
+		_make_icons()
 	if "--droptest" in OS.get_cmdline_user_args():
 		# 테스트용: 화면 안(왕 옆)과 화면 밖(적이 나오는 곳)에 아이템을 하나씩 떨구고, 회관 체력을 깎아둔다
 		_drop_pickup(king.position + Vector3(3, 0, -4), "hourglass")
@@ -115,6 +117,180 @@ func _ready() -> void:
 			if plots[i].kind == "house":
 				plots[i].node.queue_free()
 				plots.remove_at(i)
+
+
+## UI 아이콘 그림 만들기 (v0.48). 탑·건물은 실제 모형을 찍고, 나머지는 2D로 그려 art/icons/*.png로 저장한 뒤 끝낸다.
+## 창이 떠야 그림이 나온다(--headless 안 됨). 사용: $G --path . -- --stage=1-1 --make-icons
+## 그림을 바꾸려면 여기를 고치고 다시 돌린 뒤, 새 PNG를 가져오게 $G --headless --path . --import
+func _make_icons() -> void:
+	playing = false
+	hud_layer.visible = false
+	var dir := ProjectSettings.globalize_path(ICON_DIR)
+	DirAccess.make_dir_recursive_absolute(dir)
+	# 3D: 탑 종류마다 1단계 모형(납작해서 작게 줄여도 알아보기 쉽다), 병영·집·회관은 KayKit 건물
+	var models := {}
+	for type in Data.TOWERS:
+		var info: Dictionary = Data.TOWERS[type]
+		if info.has("body"):
+			var mi := MeshInstance3D.new()
+			mi.mesh = _tower_mesh(type, 1)
+			mi.material_override = _tower_mat(type, 1)
+			models["tower_" + type] = mi
+		else:
+			models["tower_" + type] = _village_model(str(info.building), 2.6)
+	models["house"] = _village_model(HOUSE_MODELS[0], 2.6)
+	models["hall"] = _village_model(HALL_MODEL, 2.6)
+	for key in models:
+		await _shoot_model(models[key], dir + str(key) + ".png")
+	# 2D: 코인·보석·별·강화·공속·전체 공격·처치·적 체력·시간
+	for key in ICON_2D:
+		await _shoot_2d(str(key), dir + str(key) + ".png")
+	print("ICONS saved ", dir)
+	get_tree().quit()
+
+
+## 모형 하나를 투명 배경에 비스듬히 위에서 찍는다 (자기만의 3D 세계라 맵이 안 비친다)
+func _shoot_model(model: Node3D, path: String) -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(ICON_PX, ICON_PX)
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(1, 1, 1)
+	env.environment.ambient_light_energy = 0.55
+	vp.add_child(env)
+	var sun_l := DirectionalLight3D.new()
+	sun_l.rotation_degrees = Vector3(-50, -35, 0)
+	sun_l.light_energy = 1.1
+	vp.add_child(sun_l)
+	vp.add_child(model)
+	# 모형 크기에 맞춰 직교 카메라(원근 없음)의 화면 크기를 정한다
+	var box := AABB()
+	var first := true
+	for mi in model.find_children("*", "MeshInstance3D", true, false) + ([model] if model is MeshInstance3D else []):
+		var m := mi as MeshInstance3D
+		var b := m.global_transform * m.mesh.get_aabb() if m.is_inside_tree() else m.mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var cam3 := Camera3D.new()
+	cam3.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam3.size = maxf(box.size.y, maxf(box.size.x, box.size.z)) * 1.15
+	vp.add_child(cam3)
+	var c := box.get_center()
+	cam3.position = c + Vector3(0, 0.8, 1.0).normalized() * 20.0
+	cam3.look_at(c)
+	cam3.current = true
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	vp.get_texture().get_image().save_png(path)
+	vp.queue_free()
+
+
+## 2D 아이콘 하나를 그려 저장한다. 모양은 _draw_icon
+func _shoot_2d(key: String, path: String) -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(ICON_PX, ICON_PX)
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var n := Node2D.new()
+	n.draw.connect(_draw_icon.bind(n, key))
+	vp.add_child(n)
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	vp.get_texture().get_image().save_png(path)
+	vp.queue_free()
+
+
+## 2D 아이콘 모양 (그림 한 변 ICON_PX, 가운데 c). 테두리는 검정으로 둘러 어느 바닥에서도 보이게
+func _draw_icon(n: Node2D, key: String) -> void:
+	var s := float(ICON_PX)
+	var c := Vector2(s, s) * 0.5
+	var ink := Color(0.08, 0.06, 0.04)
+	match key:
+		"coin":
+			n.draw_circle(c, s * 0.42, ink)
+			n.draw_circle(c, s * 0.37, Color(0.93, 0.66, 0.12))
+			n.draw_circle(c, s * 0.29, Color(1.0, 0.82, 0.25))
+			n.draw_circle(c + Vector2(-s * 0.09, -s * 0.1), s * 0.07, Color(1.0, 0.95, 0.7))
+		"gem":
+			var g := PackedVector2Array([c + Vector2(0, -s * 0.4), c + Vector2(s * 0.36, -s * 0.08), c + Vector2(0, s * 0.42), c + Vector2(-s * 0.36, -s * 0.08)])
+			n.draw_colored_polygon(_grow(g, c, s * 0.05), ink)
+			n.draw_colored_polygon(g, Color(0.35, 0.75, 1.0))
+			n.draw_colored_polygon(PackedVector2Array([g[0], g[1], c + Vector2(0, -s * 0.08), g[3]]), Color(0.7, 0.92, 1.0))
+		"star":
+			var p := _star_points(c + Vector2(0, s * 0.03), s * 0.44, s * 0.19)
+			n.draw_colored_polygon(_grow(p, c, s * 0.05), ink)
+			n.draw_colored_polygon(p, Color(1.0, 0.82, 0.2))
+		"upgrade":   # 초록 동그라미에 위 화살표 (탑 강화 칸)
+			n.draw_circle(c, s * 0.44, ink)
+			n.draw_circle(c, s * 0.39, Color(0.25, 0.7, 0.35))
+			n.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.27), c + Vector2(s * 0.22, -s * 0.02), c + Vector2(s * 0.08, -s * 0.02),
+					c + Vector2(s * 0.08, s * 0.25), c + Vector2(-s * 0.08, s * 0.25), c + Vector2(-s * 0.08, -s * 0.02), c + Vector2(-s * 0.22, -s * 0.02)]), Color(1, 1, 1))
+		"rate":   # 초록 동그라미에 빨리 감기 (모든 탑 공격 속도)
+			n.draw_circle(c, s * 0.44, ink)
+			n.draw_circle(c, s * 0.39, Color(0.3, 0.75, 0.45))
+			for dx in [-0.17, 0.05]:
+				var o := c + Vector2(s * dx, 0)
+				n.draw_colored_polygon(PackedVector2Array([o + Vector2(0, -s * 0.18), o + Vector2(s * 0.17, 0), o + Vector2(0, s * 0.18)]), Color(1, 1, 1))
+		"attack":   # 분홍 동그라미에 칼 (모든 탑 공격력 +1, 판 위쪽 줄의 탑 +N)
+			n.draw_circle(c, s * 0.44, ink)
+			n.draw_circle(c, s * 0.39, Color(0.85, 0.4, 0.75))
+			var blade := Transform2D(-PI / 4.0, c)
+			n.draw_set_transform_matrix(blade)
+			n.draw_colored_polygon(PackedVector2Array([Vector2(-s * 0.05, -s * 0.05), Vector2(-s * 0.05, -s * 0.25), Vector2(0, -s * 0.31), Vector2(s * 0.05, -s * 0.25), Vector2(s * 0.05, -s * 0.05)]), Color(1, 1, 1))
+			n.draw_rect(Rect2(-s * 0.14, -s * 0.06, s * 0.28, s * 0.06), Color(1, 0.85, 0.4))
+			n.draw_rect(Rect2(-s * 0.035, 0, s * 0.07, s * 0.16), Color(0.55, 0.32, 0.15))
+			n.draw_set_transform_matrix(Transform2D.IDENTITY)
+		"kills":   # 해골 (처치 수)
+			n.draw_circle(c + Vector2(0, -s * 0.06), s * 0.34, ink)
+			n.draw_rect(Rect2(c.x - s * 0.2, c.y + s * 0.08, s * 0.4, s * 0.28), ink)
+			n.draw_circle(c + Vector2(0, -s * 0.06), s * 0.29, Color(0.95, 0.93, 0.88))
+			n.draw_rect(Rect2(c.x - s * 0.15, c.y + s * 0.1, s * 0.3, s * 0.21), Color(0.95, 0.93, 0.88))
+			n.draw_circle(c + Vector2(-s * 0.11, -s * 0.04), s * 0.08, ink)
+			n.draw_circle(c + Vector2(s * 0.11, -s * 0.04), s * 0.08, ink)
+			for dx in [-0.08, 0.0, 0.08]:
+				n.draw_rect(Rect2(c.x + s * dx - s * 0.012, c.y + s * 0.18, s * 0.024, s * 0.13), ink)
+		"enemy_hp":   # 빨간 하트 (적 체력)
+			var h := _heart_points(c + Vector2(0, s * 0.02), s * 0.4)
+			n.draw_colored_polygon(_grow(h, c, s * 0.05), ink)
+			n.draw_colored_polygon(h, Color(0.9, 0.2, 0.22))
+		"time":   # 시계 (남은 시간)
+			n.draw_circle(c, s * 0.42, ink)
+			n.draw_circle(c, s * 0.36, Color(0.97, 0.97, 0.95))
+			n.draw_line(c, c + Vector2(0, -s * 0.25), ink, s * 0.06)
+			n.draw_line(c, c + Vector2(s * 0.17, 0), ink, s * 0.06)
+			n.draw_circle(c, s * 0.05, ink)
+
+
+func _star_points(c: Vector2, r_out: float, r_in: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in 10:
+		var a := -PI / 2.0 + i * PI / 5.0
+		p.append(c + Vector2(cos(a), sin(a)) * (r_out if i % 2 == 0 else r_in))
+	return p
+
+
+func _heart_points(c: Vector2, r: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in 64:
+		var t := TAU * i / 64.0
+		# 하트 곡선 (x = 16 sin^3 t, y = 13 cos t - 5 cos 2t - 2 cos 3t - cos 4t)
+		p.append(c + Vector2(16.0 * pow(sin(t), 3), -(13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t))) * r / 17.0)
+	return p
+
+
+## 테두리용: 다각형을 가운데에서 바깥으로 d만큼 키운다 (볼록하지 않아도 대충 맞는다)
+func _grow(p: PackedVector2Array, c: Vector2, d: float) -> PackedVector2Array:
+	var q := PackedVector2Array()
+	for v in p:
+		q.append(v + (v - c).normalized() * d)
+	return q
 
 
 ## 앱 아이콘용 장면: 망루 + 왕 + 코인 더미를 가까이서 찍는다.

@@ -746,27 +746,27 @@ func _gain_coins(n: int, with_sound: bool) -> void:
 # ───────────── 칸 ─────────────
 ## kind: "build" = type 종류의 새 탑 / "upgrade" = tower를 강화 / "star" = 모든 탑 공격력 +1 / "rate" = 모든 탑 공격속도 +10%
 func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Variant) -> void:
-	var prefix := ""
+	# 칸 표시 (v0.48): 글자 대신 [무엇을 하는 칸인지 아이콘] [코인 아이콘] 남은 값. 말을 몰라도 읽히게
+	var icon_key := "attack"   # "star" 칸 = 모든 탑 공격력 +1
 	var tile_color := Color(1, 1, 1, 0.55)
 	var text_color := Color(1.0, 0.88, 0.25)
 	var label_y := 1.2
 	if kind == "build":
-		prefix = str(Data.TOWERS[type].label) + " "
+		icon_key = "tower_" + type
 	elif kind == "upgrade":
-		prefix = "강화 "
+		icon_key = "upgrade"
 		tile_color = Color(0.6, 0.85, 1.0, 0.5)
 		text_color = Color(0.6, 0.9, 1.0)
 		label_y = 4.6
 	elif kind == "rate":
-		prefix = "공속+ "
+		icon_key = "rate"
 		tile_color = Color(0.5, 1.0, 0.6, 0.6)
 		text_color = Color(0.55, 1.0, 0.6)
 	elif kind == "house":
-		prefix = "집 "
+		icon_key = "house"
 		tile_color = Color(1.0, 0.80, 0.50, 0.6)
 		text_color = Color(1.0, 0.82, 0.55)
 	else:
-		prefix = "전체+1 "
 		tile_color = Color(1.0, 0.6, 0.9, 0.6)
 		text_color = Color(1.0, 0.65, 0.95)
 	var root := Node3D.new()
@@ -782,8 +782,12 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	tile.material_override = tile_mat
 	tile.position.y = 0.05
 	root.add_child(tile)
+	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x. 아이콘 둘과 숫자를 x로 나란히 놓는다
+	var big := 1.6 if (icon_key.begins_with("tower_") or icon_key == "house") else 1.0   # 모형 아이콘은 그림 안에서 좁으니 크게
+	root.add_child(_plot_icon(icon_key, PLOT_ICON_SIZE * big, Vector3(-0.95 - 0.25 * (big - 1.0), label_y + 0.2 * (big - 1.0), 0)))
+	root.add_child(_plot_icon("coin", PLOT_ICON_SIZE * 0.6, Vector3(-0.1, label_y, 0)))
 	var label := Label3D.new()
-	label.text = prefix + str(cost)
+	label.text = str(cost)
 	label.font = font
 	label.font_size = 72
 	label.outline_size = 20
@@ -791,15 +795,28 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	label.modulate = text_color
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.position.y = label_y
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.position = Vector3(0.25, label_y, 0)
 	root.add_child(label)
 	plots.append({
 		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,
 		"stand": 0.0,   # 왕이 이 칸에 연속으로 서 있은 시간(초)
 		"acc": 0.0,     # 아직 코인 1개가 못 된 소수점 누적분
 		"armed": kind == "build",   # 강화·전체 칸은 한 번 칸 밖으로 나갔다 와야 결제가 시작된다
-		"kind": kind, "type": type, "tower": tower, "prefix": prefix,
+		"kind": kind, "type": type, "tower": tower,
 	})
+
+
+## 칸 위에 뜨는 아이콘 하나 (art/icons, 늘 카메라를 본다). size = 월드에서 한 변 길이
+func _plot_icon(key: String, size: float, at: Vector3) -> Sprite3D:
+	var sp := Sprite3D.new()
+	sp.texture = _icon(key)
+	sp.pixel_size = size / float(ICON_PX)
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.no_depth_test = true
+	sp.render_priority = 1
+	sp.position = at
+	return sp
 
 
 func _update_plots(delta: float) -> void:
@@ -827,7 +844,7 @@ func _update_plots(delta: float) -> void:
 		if n > 0:
 			coins -= n
 			p.left -= n
-			p.label.text = p.prefix + str(p.left)
+			p.label.text = str(p.left)
 			if tick_snd_cd <= 0.0:
 				tick_snd_cd = TICK_SOUND_GAP
 				snd_tick.pitch_scale = 0.8 + 1.0 * (1.0 - float(p.left) / float(p.cost))

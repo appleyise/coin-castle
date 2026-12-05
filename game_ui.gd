@@ -15,6 +15,28 @@ func _make_label(text: String, size: int, color: Color) -> Label:
 	return l
 
 
+## 글 사이에 아이콘을 넣을 수 있는 글상자 (v0.48). 아이콘은 _img("coin", 크기)로 만든 글을 끼운다
+func _make_rich(size: int, color: Color) -> RichTextLabel:
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = true
+	l.fit_content = true
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.scroll_active = false
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_override("normal_font", font)
+	l.add_theme_font_size_override("normal_font_size", size)
+	l.add_theme_color_override("default_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	l.add_theme_constant_override("outline_size", maxi(4, size / 5))
+	return l
+
+
+## RichTextLabel 글 안에 넣는 아이콘 (그림이 없으면 빈 글)
+func _img(key: String, size: int) -> String:
+	var t := _icon(key)
+	return "[img=%dx%d]%s[/img]" % [size, size, t.resource_path] if t != null else ""
+
+
 func _make_button(text: String, on_press: Callable, disabled: bool) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -25,6 +47,19 @@ func _make_button(text: String, on_press: Callable, disabled: bool) -> Button:
 	_style_button(b, false)
 	b.pressed.connect(on_press)
 	return b
+
+
+## 버튼 글자를 아이콘이 섞인 글(bbcode)로 바꾼다. Button은 글 사이에 그림을 못 넣어서 위에 RichTextLabel을 얹는다
+func _button_rich(b: Button, bbcode: String, size: int, color := Color(1, 1, 1)) -> void:
+	b.text = ""
+	var l := _make_rich(size, color)
+	l.fit_content = false
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = "[center]%s[/center]" % bbcode
+	if b.disabled:
+		l.modulate.a = 0.45
+	b.add_child(l)
 
 
 func _make_circle(diameter: float, color: Color) -> Panel:
@@ -52,13 +87,13 @@ func _build_hud() -> void:
 	var info_col := VBoxContainer.new()
 	info_col.add_theme_constant_override("separation", 0)
 	info_box.add_child(info_col)
-	lbl_info = _make_label("", 30, Color(1, 1, 1))
+	lbl_info = _make_rich(30, Color(1, 1, 1))
 	info_col.add_child(lbl_info)
-	lbl_info_sub = _make_label("", 20, Color(0.85, 0.85, 0.85))
+	lbl_info_sub = _make_rich(20, Color(0.85, 0.85, 0.85))
 	info_col.add_child(lbl_info_sub)
 
-	lbl_coins = _make_label("", 48, Color(1.0, 0.86, 0.25))
-	lbl_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl_coins = _make_rich(48, Color(1.0, 0.86, 0.25))
+	lbl_coins.fit_content = false
 	lbl_coins.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	lbl_coins.offset_left = -320
 	lbl_coins.offset_right = -24
@@ -164,6 +199,24 @@ func _centered_label(text: String, size: int, color: Color) -> Label:
 	return l
 
 
+## 가운데 맞춘 RichTextLabel (아이콘을 글 사이에 넣을 때)
+func _centered_rich(text: String, size: int, color: Color) -> RichTextLabel:
+	var l := _make_rich(size, color)
+	l.text = "[center]%s[/center]" % text
+	return l
+
+
+## 별 아이콘 3개. 못 딴 별은 흐리게
+func _star_icons(n: int, size: int) -> String:
+	var s := ""
+	for i in 3:
+		var t := _icon("star")
+		if t == null:
+			return _star_text(n)
+		s += "[img=%dx%d color=#%s]%s[/img]" % [size, size, "ffffff" if i < n else "ffffff38", t.resource_path]
+	return s
+
+
 ## 홈 화면. menu_page에 따라 스테이지 고르기 쪽이나 강화 쪽을 그린다.
 ## 쪽을 바꿀 때는 장면을 다시 읽지 않고 이 화면만 지우고 다시 그린다 (_show_menu_page).
 func _build_menu() -> void:
@@ -197,7 +250,7 @@ func _show_menu_page(page: String, world: int) -> void:
 
 func _build_stage_page(box: VBoxContainer) -> void:
 	box.add_child(_centered_label("Coin Castle", 64, Color(1.0, 0.86, 0.25)))
-	box.add_child(_centered_label("◆ 보석 %d" % gems, 28, Color(0.75, 0.9, 1.0)))
+	box.add_child(_centered_rich("%s %d" % [_img("gem", 36), gems], 30, Color(0.75, 0.9, 1.0)))
 	# 월드 고르기: ◀ 월드 1 · 푸른 들판 ▶
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -268,7 +321,8 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 12)
-	var up_btn := _make_button("◆ 강화", _show_menu_page.bind("upgrades", menu_world), false)
+	var up_btn := _make_button("", _show_menu_page.bind("upgrades", menu_world), false)
+	_button_rich(up_btn, "%s 강화" % _img("gem", 36), 30)
 	var set_btn := _make_button("설정", _show_menu_page.bind("settings", menu_world), false)
 	for b in [up_btn, set_btn]:
 		b.custom_minimum_size = Vector2(294, 88)
@@ -283,7 +337,7 @@ func _build_stage_page(box: VBoxContainer) -> void:
 
 func _build_upgrade_page(box: VBoxContainer) -> void:
 	box.add_child(_centered_label("강화", 56, Color(1.0, 0.86, 0.25)))
-	box.add_child(_centered_label("◆ 보석 %d" % gems, 28, Color(0.75, 0.9, 1.0)))
+	box.add_child(_centered_rich("%s %d" % [_img("gem", 36), gems], 30, Color(0.75, 0.9, 1.0)))
 	box.add_child(_centered_label("모든 스테이지에 적용됩니다", 22, Color(1, 1, 1)))
 	for key in Data.UPGRADES:
 		var u: Dictionary = Data.UPGRADES[key]
@@ -297,17 +351,15 @@ func _build_upgrade_page(box: VBoxContainer) -> void:
 		else:
 			var cost: int = costs[level]
 			var after := "+%s%s" % [_fmt_amount(float(u.per) * (level + 1)), u.unit]
-			text = "%s %s → %s   ◆%d" % [u.label, now, after, cost]
+			text = "%s %s → %s   %s%d" % [u.label, now, after, _img("gem", 30), cost]
 			disabled = gems < cost
-		var b := _make_button(text, _buy_upgrade.bind(key), disabled)
-		b.add_theme_font_size_override("font_size", 26)
+		var b := _make_button("", _buy_upgrade.bind(key), disabled)
+		_button_rich(b, text, 26)
 		box.add_child(b)
 	var spent := _spent_gems()
-	var refund_text := "정말 되돌릴까요? 한 번 더 누르세요" if refund_armed else "강화 되돌리기 (◆%d 돌려받기)" % spent
-	var rb := _make_button(refund_text, _refund_upgrades, spent == 0)
-	rb.add_theme_font_size_override("font_size", 24)
-	if refund_armed:
-		rb.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
+	var refund_text := "정말 되돌릴까요? 한 번 더 누르세요" if refund_armed else "강화 되돌리기 (%s%d 돌려받기)" % [_img("gem", 26), spent]
+	var rb := _make_button("", _refund_upgrades, spent == 0)
+	_button_rich(rb, refund_text, 24, Color(1.0, 0.55, 0.45) if refund_armed else Color(1, 1, 1))
 	box.add_child(rb)
 	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
 
@@ -387,10 +439,10 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	var won: bool = r.won
 	col.add_child(_centered_label(str(r.title), 44, Color(1.0, 0.86, 0.25) if won else Color(1.0, 0.55, 0.45)))
 	if int(r.get("stars", -1)) >= 0:
-		col.add_child(_centered_label(_star_text(int(r.stars)), 72, Color(1.0, 0.82, 0.2)))
+		col.add_child(_centered_rich(_star_icons(int(r.stars), 80), 72, Color(1.0, 0.82, 0.2)))
 	col.add_child(_centered_label(str(r.stats), 28, Color(0.9, 0.9, 0.9)))
 	col.add_child(_gap(8))
-	col.add_child(_centered_label("◆ +%d" % int(r.earned), 48, Color(0.6, 0.85, 1.0)))
+	col.add_child(_centered_rich("%s +%d" % [_img("gem", 56), int(r.earned)], 48, Color(0.6, 0.85, 1.0)))
 	var notes: Array = r.get("notes", [])
 	if not notes.is_empty():
 		col.add_child(_centered_label(" · ".join(notes), 22, Color(0.7, 0.75, 0.8)))
@@ -400,7 +452,7 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	var hint := str(r.get("hint", ""))
 	if hint != "":
 		col.add_child(_gap(4))
-		col.add_child(_centered_label(hint, 26, Color(1.0, 0.8, 0.6)))
+		col.add_child(_centered_rich(hint, 26, Color(1.0, 0.8, 0.6)))
 	col.add_child(_gap(10))
 	# 가장 먼저 누를 버튼(다음 판이 있으면 "다음 스테이지", 없으면 "다시 하기")을 금색으로
 	var first: Button = null
@@ -411,7 +463,9 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	col.add_child(retry)
 	_style_button(first if first != null else retry, true)
 	if hint.begins_with("추천"):
-		col.add_child(_make_button("◆ 강화하러 가기", _go_upgrades, false))
+		var go_up := _make_button("", _go_upgrades, false)
+		_button_rich(go_up, "%s 강화하러 가기" % _img("gem", 36), 30)
+		col.add_child(go_up)
 	col.add_child(_make_button("스테이지 선택", _go_menu, false))
 	# 이번 판의 강화 단계: 준기님이 결과 화면을 찍어 보내면 어떤 강화로 했는지 알 수 있게 (작게)
 	col.add_child(_gap(4))
@@ -462,7 +516,7 @@ func _upgrade_hint() -> String:
 			continue
 		var cost := int(costs[level])
 		if gems >= cost:
-			return "추천: 강화 '%s' (◆%d)" % [Data.UPGRADES[key].label, cost]
+			return "추천: 강화 '%s' (%s%d)" % [Data.UPGRADES[key].label, _img("gem", 28), cost]
 		return "보석 %d개 더 모으면 강화 '%s'" % [cost - gems, Data.UPGRADES[key].label]
 	return ""
 
@@ -511,17 +565,19 @@ func _new_is_tower(what: String) -> bool:
 
 
 func _update_hud() -> void:
-	lbl_coins.text = "● %d" % coins
+	lbl_coins.text = "[right]%s %d[/right]" % [_img("coin", 44), coins]
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)
 	_update_hall_bar()
 	# 큰 줄: 스테이지 · 회관 · 시간. 작은 줄: 판 안 강화 · 처치 · 적 체력 (준기님이 결과 사진을 보낼 때 같이 찍힌다)
-	lbl_info.text = "%s%s   회관 %d   %s %d초" % [
-			"어려움 " if hard else "", _stage_id(current_stage), hall_hp,
-			"버틴" if endless else "남은", int(elapsed) if endless else maxi(0, int(float(stage.time) - elapsed))]
-	lbl_info.add_theme_color_override("font_color", Color(1, 1, 1) if hall_hp * 10 > hall_max * 3 else Color(1.0, 0.5, 0.4))
-	var sub := "탑 +%d · 공속 +%d%% · 처치 %d · 적 체력 %d" % [tower_bonus, roundi(RATE_STEP * 100.0 * rate_bonus), kills, _hp_level()]
+	# v0.48: 낱말 대신 아이콘 + 숫자 (회관 = 성, 시간 = 시계, 탑 +n = 칼, 공속 = 빨리 감기, 처치 = 해골, 적 체력 = 하트)
+	lbl_info.text = "%s%s   %s %d   %s %d" % [
+			"어려움 " if hard else "", _stage_id(current_stage), _img("hall", 40), hall_hp,
+			_img("time", 28), int(elapsed) if endless else maxi(0, int(float(stage.time) - elapsed))]
+	lbl_info.add_theme_color_override("default_color", Color(1, 1, 1) if hall_hp * 10 > hall_max * 3 else Color(1.0, 0.5, 0.4))
+	var sub := "%s +%d   %s +%d%%   %s %d   %s %d" % [_img("attack", 22), tower_bonus, _img("rate", 22), roundi(RATE_STEP * 100.0 * rate_bonus),
+			_img("kills", 22), kills, _img("enemy_hp", 22), _hp_level()]
 	if rules.has("max_towers"):
-		sub = "탑 %d/%d · " % [towers.size(), int(rules.max_towers)] + sub
+		sub = "%s %d/%d   " % [_img("tower_arrow", 22), towers.size(), int(rules.max_towers)] + sub
 	lbl_info_sub.text = sub
 
 

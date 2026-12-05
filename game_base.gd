@@ -207,7 +207,11 @@ const SFX := {   # 이름 -> [sounds/sfx/ 파일들, 볼륨(dB), 동시에 울�
 const TICK_SOUND_GAP := 0.12        # 칸에 코인 낼 때 소리 사이 최소 간격(초). 동전 소리가 0.85초라 너무 자주 울리면 시작만 반복된다 (v0.43)
 const BUS_MUSIC := "Music"   # 음악이 지나가는 통로(bus = 소리를 모아 크기를 한꺼번에 바꾸는 줄). 둘 다 Master로 흘러간다 (v0.44)
 const BUS_SFX := "SFX"       # 효과음·징글 통로
-const MUSIC_HOME :="kings_feast.mp3"   # 홈 화면 음악
+const ICON_DIR := "res://art/icons/"   # UI 아이콘 그림 (v0.48, main.gd --make-icons로 만든다). tower_<종류>·house·hall은 모형을 찍은 것
+const ICON_PX := 128                   # 아이콘 그림 한 변(px)
+const PLOT_ICON_SIZE := 1.1           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.6배
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time"]   # 코드로 그리는 아이콘 (_draw_icon)
+const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
 const MUSIC_STAGE := "battle.mp3"       # 판 음악
 const MUSIC_DB := -16.0                 # 음악 볼륨(dB). 효과음보다 작게
 const DYING_SLOTS := 96           # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
@@ -353,7 +357,8 @@ var coin_mat: ShaderMaterial
 var coin_serial := 0               # 코인마다 도는 각도를 다르게 하려고 센다
 var flash_mm: MultiMesh
 var flashes: Array = []            # 섬광 {pos, r, color, flat, t}
-var plots: Array = []      # {pos, left, cost, node, label, stand, acc, armed, kind, type, tower, prefix}
+var plots: Array = []      # {pos, left, cost, node, label, stand, acc, armed, kind, type, tower}
+static var icon_tex := {}    # 아이콘 그림 캐시: 이름 -> Texture2D (_icon, v0.48)
 var towers: Array = []     # {type, info, pos, cd, node, top, base, level, base_cost}
 var patches: Array = []    # 불바닥 {pos, radius, left, tick, dmg, node, mat}
 var soldiers: Array = []   # {node, tower, angle, cd, retarget, target}
@@ -423,9 +428,9 @@ var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다:
 
 # HUD
 var hud_layer: CanvasLayer
-var lbl_coins: Label
-var lbl_info: Label
-var lbl_info_sub: Label           # 왼쪽 위 두 번째 줄 (작은 글씨: 탑 +n, 공속, 처치, 적 체력)
+var lbl_coins: RichTextLabel     # 오른쪽 위 코인 (v0.48: 아이콘을 글 안에 넣으려고 RichTextLabel)
+var lbl_info: RichTextLabel
+var lbl_info_sub: RichTextLabel   # 왼쪽 위 두 번째 줄 (작은 글씨: 탑 +n, 공속, 처치, 적 체력. v0.48부터 아이콘 + 숫자)
 var lbl_center: Label
 var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자
 var refund_armed := false       # 보석 되돌리기: 한 번 누르면 확인 상태, 한 번 더 누르면 실행
