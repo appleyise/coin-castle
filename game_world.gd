@@ -112,31 +112,38 @@ func _apply_volumes() -> void:
 
 ## 녹음된 효과음 (v0.40, Kenney CC0). SFX의 한 줄 = [파일 이름들, 볼륨(dB), 동시에 울릴 수 있는 수].
 ## 파일이 여러 개면 울릴 때마다 차례로 바꿔 같은 소리가 반복되는 느낌을 줄인다 (_play).
+## 파일마다 재생기를 따로 둔다 (v0.47). 재생기 하나에서 소리 파일을 바꿔 끼우면 그 재생기에서 울리던 소리가 전부 멈춰서,
+## 탑 여러 개가 한꺼번에 쏘면 앞 소리가 끊겼다. 돌려주는 재생기가 첫 번째이고, 나머지는 meta "players"에 있다.
 func _sfx_player(key: String) -> AudioStreamPlayer:
 	var def: Array = SFX[key]
-	var streams: Array = []
+	var players: Array = []
 	for f in def[0]:
 		var s := load(SOUND_DIR + "sfx/" + str(f)) as AudioStream
 		if s != null:
-			streams.append(s)
-	if streams.is_empty():
+			players.append(_make_player(s, float(def[1]), int(def[2])))
+	if players.is_empty():
 		return _make_player(_make_sound(440.0, 0.05, 0.5), float(def[1]), int(def[2]))   # 파일이 없을 때 대신 울릴 소리
-	var p := _make_player(streams[0], float(def[1]), int(def[2]))
-	p.set_meta("variants", streams)
+	var p: AudioStreamPlayer = players[0]
+	if players.size() > 1:
+		p.set_meta("players", players)
 	return p
 
 
-## 효과음 하나를 울린다. 파일이 여러 개면 다음 것으로 바꾼다 (난수를 안 써서 --seed 판이 안 바뀐다)
+## 효과음 하나를 울린다. 파일이 여러 개면 다음 파일의 재생기로 울린다 (난수를 안 써서 --seed 판이 안 바뀐다).
+## 부르는 쪽이 첫 재생기에 정한 음높이(pitch_scale)를 그대로 옮긴다
 func _play(p: AudioStreamPlayer) -> void:
-	if p.has_meta("variants"):
-		var v: Array = p.get_meta("variants")
+	if p.has_meta("players"):
+		var v: Array = p.get_meta("players")
 		var k := (int(p.get_meta("next", 0)) + 1) % v.size()
 		p.set_meta("next", k)
-		p.stream = v[k]
+		var q: AudioStreamPlayer = v[k]
+		q.pitch_scale = p.pitch_scale
+		q.play()
+		return
 	p.play()
 
 
-## 배경 음악을 튼다. 이미 같은 곡이면 그대로 둔다. 파일이 없으면 조용히 넘어간다
+## 배경 음악을 튼다 (장면마다 한 번 부른다). 파일이 없으면 조용히 넘어간다
 func _start_music(file: String) -> void:
 	var s := load(SOUND_DIR + "music/" + file) as AudioStream
 	if s == null:

@@ -32,6 +32,10 @@ done > "$NOW"
 
 VER=$(grep -o 'VERSION := "[^"]*"' main.gd | cut -d'"' -f2)
 
+if [ "$1" = "--save" ] && grep -q "실패" "$NOW"; then
+  echo "실패한 판이 있어 기준을 저장하지 않는다:"; grep "실패" "$NOW"; rm -f "$NOW"; exit 1
+fi
+
 if [ "$1" = "--save" ]; then
   { echo "# 속도 기준 ($VER, $(date +%Y-%m-%d)). sh tools/perf_check.sh --save 로 다시 만든다"; cat "$NOW"; } > "$BASE"
   cat "$BASE"
@@ -65,6 +69,7 @@ awk '
   { s = $1
     if (!(s in base)) { print s ": 기준에 없는 판"; next }
     print s
+    if (field($0, "script_ms") == "") { print "  실패: PERF 줄이 없다 (게임이 멈췄거나 죽었을 수 있다)"; bad++; next }
     show("script_ms", 15); show("frame_ms", 15); show("script_max", 50)
     b = field(base[s], "nodes"); c = field($0, "nodes")
     printf "  %-10s %9s -> %9s%s\n", "nodes", b, c, (c + 0 > b + 0) ? "  <- 늘어남" : ""

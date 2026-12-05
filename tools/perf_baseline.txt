@@ -1,4 +1,4 @@
-# 속도 기준 (v0.39, 2026-12-04). sh tools/perf_check.sh --save 로 다시 만든다 (v0.40: 난수 순서가 바뀌어 nodes만 새 값으로)
-1-1 script_ms=0.740 frame_ms=0.982 script_max=4.68 nodes=250
-3-5 script_ms=1.648 frame_ms=1.926 script_max=8.58 nodes=336
-5-4 script_ms=1.501 frame_ms=1.808 script_max=7.09 nodes=342
+# 속도 기준 (v0.47, 2026-12-05). sh tools/perf_check.sh --save 로 다시 만든다
+1-1 script_ms=0.903 frame_ms=1.213 script_max=5.70 nodes=272
+3-5 script_ms=2.026 frame_ms=2.411 script_max=10.82 nodes=346
+5-4 script_ms=1.753 frame_ms=2.171 script_max=7.77 nodes=367

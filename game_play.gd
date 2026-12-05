@@ -926,6 +926,7 @@ func _tower_rise(root: Node3D, base: MeshInstance3D, from_h: float, seconds: flo
 		var old: Tween = root.get_meta("anim")
 		if old != null and old.is_valid():
 			old.kill()
+			rise -= base.position.y   # 앞 연출이 아직 덜 올라왔으면 묻힌 만큼 더 아래에서 시작한다 (한 번에 튀어 오르지 않게, v0.47)
 	root.scale = size
 	base.position.y = -rise
 	var pos := root.position

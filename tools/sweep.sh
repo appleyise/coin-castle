@@ -12,8 +12,12 @@ for v in "$@"; do
 done
 wait
 for v in "$@"; do
-  cat "$TMP/$v"._* | awk -v s="$STAGE" -v key="$KEY" -v v="$v" '{
-    split($5, h, "[=/]"); split($6, t, "[=/]"); hp += h[2]; n++; if ($3 == "won=true") w++; tt += t[2] }
-    END { printf "%s %s=%s  avg_hall=%.0f  wins=%d/%d  avg_time=%.0f\n", s, key, v, hp/n, w, n, tt/n }'
+  cat "$TMP/$v"._* 2>/dev/null | awk -v s="$STAGE" -v key="$KEY" -v v="$v" '
+    # 칸 순서가 아니라 이름(won=, hall=, time=)으로 읽는다 (v0.47: 결과 줄에 칸이 늘어도 안 틀리게)
+    { for (i = 3; i <= NF; i++) { split($i, kv, "="); val[kv[1]] = kv[2] }
+      split(val["hall"], h, "/"); split(val["time"], t, "/")
+      hp += h[1]; tt += t[1]; n++; if (val["won"] == "true") w++ }
+    END { if (n == 0) { printf "%s %s=%s  실패(RESULT 줄이 없음)\n", s, key, v; exit }
+          printf "%s %s=%s  avg_hall=%.0f  wins=%d/%d  avg_time=%.0f\n", s, key, v, hp/n, w, n, tt/n }'
 done
 rm -rf "$TMP"
