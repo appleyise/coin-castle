@@ -6,6 +6,7 @@ SVG는 글자를 도형으로 바꿔 두어 폰트 없이 그대로 보인다.
 | 파일 | 쓰임 |
 |---|---|
 | `B2-logo-transparent.svg` / `-512.png` | 투명 배경, 흰 글자 + 청록 틀. 스플래시(어두운 배경 위)용 |
+| `B2-logo-light.svg` / `-1024.png` | 흰 배경, 검정 글자·틀 |
 | `B2-logo-dark.svg` / `-1024.png` | 검정 배경 통째 |
 | `B2-logo-teal.svg` / `-1024.png` | 청록 배경 통째 |
 | `B2-icon-teal.svg` / `-1024.png` | AR 아이콘 (64px까지 읽힘) |
