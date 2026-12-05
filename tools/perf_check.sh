@@ -11,7 +11,8 @@
 #   frame_ms   엔진까지 합친 프레임 시간(평균)        +15% 넘게 늘면 경고
 #   script_max 가장 오래 걸린 한 프레임(끊김)          +50% 넘게 늘면 경고
 #   nodes      노드 수 최대                             늘면 경고 (적·코인처럼 많아지는 것이 노드로 바뀌었는지)
-G="../Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe"
+# Godot 위치. 저장소 밖 폴더(옛 버전 비교용 worktree)에서 돌릴 땐 GODOT=<절대 경로> 로 준다
+G="${GODOT:-../Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe}"
 STAGES="${STAGES:-1-1 3-5 5-4}"
 RUNS="${RUNS:-2}"
 BASE="tools/perf_baseline.txt"
