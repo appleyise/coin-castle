@@ -50,12 +50,13 @@ func _make_button(text: String, on_press: Callable, disabled: bool) -> Button:
 
 
 ## 버튼 글자를 아이콘이 섞인 글(bbcode)로 바꾼다. Button은 글 사이에 그림을 못 넣어서 위에 RichTextLabel을 얹는다
-func _button_rich(b: Button, bbcode: String, size: int, color := Color(1, 1, 1)) -> void:
+func _button_rich(b: Button, bbcode: String, size: int, color := UI_TEXT) -> void:
 	b.text = ""
 	var l := _make_rich(size, color)
 	l.fit_content = false
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_constant_override("outline_size", 0)   # 밝은 버튼 위 어두운 글자라 테두리 없이
 	l.text = "[center]%s[/center]" % bbcode
 	if b.disabled:
 		l.modulate.a = 0.45
@@ -220,7 +221,8 @@ func _star_icons(n: int, size: int) -> String:
 ## 홈 화면. menu_page에 따라 스테이지 고르기 쪽이나 강화 쪽을 그린다.
 ## 쪽을 바꿀 때는 장면을 다시 읽지 않고 이 화면만 지우고 다시 그린다 (_show_menu_page).
 func _build_menu() -> void:
-	var box := _make_overlay(Color(0.22, 0.48, 0.32))
+	# 뒤의 마을 장면(_build_menu_scene)을 살짝 어둡게. 강화·설정은 글이 많아 더 어둡게
+	var box := _make_overlay(Color(0, 0, 0, 0.15 if menu_page == "stages" else 0.5))
 	if menu_page == "upgrades":
 		_build_upgrade_page(box)
 	elif menu_page == "settings":
@@ -239,7 +241,32 @@ func _build_menu() -> void:
 	menu_layer.add_child(ver)
 
 
+## 홈 화면 뒤 배경 (v0.50): 보고 있는 월드의 첫 스테이지 마을을 위에서 내려다본다.
+## 움직이지 않아서 홈 화면의 "바뀔 때만 그리기"(low_processor_usage_mode)가 그대로 먹는다
+func _build_menu_scene() -> void:
+	var keep := current_stage
+	current_stage = menu_world * Data.STAGES_PER_WORLD   # 월드 색(_theme)과 나무 배치 씨앗
+	stage = Data.STAGES[current_stage].duplicate()
+	_build_shared_resources()
+	_build_lanes()
+	_build_world()
+	current_stage = keep
+	for n in [lbl_hall, hall_bar_fill, hall_bar_plate]:
+		n.visible = false
+	var path: PackedVector3Array = lanes[0].pts
+	var hall_pos := path[path.size() - 1]
+	cam.fov = 60.0
+	cam.position = hall_pos + Vector3(0, 26, 6)   # 회관이 화면 아래쪽(버튼 뒤)에 오게, 길이 위로 뻗어 보이게
+	cam.look_at(hall_pos + Vector3(0, 0, -16))
+
+
 func _show_menu_page(page: String, world: int) -> void:
+	if world != menu_world:   # 월드를 바꾸면 뒤 장면도 그 월드로 (장면을 다시 읽는다)
+		menu_page = page
+		menu_world = world
+		menu_pick = -1
+		get_tree().reload_current_scene()
+		return
 	menu_page = page
 	if page != "upgrades":
 		refund_armed = false
@@ -248,91 +275,230 @@ func _show_menu_page(page: String, world: int) -> void:
 	_build_menu()
 
 
+## 홈 화면 (v0.50, docs/research-ui.md 3절): 뒤에 마을 3D 장면, 위에 제목·보석, 가운데 모드 탭 + 스테이지 지도(동그란 칸 5개) + 고른 판 설명,
+## 아래에 큰 금색 "시작" 하나와 강화·설정 동그라미 버튼. 글자는 줄이고 아이콘·숫자로
 func _build_stage_page(box: VBoxContainer) -> void:
-	box.add_child(_centered_label("Coin Castle", 64, Color(1.0, 0.86, 0.25)))
-	box.add_child(_centered_rich("%s %d" % [_img("gem", 36), gems], 30, Color(0.75, 0.9, 1.0)))
+	_build_home_top()
+	box.add_theme_constant_override("separation", 20)
 	# 월드 고르기: ◀ 월드 1 · 푸른 들판 ▶
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	var world_count: int = Data.WORLDS.size()
 	var prev := _make_button("◀", _show_menu_page.bind("stages", menu_world - 1), menu_world <= 0)
-	prev.custom_minimum_size = Vector2(88, 72)
+	var nxt := _make_button("▶", _show_menu_page.bind("stages", menu_world + 1), menu_world >= world_count - 1)
+	for b in [prev, nxt]:
+		b.custom_minimum_size = Vector2(80, 72)
 	row.add_child(prev)
-	var wl := _centered_label("월드 %d · %s" % [menu_world + 1, Data.WORLDS[menu_world]], 30, Color(1, 1, 1))
-	wl.custom_minimum_size = Vector2(280, 72)
+	var wl := _centered_label("월드 %d · %s" % [menu_world + 1, Data.WORLDS[menu_world]], 32, Color(1, 1, 1))
+	wl.custom_minimum_size = Vector2(380, 72)
 	wl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(wl)
-	var nxt := _make_button("▶", _show_menu_page.bind("stages", menu_world + 1), menu_world >= world_count - 1)
-	nxt.custom_minimum_size = Vector2(88, 72)
 	row.add_child(nxt)
 	box.add_child(row)
-	# 보통 판 -> 어려움 판 -> 끝없는 판 -> 보통 판 ... (누를 때마다 바뀐다)
-	var mode_text := "보통 판 (누르면 어려움)"
-	if hard:
-		mode_text = "어려움 판 (조건이 붙음, 보석 2배)"
-	elif endless:
-		mode_text = "끝없는 판 (깬 스테이지에서 얼마나 버티나)"
-	var mode_btn := _make_button(mode_text, _cycle_mode, false)
-	mode_btn.custom_minimum_size = Vector2(480, 60)
-	mode_btn.add_theme_font_size_override("font_size", 24)
-	if endless:
-		mode_btn.add_theme_color_override("font_color", Color(1.0, 0.80, 0.45))
-	elif hard:
-		mode_btn.add_theme_color_override("font_color", Color(1.0, 0.55, 0.55))
-	box.add_child(mode_btn)
-	# 이 월드의 스테이지 5칸
-	for k in Data.STAGES_PER_WORLD:
-		var i: int = menu_world * Data.STAGES_PER_WORLD + k
-		var text := ""
-		var disabled := true
-		if i >= Data.STAGES.size():
-			text = "%s   준비 중" % _stage_id(i)
-		elif i >= _unlocked_count():
-			text = "%s   %s   (잠김)" % [_stage_id(i), Data.STAGES[i].name]
-		else:
-			var s: Dictionary = Data.STAGES[i]
-			disabled = false
-			# 별을 이름 앞에 둔다 (뒤에 두면 오른쪽의 "새 탑·새 적" 딱지에 가린다)
-			text = "%s %s %s" % [_stage_id(i), _star_text(int(stars.get(i, 0))), s.name]
-			if endless:
-				var best := int(endless_best.get(i, 0))
-				disabled = int(stars.get(i, 0)) == 0   # 보통 판으로 먼저 깨야 열린다
-				text = "%s %s   %s" % [_stage_id(i), s.name, "(먼저 깨야 열림)" if disabled else (("최고 %d초" % best) if best > 0 else "기록 없음")]
-		if hard and i < Data.STAGES.size():
-			# 어려움 판: 별은 따로 센다. 두 번째 줄에 도전 조건
-			disabled = not _hard_open(i)
-			var why := ""
-			if i >= cleared:
-				why = "  (보통 먼저)"
-			elif disabled:
-				why = "  (앞 판 먼저)"
-			text = "%s %s %s%s\n   %s" % [_stage_id(i), _star_text(int(hard_stars.get(i, 0))), Data.STAGES[i].name, why, _rules_text(Data.HARD[i])]
-		var btn := _make_button(text, _start_stage.bind(i), disabled)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(600, 88)   # 오른쪽 "새 탑·새 적" 딱지가 긴 이름을 가리지 않게 넓힌다 (v0.33)
-		if hard:
-			btn.add_theme_font_size_override("font_size", 25)
-			btn.custom_minimum_size = Vector2(600, 96)
-		if not endless and not hard and i < _unlocked_count() and str(Data.STAGES[i]["new"]) != "":
-			btn.add_child(_new_badge(str(Data.STAGES[i]["new"])))
-		box.add_child(btn)
-	# 강화·설정 버튼 한 줄 (v0.44: 소리·그림자·절전 버튼은 설정 화면으로 옮김)
+	box.add_child(_mode_tabs())
+	# 스테이지 지도와 고른 판
+	var first := menu_world * Data.STAGES_PER_WORLD
+	if menu_pick < first or menu_pick >= first + Data.STAGES_PER_WORLD or not _stage_playable(menu_pick):
+		menu_pick = _default_pick()
+	box.add_child(_stage_map(first))
+	box.add_child(_stage_card(menu_pick))
+	var go := _make_button("시작", _start_stage.bind(menu_pick), not _stage_playable(menu_pick))
+	_style_button(go, true)
+	go.custom_minimum_size = Vector2(520, 112)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	go.add_theme_font_size_override("font_size", 50)
+	box.add_child(go)
+	# 강화·설정: 아이콘 동그라미 + 아래 작은 글자
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_theme_constant_override("separation", 12)
-	var up_btn := _make_button("", _show_menu_page.bind("upgrades", menu_world), false)
-	_button_rich(up_btn, "%s 강화" % _img("gem", 36), 30)
-	var set_btn := _make_button("설정", _show_menu_page.bind("settings", menu_world), false)
-	for b in [up_btn, set_btn]:
-		b.custom_minimum_size = Vector2(294, 88)
-		bottom.add_child(b)
+	bottom.add_theme_constant_override("separation", 48)
+	bottom.add_child(_round_icon_button("gem", "강화", _show_menu_page.bind("upgrades", menu_world)))
+	bottom.add_child(_round_icon_button("gear", "설정", _show_menu_page.bind("settings", menu_world)))
 	box.add_child(bottom)
 	if cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
 		var cheat := _make_button("전부 열기 (테스트용)", _unlock_all, false)
 		cheat.custom_minimum_size = Vector2(480, 56)
+		cheat.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cheat.add_theme_font_size_override("font_size", 20)
 		box.add_child(cheat)
+
+
+## 홈 화면 맨 위: 왼쪽 제목, 오른쪽 보석 수 (판 화면 코인 수처럼 어두운 알약 받침)
+func _build_home_top() -> void:
+	var title := _make_label("Coin Castle", 46, Color(1.0, 0.86, 0.25))
+	title.position = Vector2(28, 22)
+	menu_layer.add_child(title)
+	var pill := _make_rich(36, Color(1, 1, 1))
+	pill.fit_content = false
+	pill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pill.text = "[right]%s %d[/right]" % [_img("gem", 40), gems]
+	pill.add_theme_stylebox_override("normal", _round_box(Color(0, 0, 0, 0.45), 30, 18))
+	pill.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pill.offset_left = -230
+	pill.offset_right = -24
+	pill.offset_top = 20
+	pill.offset_bottom = 82
+	menu_layer.add_child(pill)
+
+
+## 보통·어려움·끝없음 탭 (아이콘: 별 · 해골 · 무한). 고른 탭은 금색
+func _mode_tabs() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	for m in [["normal", "star", "보통"], ["hard", "kills", "어려움"], ["endless", "infinity", "끝없음"]]:
+		var on: bool = (m[0] == "hard" and hard) or (m[0] == "endless" and endless) or (m[0] == "normal" and not hard and not endless)
+		var b := _make_button(str(m[2]), _set_mode.bind(str(m[0])), false)
+		_style_button(b, on)
+		b.custom_minimum_size = Vector2(186, 72)
+		b.add_theme_font_size_override("font_size", 26)
+		b.icon = _icon(str(m[1]))
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 40)
+		row.add_child(b)
+	return row
+
+
+func _set_mode(m: String) -> void:
+	hard = m == "hard"
+	endless = m == "endless"
+	menu_pick = -1
+	_show_menu_page("stages", menu_world)
+
+
+## 이 모드에서 스테이지 i를 할 수 있나 (보통: 앞 판을 깼다, 어려움: _hard_open, 끝없음: 보통으로 깼다)
+func _stage_playable(i: int) -> bool:
+	if i < 0 or i >= Data.STAGES.size():
+		return false
+	if hard:
+		return _hard_open(i)
+	if endless:
+		return int(stars.get(i, 0)) > 0
+	return i < _unlocked_count()
+
+
+## 처음 고를 판: 이 월드에서 할 수 있는 판 중 아직 별이 없는 첫 판, 다 깼으면 마지막 판
+func _default_pick() -> int:
+	var first := menu_world * Data.STAGES_PER_WORLD
+	var last := first
+	for k in Data.STAGES_PER_WORLD:
+		var i := first + k
+		if not _stage_playable(i):
+			continue
+		last = i
+		if not endless and int((hard_stars if hard else stars).get(i, 0)) == 0:
+			return i
+	return last
+
+
+func _pick_stage(i: int) -> void:
+	menu_pick = i
+	_show_menu_page("stages", menu_world)
+
+
+## 스테이지 지도: 모래길로 이은 동그란 칸 5개. 칸 안에 번호(잠기면 자물쇠), 아래에 별, 오른쪽 위에 새 탑·새 적 아이콘
+func _stage_map(first: int) -> Control:
+	var map := Control.new()
+	map.custom_minimum_size = Vector2(640, 250)
+	map.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var pts := PackedVector2Array()
+	for k in Data.STAGES_PER_WORLD:
+		pts.append(Vector2(64 + k * 128, 78 if k % 2 == 0 else 150))
+	for w in [[34.0, UI_INK], [22.0, Color(0.95, 0.86, 0.62)]]:
+		var line := Line2D.new()
+		line.points = pts
+		line.width = w[0]
+		line.default_color = w[1]
+		line.joint_mode = Line2D.LINE_JOINT_ROUND
+		line.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		line.end_cap_mode = Line2D.LINE_CAP_ROUND
+		map.add_child(line)
+	for k in Data.STAGES_PER_WORLD:
+		var i := first + k
+		var ok := _stage_playable(i)
+		var node := Button.new()
+		node.position = pts[k] - Vector2(46, 46)
+		node.size = Vector2(92, 92)
+		node.disabled = not ok
+		node.add_theme_font_override("font", font)
+		node.add_theme_font_size_override("font_size", 44)
+		_style_states(node, UI_GOLD if i == menu_pick else UI_CREAM, 46)
+		if ok:
+			node.text = str(k + 1)
+		else:
+			node.icon = _icon("lock")
+			node.expand_icon = true
+			node.add_theme_constant_override("icon_max_width", 46)
+			node.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		node.pressed.connect(_pick_stage.bind(i))
+		map.add_child(node)
+		if ok and not endless:
+			var st := _make_rich(20, Color(1, 1, 1))
+			st.fit_content = false
+			st.text = "[center]%s[/center]" % _star_icons(int((hard_stars if hard else stars).get(i, 0)), 28)
+			st.position = pts[k] + Vector2(-60, 50)
+			st.size = Vector2(120, 36)
+			map.add_child(st)
+		if i < Data.STAGES.size() and str(Data.STAGES[i]["new"]) != "" and not hard and not endless and i < _unlocked_count():
+			var badge := TextureRect.new()
+			badge.texture = _icon(_new_icon(str(Data.STAGES[i]["new"])))
+			badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			badge.position = pts[k] + Vector2(18, -64)
+			badge.size = Vector2(44, 44)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			map.add_child(badge)
+	return map
+
+
+## 고른 판 설명 카드: 이름 + 한 줄 (새 탑·새 적 / 어려움 조건 / 끝없음 기록 / 잠김)
+func _stage_card(i: int) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(600, 0)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	card.add_theme_stylebox_override("panel", _ui_box(UI_CREAM, 22, 0))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	card.add_child(col)
+	var name := _make_rich(34, UI_TEXT)
+	name.add_theme_constant_override("outline_size", 0)
+	name.text = "[center]%s  %s[/center]" % [_stage_id(i), Data.STAGES[i].name] if i < Data.STAGES.size() else "[center]준비 중[/center]"
+	col.add_child(name)
+	var line := ""
+	var what := str(Data.STAGES[i]["new"]) if i < Data.STAGES.size() else ""
+	if not _stage_playable(i):
+		line = "%s 보통 판으로 먼저 깨기" % _img("lock", 28) if (endless or (hard and i >= cleared)) else "%s 앞 판을 깨면 열림" % _img("lock", 28)
+	elif hard:
+		line = "%s %s" % [_img("kills", 28), _rules_text(Data.HARD[i])]
+	elif endless:
+		var best := int(endless_best.get(i, 0))
+		line = "%s 최고 %d초" % [_img("time", 28), best] if best > 0 else "%s 기록 없음" % _img("time", 28)
+	elif what != "":
+		line = "%s 새 %s · %s" % [_img(_new_icon(what), 30), "탑" if _new_is_tower(what) else "적", what]
+	if line != "":
+		var sub := _make_rich(24, UI_TEXT)
+		sub.add_theme_constant_override("outline_size", 0)
+		sub.text = "[center]%s[/center]" % line
+		col.add_child(sub)
+	return card
+
+
+## 동그라미 아이콘 버튼 + 아래 작은 글자 (홈의 강화·설정)
+func _round_icon_button(icon_key: String, caption: String, on_press: Callable) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(104, 104)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.icon = _icon(icon_key)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_constant_override("icon_max_width", 64)
+	_style_states(b, UI_CREAM, 52)
+	b.pressed.connect(on_press)
+	col.add_child(b)
+	col.add_child(_centered_label(caption, 24, Color(1, 1, 1)))
+	return col
 
 
 func _build_upgrade_page(box: VBoxContainer) -> void:
@@ -359,7 +525,7 @@ func _build_upgrade_page(box: VBoxContainer) -> void:
 	var spent := _spent_gems()
 	var refund_text := "정말 되돌릴까요? 한 번 더 누르세요" if refund_armed else "강화 되돌리기 (%s%d 돌려받기)" % [_img("gem", 26), spent]
 	var rb := _make_button("", _refund_upgrades, spent == 0)
-	_button_rich(rb, refund_text, 24, Color(1.0, 0.55, 0.45) if refund_armed else Color(1, 1, 1))
+	_button_rich(rb, refund_text, 24, Color(0.8, 0.15, 0.1) if refund_armed else UI_TEXT)
 	box.add_child(rb)
 	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
 
@@ -491,19 +657,33 @@ func _round_box(color: Color, radius: int, margin: float) -> StyleBoxFlat:
 	return sb
 
 
-## 버튼 겉모양: 어두운 불투명 상자 (primary = 금색, 가장 먼저 누를 버튼). 뒤의 게임 화면이 비쳐 글자와 섞이지 않게 (v0.33)
-func _style_button(b: Button, primary: bool) -> void:
-	var base := Color(0.85, 0.62, 0.15) if primary else Color(0.17, 0.19, 0.24)
-	b.add_theme_stylebox_override("normal", _round_box(base, 16, 16))
-	b.add_theme_stylebox_override("hover", _round_box(base.lightened(0.12), 16, 16))
-	b.add_theme_stylebox_override("pressed", _round_box(base.darkened(0.25), 16, 16))
+## 버튼·창 상자 (v0.50): 굵은 어두운 테두리 + 아래로 depth px 두께(그림자를 아래로 밀어서). depth 0 = 두께 없음(창)
+func _ui_box(color: Color, radius: int, depth: int) -> StyleBoxFlat:
+	var sb := _round_box(color, radius, 16)
+	sb.set_border_width_all(UI_BORDER)
+	sb.border_color = UI_INK
+	if depth > 0:
+		sb.shadow_color = UI_INK
+		sb.shadow_size = 1
+		sb.shadow_offset = Vector2(0, depth)
+	return sb
+
+
+## 버튼 상태마다 상자: 보통 / 손가락 올림(조금 밝게) / 누름(두께가 줄어 눌린 것처럼) / 못 누름(회색)
+func _style_states(b: Button, base: Color, radius: int) -> void:
+	b.add_theme_stylebox_override("normal", _ui_box(base, radius, UI_DEPTH))
+	b.add_theme_stylebox_override("hover", _ui_box(base.lightened(0.08), radius, UI_DEPTH))
+	b.add_theme_stylebox_override("pressed", _ui_box(base.darkened(0.12), radius, 2))
+	b.add_theme_stylebox_override("disabled", _ui_box(UI_GRAY, radius, UI_DEPTH))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("disabled", _round_box(Color(base, 0.45), 16, 16))
-	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.4))
-	if primary:
-		b.add_theme_color_override("font_color", Color(0.12, 0.08, 0.02))
-		b.add_theme_color_override("font_hover_color", Color(0.12, 0.08, 0.02))
-		b.add_theme_color_override("font_pressed_color", Color(0.12, 0.08, 0.02))
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(key, UI_TEXT)
+	b.add_theme_color_override("font_disabled_color", Color(UI_TEXT, 0.45))
+
+
+## 버튼 겉모양 (v0.50): primary = 금색(가장 먼저 누를 것), 나머지 = 크림색. 둘 다 어두운 글자
+func _style_button(b: Button, primary: bool) -> void:
+	_style_states(b, UI_GOLD if primary else UI_CREAM, 18)
 
 
 ## 진 판의 결과 화면에 붙는 강화 권유. stages.gd의 UPGRADE_HINT 순서대로, 아직 끝까지 안 올린 첫 강화를 권한다.
@@ -538,22 +718,13 @@ func _update_camera(delta: float) -> void:
 	cam.position = cam_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake
 
 
-## 스테이지 버튼 오른쪽에 붙는 딱지. 새 탑은 초록 "새 탑 · 화살탑", 새 적은 빨강 "새 적 · 방패병".
-func _new_badge(what: String) -> Label:
-	var tower := _new_is_tower(what)
-	var lb := _make_label("%s · %s" % ["새 탑" if tower else "새 적", what], 22, Color(1, 1, 1))
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.55, 0.25) if tower else Color(0.70, 0.18, 0.16)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	lb.add_theme_stylebox_override("normal", sb)
-	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lb.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
-	lb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	return lb
+## 스테이지의 "new"(처음 나오는 것)의 아이콘: 탑이면 그 탑 아이콘, 적이면 빨간 졸병 (v0.50)
+func _new_icon(what: String) -> String:
+	for type in Data.TOWERS:
+		var label := str(Data.TOWERS[type].label)
+		if what == label or what == label + "탑":
+			return "tower_" + type
+	return "enemy"
 
 
 ## 스테이지의 "new"(처음 나오는 것)가 탑이면 true, 적이면 false. 탑 이름은 "화살탑"처럼 label + "탑"이거나 "병영".
@@ -793,13 +964,10 @@ func _settings_row() -> HBoxContainer:
 	return row
 
 
-## 켜고 끄는 버튼의 겉모양 (v0.45): 켜짐 = 초록 상자에 흰 글자, 꺼짐 = 어두운 상자에 흐린 글자
+## 켜고 끄는 버튼의 겉모양 (v0.45, v0.50 테두리): 켜짐 = 초록, 꺼짐 = 회색에 흐린 글자
 func _style_toggle(b: Button, on: bool) -> void:
-	var base := Color(0.20, 0.58, 0.32) if on else Color(0.12, 0.13, 0.16)
-	b.add_theme_stylebox_override("normal", _round_box(base, 16, 16))
-	b.add_theme_stylebox_override("hover", _round_box(base.lightened(0.12), 16, 16))
-	b.add_theme_stylebox_override("pressed", _round_box(base.darkened(0.25), 16, 16))
-	var fc := Color(1, 1, 1) if on else Color(1, 1, 1, 0.45)
+	_style_states(b, Color(0.45, 0.82, 0.50) if on else UI_GRAY, 18)
+	var fc := UI_TEXT if on else Color(UI_TEXT, 0.5)
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(key, fc)
 
@@ -836,13 +1004,3 @@ func _apply_frame_limit() -> void:
 	OS.low_processor_usage_mode = show_menu
 
 
-## 홈 화면 모드 버튼: 보통 -> 어려움 -> 끝없는 판 -> 보통
-func _cycle_mode() -> void:
-	if not hard and not endless:
-		hard = true
-	elif hard:
-		hard = false
-		endless = true
-	else:
-		endless = false
-	_show_menu_page("stages", menu_world)

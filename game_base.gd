@@ -49,6 +49,7 @@ static var current_stage := 0   # 지금 할 스테이지 번호 (0부터. 0 = 1
 static var show_menu := true    # true면 홈 화면을 띄운다
 static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터)
 static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화, "settings" = 설정 (v0.44)
+static var menu_pick := -1       # 홈 화면에서 고른 스테이지 (-1 = 이 월드에서 다음에 할 판을 저절로 고른다, v0.50)
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
@@ -210,7 +211,15 @@ const BUS_SFX := "SFX"       # 효과음·징글 통로
 const ICON_DIR := "res://art/icons/"   # UI 아이콘 그림 (v0.48, main.gd --make-icons로 만든다. v0.49부터 전부 코드로 그림, tower_<종류>는 TOWERS의 icon 기호)
 const ICON_PX := 128                   # 아이콘 그림 한 변(px)
 const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.65배
-const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house"]   # 코드로 그리는 아이콘 (_draw_icon)
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy"]   # 코드로 그리는 아이콘 (_draw_icon)
+# 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
+const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
+const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
+const UI_CREAM := Color(0.99, 0.95, 0.86)    # 보통 버튼
+const UI_GRAY := Color(0.66, 0.66, 0.64)     # 못 누르는 버튼
+const UI_TEXT := Color(0.26, 0.16, 0.07)     # 밝은 버튼 위 글자
+const UI_BORDER := 4                          # 테두리 두께(px)
+const UI_DEPTH := 7                           # 버튼 아래 두께(px). 누르면 2
 const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
 const MUSIC_STAGE := "battle.mp3"       # 판 음악
 const MUSIC_DB := -16.0                 # 음악 볼륨(dB). 효과음보다 작게
@@ -314,6 +323,7 @@ var coins := 0
 var hall_hp := 100
 var hall_max := 100
 var hall_bar_fill: MeshInstance3D  # 회관 뒤 바닥 체력바의 채워진 부분 (scale.x = 남은 비율)
+var hall_bar_plate: MeshInstance3D # 그 아래 어두운 판 (홈 화면 배경에서 숨긴다, v0.50)
 var elapsed := 0.0
 var kills := 0
 var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"

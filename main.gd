@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.49"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.50"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -36,6 +36,7 @@ func _ready() -> void:
 	_setup_buses()   # 음악·효과음 통로 (v0.44). 크기는 저장 파일에서 읽은 값
 	if show_menu:
 		_start_music(MUSIC_HOME)
+		_build_menu_scene()
 		_build_menu()
 		return
 	stage = Data.STAGES[current_stage].duplicate()
@@ -234,6 +235,40 @@ func _draw_icon(n: Node2D, key: String) -> void:
 			n.draw_line(c, c + Vector2(0, -s * 0.25), ink, s * 0.06)
 			n.draw_line(c, c + Vector2(s * 0.17, 0), ink, s * 0.06)
 			n.draw_circle(c, s * 0.05, ink)
+		"lock":   # 자물쇠 (잠긴 스테이지)
+			var body := Rect2(c + Vector2(-0.26, -0.04) * s, Vector2(0.52, 0.40) * s)
+			n.draw_arc(c + Vector2(0, -0.08) * s, 0.17 * s, PI, TAU, 24, ink, 0.17 * s)
+			n.draw_rect(body.grow(0.045 * s), ink)
+			n.draw_arc(c + Vector2(0, -0.08) * s, 0.17 * s, PI, TAU, 24, Color(0.75, 0.76, 0.8), 0.08 * s)
+			n.draw_rect(body, Color(1.0, 0.78, 0.2))
+			n.draw_circle(c + Vector2(0, 0.1) * s, 0.06 * s, ink)
+			n.draw_rect(Rect2(c + Vector2(-0.025, 0.12) * s, Vector2(0.05, 0.12) * s), ink)
+		"infinity":   # 보라 동그라미에 무한 기호 (끝없는 판)
+			n.draw_circle(c, s * 0.44, ink)
+			n.draw_circle(c, s * 0.39, Color(0.55, 0.38, 0.85))
+			var lem := PackedVector2Array()
+			for i in 65:
+				var t := TAU * i / 64.0
+				var d := 1.0 + sin(t) * sin(t)
+				lem.append(c + Vector2(cos(t) / d, sin(t) * cos(t) / d) * 0.27 * s)
+			n.draw_polyline(lem, Color(1, 1, 1), 0.07 * s)
+		"gear":   # 톱니바퀴 (설정)
+			var g := Color(0.62, 0.64, 0.70)
+			for pass_i in 2:
+				var col := ink if pass_i == 0 else g
+				var grow := 0.045 * s if pass_i == 0 else 0.0
+				for k in 8:
+					n.draw_set_transform_matrix(Transform2D(k * PI / 4.0, c))
+					n.draw_rect(Rect2(Vector2(-0.075 * s - grow, -0.42 * s - grow), Vector2(0.15 * s + grow * 2.0, 0.2 * s)), col)
+				n.draw_set_transform_matrix(Transform2D.IDENTITY)
+				n.draw_circle(c, 0.3 * s + grow, col)
+			n.draw_circle(c, 0.13 * s, ink)
+			n.draw_circle(c, 0.09 * s, Color(0.3, 0.32, 0.36))
+		"enemy":   # 빨간 동그라미에 졸병 (새 적)
+			n.draw_circle(c, s * 0.44, ink)
+			n.draw_circle(c, s * 0.39, Color(0.86, 0.2, 0.18))
+			n.draw_circle(c + Vector2(0, -0.12) * s, 0.12 * s, Color(1, 1, 1))
+			n.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.08, 0.0) * s, c + Vector2(0.08, 0.0) * s, c + Vector2(0.19, 0.26) * s, c + Vector2(-0.19, 0.26) * s]), Color(1, 1, 1))
 		"hall":   # 성 (회관): 양쪽 망루 + 가운데 건물 + 파란 지붕 + 문
 			var stone := Color(0.82, 0.82, 0.86)
 			var parts := [Rect2(-0.40, -0.18, 0.22, 0.56), Rect2(0.18, -0.18, 0.22, 0.56), Rect2(-0.20, 0.0, 0.40, 0.38),

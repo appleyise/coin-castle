@@ -458,11 +458,11 @@ func _build_world() -> void:
 
 ## 회관 뒤 바닥에 깔린 체력바: 어두운 판 + 파란 막대 + 바닥에 누운 숫자
 func _build_hall_bar(at: Vector3) -> void:
-	var plate := MeshInstance3D.new()
-	plate.mesh = _box(HALL_BAR_LEN + 0.4, 0.10, 1.3)
-	plate.material_override = _unshaded(Color(0.10, 0.10, 0.12))
-	plate.position = at + Vector3(0, 0.05, 0)
-	add_child(plate)
+	hall_bar_plate = MeshInstance3D.new()
+	hall_bar_plate.mesh = _box(HALL_BAR_LEN + 0.4, 0.10, 1.3)
+	hall_bar_plate.material_override = _unshaded(Color(0.10, 0.10, 0.12))
+	hall_bar_plate.position = at + Vector3(0, 0.05, 0)
+	add_child(hall_bar_plate)
 	hall_bar_fill = MeshInstance3D.new()
 	hall_bar_fill.mesh = _box(HALL_BAR_LEN, 0.12, 0.95)
 	hall_bar_fill.material_override = _unshaded(Color(0.25, 0.55, 0.95))
