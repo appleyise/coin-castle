@@ -13,6 +13,8 @@ config_version=5
 config/name="Coin Castle (가제)"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.0706, 0.0784, 0.0902, 1)
+boot_splash/image="res://art/branding/boot_splash.png"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]

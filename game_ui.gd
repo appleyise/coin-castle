@@ -268,16 +268,42 @@ func _build_menu() -> void:
 		_build_settings_page(box, _leave_settings_home)
 	else:
 		_build_stage_page(box)
-	# 화면 맨 아래 가운데에 버전 표기
+	# 화면 맨 아래 가운데: 스튜디오 로고(v0.54) + 버전 표기. 뒤 마을(회관 지붕 등)과 섞이지 않게 반투명 어두운 알약 바탕
+	var pill := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(UI_INK, 0.55)
+	sb.set_corner_radius_all(22)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	pill.add_theme_stylebox_override("panel", sb)
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(row)
+	if ResourceLoader.exists(STUDIO_LOGO):
+		var logo := TextureRect.new()
+		logo.texture = load(STUDIO_LOGO)
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		logo.custom_minimum_size = Vector2(107, 40)   # 그림 비율 8:3
+		logo.modulate = Color(1, 1, 1, 0.8)            # 버전 글자와 같은 흐림
+		logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(logo)
 	var ver := _make_label(_version(), 22, Color(1, 1, 1, 0.8))
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	ver.offset_top = -64
-	ver.offset_bottom = -24
+	ver.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# 버전 글자를 5번 누르면 테스트용 "전부 열기" 버튼이 나타난다
 	ver.mouse_filter = Control.MOUSE_FILTER_STOP
 	ver.gui_input.connect(_on_version_tap)
-	menu_layer.add_child(ver)
+	row.add_child(ver)
+	menu_layer.add_child(pill)
+	pill.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
+	pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pill.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pill.position.y -= 20
 
 
 ## 홈 화면 뒤 배경 (v0.50): 보고 있는 월드의 첫 스테이지 마을을 위에서 내려다본다.
