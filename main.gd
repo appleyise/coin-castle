@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.48"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.49"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -119,7 +119,7 @@ func _ready() -> void:
 				plots.remove_at(i)
 
 
-## UI 아이콘 그림 만들기 (v0.48). 탑·건물은 실제 모형을 찍고, 나머지는 2D로 그려 art/icons/*.png로 저장한 뒤 끝낸다.
+## UI 아이콘 그림 만들기 (v0.48). 전부 2D로 그려(v0.49부터 탑도 기호) art/icons/*.png로 저장한 뒤 끝낸다.
 ## 창이 떠야 그림이 나온다(--headless 안 됨). 사용: $G --path . -- --stage=1-1 --make-icons
 ## 그림을 바꾸려면 여기를 고치고 다시 돌린 뒤, 새 PNG를 가져오게 $G --headless --path . --import
 func _make_icons() -> void:
@@ -127,83 +127,32 @@ func _make_icons() -> void:
 	hud_layer.visible = false
 	var dir := ProjectSettings.globalize_path(ICON_DIR)
 	DirAccess.make_dir_recursive_absolute(dir)
-	# 3D: 탑 종류마다 1단계 모형(납작해서 작게 줄여도 알아보기 쉽다), 병영·집·회관은 KayKit 건물
-	var models := {}
+	# v0.49: 전부 코드로 그린다. 탑은 동그라미(탑 색) 안에 기호(TOWERS의 icon). 모형을 찍은 그림은 작게 줄이면 알아보기 어려웠다
+	var keys: Array = ICON_2D.duplicate()
 	for type in Data.TOWERS:
-		var info: Dictionary = Data.TOWERS[type]
-		if info.has("body"):
-			var mi := MeshInstance3D.new()
-			mi.mesh = _tower_mesh(type, 1)
-			mi.material_override = _tower_mat(type, 1)
-			models["tower_" + type] = mi
-		else:
-			models["tower_" + type] = _village_model(str(info.building), 2.6)
-	models["house"] = _village_model(HOUSE_MODELS[0], 2.6)
-	models["hall"] = _village_model(HALL_MODEL, 2.6)
-	for key in models:
-		await _shoot_model(models[key], dir + str(key) + ".png")
-	# 2D: 코인·보석·별·강화·공속·전체 공격·처치·적 체력·시간
-	for key in ICON_2D:
+		keys.append("tower_" + type)
+	for key in keys:
 		await _shoot_2d(str(key), dir + str(key) + ".png")
 	print("ICONS saved ", dir)
 	get_tree().quit()
 
 
-## 모형 하나를 투명 배경에 비스듬히 위에서 찍는다 (자기만의 3D 세계라 맵이 안 비친다)
-func _shoot_model(model: Node3D, path: String) -> void:
-	var vp := SubViewport.new()
-	vp.size = Vector2i(ICON_PX, ICON_PX)
-	vp.own_world_3d = true
-	vp.transparent_bg = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(vp)
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_CLEAR_COLOR
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color(1, 1, 1)
-	env.environment.ambient_light_energy = 0.55
-	vp.add_child(env)
-	var sun_l := DirectionalLight3D.new()
-	sun_l.rotation_degrees = Vector3(-50, -35, 0)
-	sun_l.light_energy = 1.1
-	vp.add_child(sun_l)
-	vp.add_child(model)
-	# 모형 크기에 맞춰 직교 카메라(원근 없음)의 화면 크기를 정한다
-	var box := AABB()
-	var first := true
-	for mi in model.find_children("*", "MeshInstance3D", true, false) + ([model] if model is MeshInstance3D else []):
-		var m := mi as MeshInstance3D
-		var b := m.global_transform * m.mesh.get_aabb() if m.is_inside_tree() else m.mesh.get_aabb()
-		box = b if first else box.merge(b)
-		first = false
-	var cam3 := Camera3D.new()
-	cam3.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam3.size = maxf(box.size.y, maxf(box.size.x, box.size.z)) * 1.15
-	vp.add_child(cam3)
-	var c := box.get_center()
-	cam3.position = c + Vector3(0, 0.8, 1.0).normalized() * 20.0
-	cam3.look_at(c)
-	cam3.current = true
-	for i in 3:
-		await RenderingServer.frame_post_draw
-	vp.get_texture().get_image().save_png(path)
-	vp.queue_free()
-
-
 ## 2D 아이콘 하나를 그려 저장한다. 모양은 _draw_icon
 func _shoot_2d(key: String, path: String) -> void:
 	var vp := SubViewport.new()
-	vp.size = Vector2i(ICON_PX, ICON_PX)
+	vp.size = Vector2i(ICON_PX, ICON_PX) * 4   # 4배로 그려 줄인다 (테두리를 매끄럽게. 모바일 렌더러는 2D MSAA가 없다)
 	vp.transparent_bg = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(vp)
 	var n := Node2D.new()
+	n.scale = Vector2(4, 4)
 	n.draw.connect(_draw_icon.bind(n, key))
 	vp.add_child(n)
 	for i in 3:
 		await RenderingServer.frame_post_draw
-	vp.get_texture().get_image().save_png(path)
+	var img := vp.get_texture().get_image()
+	img.resize(ICON_PX, ICON_PX, Image.INTERPOLATE_LANCZOS)
+	img.save_png(path)
 	vp.queue_free()
 
 
@@ -212,12 +161,31 @@ func _draw_icon(n: Node2D, key: String) -> void:
 	var s := float(ICON_PX)
 	var c := Vector2(s, s) * 0.5
 	var ink := Color(0.08, 0.06, 0.04)
+	if key.begins_with("tower_"):   # 탑: 탑 색 동그라미 + 기호
+		var info: Dictionary = Data.TOWERS[key.substr(6)]
+		n.draw_circle(c, s * 0.46, ink)
+		n.draw_circle(c, s * 0.41, Color(info.color).darkened(0.2))
+		n.draw_arc(c, s * 0.37, 0, TAU, 48, Color(1, 1, 1, 0.25), s * 0.03)
+		n.draw_set_transform_matrix(Transform2D(0.0, c))
+		_draw_symbol(n, str(info.icon), s, ink)
+		n.draw_set_transform_matrix(Transform2D.IDENTITY)
+		return
 	match key:
-		"coin":
-			n.draw_circle(c, s * 0.42, ink)
-			n.draw_circle(c, s * 0.37, Color(0.93, 0.66, 0.12))
-			n.draw_circle(c, s * 0.29, Color(1.0, 0.82, 0.25))
-			n.draw_circle(c + Vector2(-s * 0.09, -s * 0.1), s * 0.07, Color(1.0, 0.95, 0.7))
+		"coin":   # 두께가 보이는 금화: 옆면 → 앞면 → 안쪽 테 → 왕관 무늬 → 반짝임
+			var face := c + Vector2(0, -s * 0.02)
+			n.draw_circle(c + Vector2(0, s * 0.02), s * 0.45, ink)
+			n.draw_circle(c + Vector2(0, s * 0.045), s * 0.395, Color(0.70, 0.42, 0.06))
+			n.draw_circle(face, s * 0.395, Color(1.0, 0.78, 0.18))
+			n.draw_arc(face, s * 0.30, 0, TAU, 48, Color(0.86, 0.56, 0.08), s * 0.04)
+			var crown := PackedVector2Array()
+			for v in [[-0.15, 0.1], [-0.17, -0.1], [-0.075, -0.01], [0.0, -0.15], [0.075, -0.01], [0.17, -0.1], [0.15, 0.1]]:
+				crown.append(face + Vector2(v[0], v[1]) * s)
+			var shadow := PackedVector2Array()
+			for v in crown:
+				shadow.append(v + Vector2(s * 0.012, s * 0.018))
+			n.draw_colored_polygon(shadow, Color(0.72, 0.44, 0.05))
+			n.draw_colored_polygon(crown, Color(1.0, 0.9, 0.45))
+			n.draw_arc(face, s * 0.345, deg_to_rad(195), deg_to_rad(250), 16, Color(1, 1, 0.9, 0.9), s * 0.035)
 		"gem":
 			var g := PackedVector2Array([c + Vector2(0, -s * 0.4), c + Vector2(s * 0.36, -s * 0.08), c + Vector2(0, s * 0.42), c + Vector2(-s * 0.36, -s * 0.08)])
 			n.draw_colored_polygon(_grow(g, c, s * 0.05), ink)
@@ -266,6 +234,94 @@ func _draw_icon(n: Node2D, key: String) -> void:
 			n.draw_line(c, c + Vector2(0, -s * 0.25), ink, s * 0.06)
 			n.draw_line(c, c + Vector2(s * 0.17, 0), ink, s * 0.06)
 			n.draw_circle(c, s * 0.05, ink)
+		"hall":   # 성 (회관): 양쪽 망루 + 가운데 건물 + 파란 지붕 + 문
+			var stone := Color(0.82, 0.82, 0.86)
+			var parts := [Rect2(-0.40, -0.18, 0.22, 0.56), Rect2(0.18, -0.18, 0.22, 0.56), Rect2(-0.20, 0.0, 0.40, 0.38),
+					Rect2(-0.40, -0.26, 0.06, 0.1), Rect2(-0.24, -0.26, 0.06, 0.1), Rect2(0.18, -0.26, 0.06, 0.1), Rect2(0.34, -0.26, 0.06, 0.1)]
+			var roof := PackedVector2Array([c + Vector2(-0.16, 0.02) * s, c + Vector2(0, -0.40) * s, c + Vector2(0.16, 0.02) * s])
+			for r in parts:
+				n.draw_rect(Rect2(c + (r.position - Vector2(0.035, 0.035)) * s, (r.size + Vector2(0.07, 0.07)) * s), ink)
+			n.draw_colored_polygon(_grow(roof, c + Vector2(0, -0.12) * s, s * 0.05), ink)
+			for r in parts:
+				n.draw_rect(Rect2(c + r.position * s, r.size * s), stone)
+			n.draw_colored_polygon(roof, Color(0.3, 0.5, 0.95))
+			n.draw_rect(Rect2(c + Vector2(-0.08, 0.16) * s, Vector2(0.16, 0.22) * s), Color(0.45, 0.28, 0.15))
+		"house":   # 집: 빨간 지붕 + 벽 + 문
+			var roof := PackedVector2Array([c + Vector2(-0.40, 0.0) * s, c + Vector2(0, -0.36) * s, c + Vector2(0.40, 0.0) * s])
+			var wall := Rect2(c + Vector2(-0.28, -0.04) * s, Vector2(0.56, 0.40) * s)
+			n.draw_rect(wall.grow(s * 0.04), ink)
+			n.draw_colored_polygon(_grow(roof, c + Vector2(0, -0.12) * s, s * 0.06), ink)
+			n.draw_rect(wall, Color(0.96, 0.88, 0.70))
+			n.draw_colored_polygon(roof, Color(0.85, 0.3, 0.2))
+			n.draw_rect(Rect2(c + Vector2(-0.08, 0.14) * s, Vector2(0.16, 0.22) * s), Color(0.5, 0.3, 0.15))
+
+
+## 탑 아이콘 안의 기호. 가운데가 (0, 0), 한 변 s. 기호 이름은 stages.gd TOWERS의 icon
+func _draw_symbol(n: Node2D, sym: String, s: float, ink: Color) -> void:
+	var white := Color(1, 1, 1)
+	var pts := func(list: Array) -> PackedVector2Array:
+		var p := PackedVector2Array()
+		for v in list:
+			p.append(Vector2(v[0], v[1]) * s)
+		return p
+	match sym:
+		"arrow":   # 비스듬한 화살
+			n.draw_set_transform_matrix(Transform2D(PI / 4.0, Vector2(s, s) * 0.5))
+			n.draw_rect(Rect2(-0.03 * s, -0.14 * s, 0.06 * s, 0.42 * s), white)
+			n.draw_colored_polygon(pts.call([[0, -0.33], [0.12, -0.12], [-0.12, -0.12]]), white)
+			n.draw_colored_polygon(pts.call([[-0.03, 0.14], [-0.13, 0.22], [-0.13, 0.32], [-0.03, 0.24]]), Color(1.0, 0.55, 0.5))
+			n.draw_colored_polygon(pts.call([[0.03, 0.14], [0.13, 0.22], [0.13, 0.32], [0.03, 0.24]]), Color(1.0, 0.55, 0.5))
+		"bomb":   # 심지 달린 포탄
+			n.draw_line(Vector2(0.1, -0.12) * s, Vector2(0.2, -0.24) * s, Color(0.75, 0.6, 0.4), 0.05 * s)
+			n.draw_colored_polygon(_star_points(Vector2(0.22, -0.26) * s, 0.1 * s, 0.04 * s), Color(1.0, 0.85, 0.3))
+			n.draw_circle(Vector2(-0.03, 0.05) * s, 0.24 * s, white)
+			n.draw_circle(Vector2(-0.03, 0.05) * s, 0.2 * s, Color(0.12, 0.12, 0.15))
+			n.draw_circle(Vector2(-0.1, -0.02) * s, 0.05 * s, Color(1, 1, 1, 0.7))
+		"flame":   # 불꽃: 바깥 주황 + 안쪽 노랑
+			var outer: Array = [[0, -0.33], [0.1, -0.17], [0.2, -0.03], [0.22, 0.12], [0.14, 0.25], [0, 0.29], [-0.14, 0.25], [-0.22, 0.12], [-0.19, -0.05], [-0.1, 0.03], [-0.07, -0.15]]
+			n.draw_colored_polygon(pts.call(outer), Color(1.0, 0.82, 0.25))
+			var inner: Array = []
+			for v in outer:
+				inner.append([v[0] * 0.55, 0.12 + (v[1] - 0.12) * 0.55])
+			n.draw_colored_polygon(pts.call(inner), Color(1.0, 0.98, 0.8))
+		"snow":   # 눈꽃: 6갈래 + 가지
+			for i in 6:
+				var a := i * PI / 3.0 - PI / 2.0
+				var d := Vector2(cos(a), sin(a))
+				n.draw_line(Vector2.ZERO, d * 0.3 * s, white, 0.055 * s)
+				var m := d * 0.18 * s
+				for side in [-1.0, 1.0]:
+					n.draw_line(m, m + d.rotated(side * PI / 3.0) * 0.09 * s, white, 0.045 * s)
+			n.draw_circle(Vector2.ZERO, 0.06 * s, white)
+		"rock":   # 날아가는 바위 + 뒤쪽 바람 줄
+			for k in 3:
+				var y := (-0.02 + k * 0.1) * s
+				n.draw_line(Vector2(-0.32 * s + k * 0.03 * s, y + 0.08 * s), Vector2(-0.12 * s, y), Color(1, 1, 1, 0.8), 0.04 * s)
+			var rock: PackedVector2Array = pts.call([[0.02, -0.12], [0.16, -0.2], [0.28, -0.08], [0.27, 0.1], [0.13, 0.2], [-0.03, 0.12], [-0.06, -0.02]])
+			n.draw_colored_polygon(_grow(rock, Vector2(0.11, -0.02) * s, 0.04 * s), ink)
+			n.draw_colored_polygon(rock, Color(0.82, 0.78, 0.72))
+			n.draw_line(Vector2(0.1, -0.08) * s, Vector2(0.17, 0.04) * s, Color(0.55, 0.5, 0.45), 0.03 * s)
+		"bolt":   # 번개
+			var bolt: PackedVector2Array = pts.call([[0.07, -0.33], [-0.17, 0.04], [-0.01, 0.04], [-0.09, 0.33], [0.18, -0.07], [0.02, -0.07], [0.12, -0.33]])
+			n.draw_colored_polygon(bolt, Color(1.0, 0.93, 0.35))
+		"bag":   # 돈주머니: 둥근 몸통 + 끈으로 묶은 목 + 벌어진 윗부분 + 동전 무늬
+			var cloth := Color(0.88, 0.66, 0.38)
+			var body := Vector2(0, 0.1) * s
+			var top: PackedVector2Array = pts.call([[-0.07, -0.13], [-0.18, -0.28], [-0.05, -0.23], [0, -0.29], [0.05, -0.23], [0.18, -0.28], [0.07, -0.13]])
+			var neck := Rect2(Vector2(-0.09, -0.14) * s, Vector2(0.18, 0.12) * s)
+			n.draw_circle(body, 0.255 * s, ink)
+			n.draw_colored_polygon(_grow(top, Vector2(0, -0.2) * s, 0.04 * s), ink)
+			n.draw_rect(neck.grow(0.035 * s), ink)
+			n.draw_circle(body, 0.215 * s, cloth)
+			n.draw_rect(neck, cloth)
+			n.draw_colored_polygon(top, cloth)
+			n.draw_rect(Rect2(Vector2(-0.11, -0.13) * s, Vector2(0.22, 0.05) * s), Color(0.55, 0.3, 0.12))
+			n.draw_circle(body + Vector2(0, 0.02) * s, 0.1 * s, Color(0.7, 0.45, 0.08))
+			n.draw_circle(body + Vector2(0, 0.01) * s, 0.085 * s, Color(1.0, 0.82, 0.22))
+		"shield":   # 방패 + 금빛 V 띠 (빨간 십자는 적십자 표장이라 쓰지 않는다)
+			var sh: PackedVector2Array = pts.call([[-0.22, -0.26], [0.22, -0.26], [0.22, 0.02], [0.14, 0.18], [0, 0.3], [-0.14, 0.18], [-0.22, 0.02]])
+			n.draw_colored_polygon(sh, white)
+			n.draw_colored_polygon(pts.call([[-0.22, -0.12], [0, 0.06], [0.22, -0.12], [0.22, 0.0], [0, 0.18], [-0.22, 0.0]]), Color(1.0, 0.78, 0.2))
 
 
 func _star_points(c: Vector2, r_out: float, r_in: float) -> PackedVector2Array:

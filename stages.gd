@@ -27,9 +27,10 @@ extends RefCounted
 # 겉모양 (Kenney Tower Defense Kit 조각, art/kenney/): body = "round"(둥근 탑) / "square"(네모 탑). 아래부터 bottom, (단계 - 1)개의 middle, crown 조각들을 쌓는다.
 #           crown = 맨 위에 차례로 얹는 조각 이름들(무기·지붕·수정). 조각의 띠 색(원래 빨강·보라)은 color로 칠한다.
 #           body 대신 building = KayKit 건물 하나(art/kaykit/village/, 병영). 단계가 오르면 커지기만 한다
+# icon = 칸·HUD에 쓰는 기호 그림 이름 (main.gd _draw_symbol: arrow·bomb·flame·snow·rock·bolt·bag·shield). 동그라미 바탕은 color
 const TOWERS := {
 	"arrow": {
-		"label": "화살", "color": Color(0.30, 0.45, 0.85),
+		"label": "화살", "icon": "arrow", "color": Color(0.30, 0.45, 0.85),
 		"reach": 9.0, "interval": 0.8, "interval_step": 0.1,
 		"blast": 1.2, "damage": 1, "boss_mult": 3,
 		"fly": 0.30, "arc": 2.2, "shot_size": 1.0,
@@ -37,7 +38,7 @@ const TOWERS := {
 		"body": "round", "crown": ["tower-round-top-a", "weapon-ballista"],
 	},
 	"cannon": {   # 느리지만 넓게 터진다. 줄을 뭉텅이로 지운다
-		"label": "대포", "color": Color(0.25, 0.25, 0.30),
+		"label": "대포", "icon": "bomb", "color": Color(0.25, 0.25, 0.30),
 		"reach": 11.0, "interval": 1.9, "interval_step": 0.2,
 		"blast": 2.6, "damage": 2, "boss_mult": 1,
 		"fly": 0.50, "arc": 4.0, "shot_size": 0.45,
@@ -46,7 +47,7 @@ const TOWERS := {
 		"body": "square", "crown": ["tower-square-top-a", "weapon-cannon"],
 	},
 	"fire": {     # 떨어진 자리에 불바닥이 남아 지나가는 적을 계속 태운다
-		"label": "화염", "color": Color(1.0, 0.45, 0.10),
+		"label": "화염", "icon": "flame", "color": Color(1.0, 0.45, 0.10),
 		"reach": 8.0, "interval": 2.6, "interval_step": 0.2,
 		"blast": 2.0, "damage": 1, "boss_mult": 1,
 		"fly": 0.45, "arc": 3.0, "shot_size": 0.38,
@@ -54,7 +55,7 @@ const TOWERS := {
 		"body": "round", "crown": ["tower-round-roof-a"],
 	},
 	"frost": {    # 피해는 약하지만 맞은 적을 2.5초간 느리게 한다
-		"label": "얼음", "color": Color(0.45, 0.85, 1.0),
+		"label": "얼음", "icon": "snow", "color": Color(0.45, 0.85, 1.0),
 		"reach": 8.0, "interval": 1.4, "interval_step": 0.1,
 		"blast": 2.4, "damage": 1, "boss_mult": 1,
 		"fly": 0.35, "arc": 2.0, "shot_size": 0.32,
@@ -63,7 +64,7 @@ const TOWERS := {
 		"body": "round", "crown": ["tower-round-top-a", "tower-round-crystals"],
 	},
 	"catapult": { # 월드 3. 사거리가 아주 길고 크게 터진다. 거인·보스를 먼저 노린다
-		"label": "투석기", "color": Color(0.55, 0.42, 0.30),
+		"label": "투석기", "icon": "rock", "color": Color(0.55, 0.42, 0.30),
 		"reach": 16.0, "interval": 3.2, "interval_step": 0.3,
 		"blast": 3.2, "damage": 3, "boss_mult": 2,
 		"fly": 0.90, "arc": 7.0, "shot_size": 0.70,
@@ -72,21 +73,21 @@ const TOWERS := {
 		"body": "square", "crown": ["tower-square-top-a", "weapon-catapult"],
 	},
 	"lightning": { # 월드 4. 탄이 없다. 사거리 안의 가까운 적 (chain + 단계 - 1)마리를 한 번에 지진다
-		"label": "번개", "color": Color(0.70, 0.60, 1.0),
+		"label": "번개", "icon": "bolt", "color": Color(0.70, 0.60, 1.0),
 		"reach": 9.0, "interval": 1.8, "interval_step": 0.15,
 		"blast": 0.0, "damage": 1, "boss_mult": 2, "chain": 3,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "chain",
 		"body": "square", "crown": ["tower-square-top-a", "tower-round-crystals"],
 	},
 	"treasury": { # 월드 5. 쏘지 않는다. interval초마다 발밑에 코인 (coins + 단계 - 1)개를 떨군다
-		"label": "금고", "color": Color(1.0, 0.80, 0.20),
+		"label": "금고", "icon": "bag", "color": Color(1.0, 0.80, 0.20),
 		"reach": 0.0, "interval": 6.0, "interval_step": 0.0,
 		"blast": 0.0, "damage": 0, "boss_mult": 1, "coins": 3,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "coins",
 		"body": "square", "crown": ["tower-square-roof-a"],
 	},
 	"barracks": { # 쏘지 않는다. 파란 병사가 나와서 근처 적과 직접 싸운다 (단계마다 3명)
-		"label": "병영", "color": Color(0.20, 0.45, 0.95),
+		"label": "병영", "icon": "shield", "color": Color(0.20, 0.45, 0.95),
 		"reach": 8.0, "interval": 0.0, "interval_step": 0.0,
 		"blast": 0.0, "damage": 1, "boss_mult": 2,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "soldiers",

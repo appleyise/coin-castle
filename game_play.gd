@@ -783,9 +783,8 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	tile.position.y = 0.05
 	root.add_child(tile)
 	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x. 아이콘 둘과 숫자를 x로 나란히 놓는다
-	var big := 1.6 if (icon_key.begins_with("tower_") or icon_key == "house") else 1.0   # 모형 아이콘은 그림 안에서 좁으니 크게
-	root.add_child(_plot_icon(icon_key, PLOT_ICON_SIZE * big, Vector3(-0.95 - 0.25 * (big - 1.0), label_y + 0.2 * (big - 1.0), 0)))
-	root.add_child(_plot_icon("coin", PLOT_ICON_SIZE * 0.6, Vector3(-0.1, label_y, 0)))
+	root.add_child(_plot_icon(icon_key, PLOT_ICON_SIZE, Vector3(-1.05, label_y, 0)))
+	root.add_child(_plot_icon("coin", PLOT_ICON_SIZE * 0.65, Vector3(-0.12, label_y, 0)))
 	var label := Label3D.new()
 	label.text = str(cost)
 	label.font = font
@@ -796,7 +795,7 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.position = Vector3(0.25, label_y, 0)
+	label.position = Vector3(0.36, label_y, 0)
 	root.add_child(label)
 	plots.append({
 		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,

@@ -13,11 +13,10 @@
 | `sounds/sfx/` (impactPunch_medium·impactSoft_heavy·impactWood_heavy 각 5개) | 때리는 소리·터지는 소리·짓는 소리 (v0.40) | Kenney (www.kenney.nl), Impact Sounds | CC0 1.0, 원문 `sounds/LICENSE-Kenney-Impact.txt` | 2026-12-04 |
 | `sounds/sfx/drawKnife1~3.ogg`, `metalClick.ogg`, `handleCoins.ogg` | 탑이 쏘는 소리 (v0.40), 코인 줍는 소리·칸에 코인 내는 소리 (v0.43) | Kenney (www.kenney.nl), RPG Audio | CC0 1.0, 원문 `sounds/LICENSE-Kenney-RPG.txt` | 2026-12-04 |
 | `sounds/sfx/jingles_NES03.ogg`, `jingles_NES00.ogg` | 클리어·실패 징글 (v0.42) | Kenney (www.kenney.nl), Music Jingles | CC0 1.0, 원문 `sounds/LICENSE-Kenney-Jingles.txt` | 2026-12-04 |
-| `art/icons/` (탑·병영·집·회관 아이콘) | 칸·HUD 아이콘 (v0.48) | 위 Kenney Tower Defense Kit·KayKit Medieval Hexagon 모형을 게임 안에서 찍은 그림(코인·보석·별 등 나머지 아이콘은 코드로 직접 그림) | CC0 1.0 (원본 모형과 같음) | 2026-12-05 |
 | `sounds/music/battle.mp3` | 판 음악 (v0.40) | RandomMind, "Medieval Battle" (OpenGameArt) | CC0 1.0, 출처 `sounds/LICENSE-music.txt` | 2026-12-04 |
 | `sounds/music/kings_feast.mp3` | 홈 화면 음악 (v0.40) | RandomMind, "King's Feast" (OpenGameArt) | CC0 1.0, 출처 `sounds/LICENSE-music.txt` | 2026-12-04 |
 
 - OFL: 게임에 넣어 팔아도 된다. 글꼴 파일만 따로 팔면 안 되고, 고쳐서 내놓을 때는 이름을 바꿔야 한다. 라이선스 전문을 같이 둔다.
 - 소리는 전부 위 파일이다. 코드로 만든 소리는 파일을 못 읽을 때만 대신 울린다.
 - CC0: 출처 표기 의무가 없고 팔아도 된다. 두 제작자 모두 표기를 "부탁"하므로 만든 사람들 화면에 이름을 넣는다.
-- 위 모형 말고(쫄몹·병사·땅·길 등)는 코드로 조립한 기본 도형이라 바깥 파일이 없다.
+- 위 모형 말고(쫄몹·병사·땅·길 등)는 코드로 조립한 기본 도형이라 바깥 파일이 없다. UI 아이콘(`art/icons/`, v0.48~)도 코드로 직접 그린 것이다(`main.gd` `--make-icons`).
