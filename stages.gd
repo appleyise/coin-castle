@@ -130,15 +130,16 @@ const UNITS := {
 # ───────────── 영구 강화 (보석으로 산다) ─────────────
 # 판이 끝날 때마다 보석을 받고, 홈 화면의 "강화"에서 쓴다. 강화는 모든 스테이지에 적용된다.
 # label  표시 이름,  short  결과 화면에 쓰는 짧은 이름,  per  한 단계당 오르는 양,  unit  표시 단위,  costs  단계별 가격 (개수 = 최대 단계)
+# icon  강화 화면·결과 화면의 아이콘 (art/icons/의 이름. up_* 는 main.gd _draw_icon에서 그린다, v0.53)
 const UPGRADES := {
-	"start_coins": {"label": "시작 코인", "short": "코인", "per": 10.0, "unit": "개", "costs": [10, 20, 35, 55, 80]},
-	"hall_hp":     {"label": "회관 체력", "short": "체력", "per": 10.0, "unit": "", "costs": [15, 30, 50, 75, 105]},
-	"king_hits":   {"label": "한 번에 베는 적", "short": "베기", "per": 1.0, "unit": "마리", "costs": [40, 80, 130, 190]},
-	"king_speed":  {"label": "왕 이동 속도", "short": "이동", "per": 0.6, "unit": "m/s", "costs": [10, 25, 45, 70]},
-	"pay_speed":   {"label": "칸 결제 속도", "short": "결제", "per": 25.0, "unit": "%", "costs": [10, 25, 45, 70]},
-	"knights":     {"label": "기사", "short": "기사", "per": 1.0, "unit": "명", "costs": [50, 100, 160, 230]},
+	"start_coins": {"label": "시작 코인", "short": "코인", "icon": "coin", "per": 10.0, "unit": "개", "costs": [10, 20, 35, 55, 80]},
+	"hall_hp":     {"label": "회관 체력", "short": "체력", "icon": "hall", "per": 10.0, "unit": "", "costs": [15, 30, 50, 75, 105]},
+	"king_hits":   {"label": "한 번에 베는 적", "short": "베기", "icon": "up_hits", "per": 1.0, "unit": "마리", "costs": [40, 80, 130, 190]},
+	"king_speed":  {"label": "왕 이동 속도", "short": "이동", "icon": "up_speed", "per": 0.6, "unit": "m/s", "costs": [10, 25, 45, 70]},
+	"pay_speed":   {"label": "칸 결제 속도", "short": "결제", "icon": "up_pay", "per": 25.0, "unit": "%", "costs": [10, 25, 45, 70]},
+	"knights":     {"label": "기사", "short": "기사", "icon": "up_knight", "per": 1.0, "unit": "명", "costs": [50, 100, 160, 230]},
 	# v0.45: 코인이 끌려오는 범위(기본 1.6m). v0.13까지의 "자석"(5m, 사실상 자동 수집이라 뺐다)보다 훨씬 좁게 둔다
-	"coin_reach":  {"label": "코인 끌어오기", "short": "자석", "per": 0.4, "unit": "m", "costs": [15, 30, 50, 75]},
+	"coin_reach":  {"label": "코인 끌어오기", "short": "자석", "icon": "up_magnet", "per": 0.4, "unit": "m", "costs": [15, 30, 50, 75]},
 }
 # v0.13까지 있던 "코인 자석 범위" 강화의 가격. 옛 저장 파일을 불러올 때 쓴 보석을 돌려준다.
 const REMOVED_MAGNET_COSTS := [10, 25, 45, 70]

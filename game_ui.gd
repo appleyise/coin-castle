@@ -63,6 +63,34 @@ func _button_rich(b: Button, bbcode: String, size: int, color := UI_TEXT) -> voi
 	b.add_child(l)
 
 
+## 버튼 안에 왼쪽 맞춘 글과 오른쪽 맞춘 글을 함께 얹는다 (강화 줄, v0.53)
+func _button_two_sides(b: Button, left: String, right: String, size: int) -> void:
+	b.text = ""
+	for side in [["left", left], ["right", right]]:
+		var l := _make_rich(size, UI_TEXT)
+		l.fit_content = false
+		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		l.offset_left = 18
+		l.offset_right = -22
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_constant_override("outline_size", 0)
+		l.text = "[%s]%s[/%s]" % [side[0], side[1], side[0]]
+		if b.disabled:
+			l.modulate.a = 0.45
+		b.add_child(l)
+
+
+## 강화 단계 점: 올린 만큼 금색, 남은 만큼 흐리게
+func _pips(level: int, top: int, size: int) -> String:
+	var t := _icon("pip")
+	if t == null:
+		return "%d/%d" % [level, top]
+	var s := ""
+	for i in top:
+		s += "[img=%dx%d color=#%s]%s[/img]" % [size, size, UI_GOLD.to_html() if i < level else "ffffff50", t.resource_path]
+	return s
+
+
 func _make_circle(diameter: float, color: Color) -> Panel:
 	var p := Panel.new()
 	var sb := StyleBoxFlat.new()
@@ -515,26 +543,28 @@ func _round_icon_button(icon_key: String, caption: String, on_press: Callable) -
 func _build_upgrade_page(box: VBoxContainer) -> void:
 	box.add_child(_centered_label("강화", 56, Color(1.0, 0.86, 0.25)))
 	box.add_child(_centered_rich("%s %d" % [_img("gem", 36), gems], 30, Color(0.75, 0.9, 1.0)))
-	box.add_child(_centered_label("모든 스테이지에 적용됩니다", 22, Color(1, 1, 1)))
+	# v0.53: 한 줄 = 왼쪽 [아이콘 이름 단계 점] + 오른쪽 [지금 효과  보석 가격]. 다 올리면 가격 대신 점이 전부 금색
 	for key in Data.UPGRADES:
 		var u: Dictionary = Data.UPGRADES[key]
 		var level: int = upgrades.get(key, 0)
 		var costs: Array = u.costs
 		var now := "+%s%s" % [_fmt_amount(float(u.per) * level), u.unit]
-		var text := ""
+		var right := "[color=#%s]%s[/color]" % [Color(UI_TEXT, 0.7).to_html(), now]
 		var disabled := true
-		if level >= costs.size():
-			text = "%s %s  (최대)" % [u.label, now]
-		else:
+		if level < costs.size():
 			var cost: int = costs[level]
-			var after := "+%s%s" % [_fmt_amount(float(u.per) * (level + 1)), u.unit]
-			text = "%s %s → %s   %s%d" % [u.label, now, after, _img("gem", 30), cost]
+			right += "    %s%d" % [_img("gem", 30), cost]
 			disabled = gems < cost
-		var b := _make_button("", _buy_upgrade.bind(key), disabled)
-		_button_rich(b, text, 26)
+		var maxed := level >= costs.size()
+		var b := _make_button("", _buy_upgrade.bind(key), disabled and not maxed)
+		b.custom_minimum_size = Vector2(600, 84)
+		_button_two_sides(b, "%s %s  %s" % [_img(str(u.icon), 52), u.short, _pips(level, costs.size(), 22)], right, 28)
+		if maxed:   # 다 올린 줄은 "보석 모자람"(회색)과 헷갈리지 않게 크림색 그대로 두고 누르지만 못하게
+			b.disabled = true
+			b.add_theme_stylebox_override("disabled", _ui_box(UI_CREAM, 18, UI_DEPTH))
 		box.add_child(b)
 	var spent := _spent_gems()
-	var refund_text := "정말 되돌릴까요? 한 번 더 누르세요" if refund_armed else "강화 되돌리기 (%s%d 돌려받기)" % [_img("gem", 26), spent]
+	var refund_text := "한 번 더 누르면 되돌립니다" if refund_armed else "되돌리기  %s%d" % [_img("gem", 26), spent]
 	var rb := _make_button("", _refund_upgrades, spent == 0)
 	_button_rich(rb, refund_text, 24, Color(0.8, 0.15, 0.1) if refund_armed else UI_TEXT)
 	box.add_child(rb)
@@ -542,14 +572,13 @@ func _build_upgrade_page(box: VBoxContainer) -> void:
 
 
 ## 결과 화면 아래에 붙는 이번 판의 강화 단계. 준기님이 결과 화면을 찍어 보내면 어떤 강화로 깼는지 바로 알 수 있게.
-## 예: "강화 (보석 520 투자)\n코인 2/5 · 체력 1/5 · 베기 4/4\n이동 2/4 · 결제 0/4 · 기사 0/4"
+## v0.53: 이름 대신 강화 화면과 같은 아이콘. 예: "강화 [보석]520" / "[코인]2/5  [회관]1/5  [베기]4/4  [이동]2/4" / "[결제]0/4  [기사]0/4  [자석]0/4"
 func _upgrade_summary() -> String:
 	var parts: Array = []
 	for key in Data.UPGRADES:
-		var name := str(Data.UPGRADES[key].get("short", Data.UPGRADES[key].label))
-		parts.append("%s %d/%d" % [name, int(upgrades.get(key, 0)), Data.UPGRADES[key].costs.size()])
+		parts.append("%s%d/%d" % [_img(str(Data.UPGRADES[key].icon), 26), int(upgrades.get(key, 0)), Data.UPGRADES[key].costs.size()])
 	var half := ceili(parts.size() / 2.0)
-	return "강화 (보석 %d 투자)\n%s\n%s" % [_spent_gems(), " · ".join(parts.slice(0, half)), " · ".join(parts.slice(half))]
+	return "강화 %s%d\n%s\n%s" % [_img("gem", 24), _spent_gems(), "   ".join(parts.slice(0, half)), "   ".join(parts.slice(half))]
 
 
 ## 이긴 판의 별: 남은 회관 체력 비율로 1~3개 (기준은 stages.gd의 STAR_HP_RATIOS)
@@ -617,12 +646,12 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	col.add_child(_centered_label(str(r.title), 44, Color(1.0, 0.86, 0.25) if won else Color(1.0, 0.55, 0.45)))
 	if int(r.get("stars", -1)) >= 0:
 		col.add_child(_centered_rich(_star_icons(int(r.stars), 80), 72, Color(1.0, 0.82, 0.2)))
-	col.add_child(_centered_label(str(r.stats), 28, Color(0.9, 0.9, 0.9)))
+	col.add_child(_centered_rich(str(r.stats), 32, Color(0.95, 0.95, 0.95)))
 	col.add_child(_gap(8))
 	col.add_child(_centered_rich("%s +%d" % [_img("gem", 56), int(r.earned)], 48, Color(0.6, 0.85, 1.0)))
 	var notes: Array = r.get("notes", [])
 	if not notes.is_empty():
-		col.add_child(_centered_label(" · ".join(notes), 22, Color(0.7, 0.75, 0.8)))
+		col.add_child(_centered_rich("   ".join(notes), 24, Color(0.8, 0.85, 0.9)))
 	if str(r.get("news", "")) != "":
 		col.add_child(_gap(4))
 		col.add_child(_centered_label(str(r.news), 26, Color(1.0, 0.9, 0.55)))
@@ -646,7 +675,7 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	col.add_child(_make_button("스테이지 선택", _go_menu, false))
 	# 이번 판의 강화 단계: 준기님이 결과 화면을 찍어 보내면 어떤 강화로 했는지 알 수 있게 (작게)
 	col.add_child(_gap(4))
-	col.add_child(_centered_label(_upgrade_summary(), 20, Color(0.86, 0.78, 0.66)))
+	col.add_child(_centered_rich(_upgrade_summary(), 22, Color(0.86, 0.78, 0.66)))
 
 
 ## 결과 화면의 빈 줄 (높이 px)
@@ -729,8 +758,8 @@ func _upgrade_hint() -> String:
 			continue
 		var cost := int(costs[level])
 		if gems >= cost:
-			return "추천: 강화 '%s' (%s%d)" % [Data.UPGRADES[key].label, _img("gem", 28), cost]
-		return "보석 %d개 더 모으면 강화 '%s'" % [cost - gems, Data.UPGRADES[key].label]
+			return "추천 강화  %s %s  %s%d" % [_img(str(Data.UPGRADES[key].icon), 36), Data.UPGRADES[key].short, _img("gem", 28), cost]
+		return "%s%d 더 모으면  %s %s" % [_img("gem", 28), cost - gems, _img(str(Data.UPGRADES[key].icon), 36), Data.UPGRADES[key].short]
 	return ""
 
 
@@ -889,7 +918,7 @@ func _end_tutorial() -> void:
 
 # ───────────── 소리 켜고 끄기 · 숨긴 버튼 ─────────────
 func _sound_text() -> String:
-	return "소리: 켜짐" if sound_on else "소리: 꺼짐"
+	return "소리 켬" if sound_on else "소리 끔"   # 켜짐·꺼짐은 버튼 색(초록·회색)으로도 보인다
 
 
 ## 모든 소리가 지나가는 통로(0번 = Master)를 통째로 막는다. 설정은 저장 파일에 남는다.
@@ -1015,7 +1044,7 @@ func _style_toggle(b: Button, on: bool) -> void:
 
 
 func _shadow_text() -> String:
-	return "그림자: 켜짐" if shadows_on else "그림자: 꺼짐"
+	return "그림자 켬" if shadows_on else "그림자 끔"
 
 
 ## 그림자를 끄면 그리기 명령이 거의 절반으로 준다 (폰에서 버벅일 때)
@@ -1027,7 +1056,7 @@ func _toggle_shadows() -> void:
 
 
 func _power_text() -> String:
-	return "절전: 켜짐" if power_save else "절전: 꺼짐"
+	return "절전 켬" if power_save else "절전 끔"
 
 
 ## 절전 켜고 끄기 (v0.34). 폰이 뜨거울 때 켠다: 화면을 1초에 30번만 그린다 (게임 속도는 그대로)

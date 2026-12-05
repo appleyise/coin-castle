@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.52"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.53"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -292,6 +292,56 @@ func _draw_icon(n: Node2D, key: String) -> void:
 			n.draw_rect(wall, Color(0.96, 0.88, 0.70))
 			n.draw_colored_polygon(roof, Color(0.85, 0.3, 0.2))
 			n.draw_rect(Rect2(c + Vector2(-0.08, 0.14) * s, Vector2(0.16, 0.22) * s), Color(0.5, 0.3, 0.15))
+		"pip":   # 강화 단계 점: 흰 동그라미 (bbcode color로 금색·흐린 색을 입힌다)
+			n.draw_circle(c, s * 0.42, ink)
+			n.draw_circle(c, s * 0.30, Color(1, 1, 1))
+	if key.begins_with("up_"):   # 왕 강화 (v0.53): 파란 동그라미(파랑 = 우리 편) + 흰 기호
+		n.draw_circle(c, s * 0.46, ink)
+		n.draw_circle(c, s * 0.41, Color(0.26, 0.48, 0.88))
+		n.draw_arc(c, s * 0.37, 0, TAU, 48, Color(1, 1, 1, 0.25), s * 0.03)
+		n.draw_set_transform_matrix(Transform2D(0.0, c))
+		_draw_up_symbol(n, key.substr(3), s, ink)
+		n.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## 왕 강화 아이콘 안의 기호. 가운데가 (0, 0), 한 변 s
+func _draw_up_symbol(n: Node2D, sym: String, s: float, ink: Color) -> void:
+	var white := Color(1, 1, 1)
+	var pts := func(list: Array) -> PackedVector2Array:
+		var p := PackedVector2Array()
+		for v in list:
+			p.append(Vector2(v[0], v[1]) * s)
+		return p
+	match sym:
+		"hits":   # 한 번에 여러 마리: 칼 + 휘두른 자국
+			n.draw_arc(Vector2(0.02, 0.04) * s, 0.27 * s, deg_to_rad(190), deg_to_rad(330), 24, Color(1, 1, 1, 0.55), 0.06 * s)
+			n.draw_set_transform_matrix(Transform2D(PI / 4.0, Vector2(s, s) * 0.5 + Vector2(0.02, 0.06) * s))
+			n.draw_colored_polygon(pts.call([[-0.05, 0.06], [-0.05, -0.2], [0, -0.27], [0.05, -0.2], [0.05, 0.06]]), white)
+			n.draw_rect(Rect2(Vector2(-0.13, 0.05) * s, Vector2(0.26, 0.06) * s), Color(1, 0.85, 0.4))
+			n.draw_rect(Rect2(Vector2(-0.035, 0.11) * s, Vector2(0.07, 0.14) * s), Color(0.55, 0.32, 0.15))
+		"speed":   # 이동 속도: 장화 + 뒤쪽 바람 줄
+			for k in 3:
+				var y := -0.12 + k * 0.12
+				n.draw_line(Vector2(-0.33, y) * s, Vector2(-0.17, y) * s, Color(1, 1, 1, 0.8), 0.045 * s)
+			n.draw_colored_polygon(pts.call([[-0.08, -0.27], [0.1, -0.27], [0.1, 0.04], [0.3, 0.11], [0.3, 0.25], [-0.08, 0.25]]), white)
+			n.draw_rect(Rect2(Vector2(-0.08, -0.2) * s, Vector2(0.18, 0.05) * s), Color(0.55, 0.32, 0.15))
+		"pay":   # 결제 속도: 아래 화살표 + 금화 (칸에 돈이 빨리 들어간다)
+			n.draw_circle(Vector2(0, 0.15) * s, 0.17 * s, ink)
+			n.draw_circle(Vector2(0, 0.15) * s, 0.13 * s, Color(1.0, 0.78, 0.18))
+			n.draw_rect(Rect2(Vector2(-0.045, -0.32) * s, Vector2(0.09, 0.17) * s), white)
+			n.draw_colored_polygon(pts.call([[-0.14, -0.16], [0.14, -0.16], [0, -0.03]]), white)
+		"knight":   # 기사: 투구 + 빨간 깃털
+			n.draw_colored_polygon(pts.call([[0.0, -0.2], [0.08, -0.34], [0.2, -0.3], [0.1, -0.18]]), Color(0.9, 0.3, 0.25))
+			n.draw_circle(Vector2(0, -0.04) * s, 0.2 * s, white)
+			n.draw_rect(Rect2(Vector2(-0.2, -0.04) * s, Vector2(0.4, 0.3) * s), white)
+			n.draw_rect(Rect2(Vector2(-0.15, 0.03) * s, Vector2(0.3, 0.055) * s), ink)
+			n.draw_rect(Rect2(Vector2(-0.025, 0.03) * s, Vector2(0.05, 0.17) * s), ink)
+		"magnet":   # 코인 끌어오기: 말굽자석 (빨간 몸 + 흰 끝)
+			var red := Color(0.92, 0.28, 0.25)
+			n.draw_arc(Vector2(0, 0.02) * s, 0.17 * s, 0.0, PI, 24, red, 0.13 * s)
+			for dx in [-0.235, 0.105]:
+				n.draw_rect(Rect2(Vector2(dx, -0.18) * s, Vector2(0.13, 0.2) * s), red)
+				n.draw_rect(Rect2(Vector2(dx, -0.29) * s, Vector2(0.13, 0.11) * s), white)
 
 
 ## 탑 아이콘 안의 기호. 가운데가 (0, 0), 한 변 s. 기호 이름은 stages.gd TOWERS의 icon
@@ -844,12 +894,12 @@ func _end_game(won: bool) -> void:
 		earned += star_gems
 		r.title = "어려움 클리어!"
 		r.stars = got
-		r.stats = "처치 %d · 남은 회관 체력 %d" % [kills, hall_hp]
-		r.notes.append("어려움 2배")
+		r.stats = "%s %d     %s %d" % [_img("kills", 34), kills, _img("hall", 36), hall_hp]
+		r.notes.append("어려움 x2")
 		if first_clear:
-			r.notes.append("첫 클리어 2배")
+			r.notes.append("첫 클리어 x2")
 		if star_gems > 0:
-			r.notes.append("새 별 +%d" % star_gems)
+			r.notes.append("%s +%d" % [_img("star", 24), star_gems])
 	elif won:
 		var first_clear := current_stage >= cleared
 		earned = _gem_reward(current_stage, first_clear)
@@ -861,11 +911,11 @@ func _end_game(won: bool) -> void:
 		earned += star_gems
 		r.title = "버텨냈습니다!"
 		r.stars = got
-		r.stats = "처치 %d · 남은 회관 체력 %d" % [kills, hall_hp]
+		r.stats = "%s %d     %s %d" % [_img("kills", 34), kills, _img("hall", 36), hall_hp]
 		if first_clear:
-			r.notes.append("첫 클리어 2배")
+			r.notes.append("첫 클리어 x2")
 		if star_gems > 0:
-			r.notes.append("새 별 +%d" % star_gems)
+			r.notes.append("%s +%d" % [_img("star", 24), star_gems])
 		if has_next:
 			var nxt := str(Data.STAGES[current_stage + 1]["new"])
 			if nxt != "":
@@ -877,7 +927,7 @@ func _end_game(won: bool) -> void:
 		var best := int(endless_best.get(current_stage, 0))
 		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * minf(elapsed / float(stage.time), ENDLESS_GEM_CAP))
 		r.title = "끝없는 판 · %d초 버팀" % secs
-		r.stats = "처치 %d" % kills
+		r.stats = "%s %d" % [_img("kills", 34), kills]
 		if secs > best:
 			r.news = "새 기록!" + ((" (전 기록 %d초)" % best) if best > 0 else "")
 			endless_best[current_stage] = secs
@@ -886,11 +936,11 @@ func _end_game(won: bool) -> void:
 	else:
 		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (Data.HARD_GEM_MULT if hard else 1.0))
 		r.title = "마을 회관이 무너졌습니다"
-		r.stats = "%d초 버팀 · 처치 %d" % [int(elapsed), kills]
+		r.stats = "%s %d초     %s %d" % [_img("time", 32), int(elapsed), _img("kills", 34), kills]
 	if houses_built > 0:
 		var house_gems := roundi(earned * HOUSE_GEM_BONUS * houses_built)
 		earned += house_gems
-		r.notes.append("집 %d채 +%d" % [houses_built, house_gems])
+		r.notes.append("%s %d +%d" % [_img("house", 24), houses_built, house_gems])
 	r.earned = earned
 	gems += earned
 	if not won and not endless:

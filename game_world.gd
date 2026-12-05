@@ -488,7 +488,7 @@ func _update_hall_bar() -> void:
 	hall_bar_fill.position.x = left + HALL_BAR_LEN * r * 0.5
 	var mat := hall_bar_fill.material_override as StandardMaterial3D
 	mat.albedo_color = Color(0.25, 0.55, 0.95) if r > 0.3 else Color(0.90, 0.25, 0.20)
-	lbl_hall.text = "회관 %d" % hall_hp
+	lbl_hall.text = str(hall_hp)   # v0.53: "회관" 글자 없이 숫자만 (회관 바로 옆이라 무엇인지 보인다)
 
 
 ## 길·칸·회관을 피해서 나무와 바위를 흩뿌린다. 스테이지마다 같은 배치가 나오도록 스테이지 번호를 씨앗으로 쓴다.
