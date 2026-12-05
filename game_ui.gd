@@ -258,7 +258,7 @@ func _build_menu_scene() -> void:
 	var keep := current_stage
 	current_stage = menu_world * Data.STAGES_PER_WORLD   # 월드 색(_theme)과 나무 배치 씨앗
 	stage = Data.STAGES[current_stage].duplicate()
-	_build_shared_resources()
+	# 적·코인·병사 묶음(_build_shared_resources)은 판에서만 쓰니 만들지 않는다 (v0.52, 홈 들어올 때 가볍게)
 	_build_lanes()
 	_build_world()
 	current_stage = keep
@@ -267,8 +267,8 @@ func _build_menu_scene() -> void:
 	var path: PackedVector3Array = lanes[0].pts
 	var hall_pos := path[path.size() - 1]
 	cam.fov = 60.0
-	cam.position = hall_pos + Vector3(0, 26, 6)   # 회관이 화면 아래쪽(버튼 뒤)에 오게, 길이 위로 뻗어 보이게
-	cam.look_at(hall_pos + Vector3(0, 0, -16))
+	cam.position = hall_pos + MENU_CAM_FROM
+	cam.look_at(hall_pos + MENU_CAM_AT)
 
 
 func _show_menu_page(page: String, world: int) -> void:
@@ -471,10 +471,10 @@ func _stage_card(i: int) -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
 	card.add_child(col)
-	var name := _make_rich(34, UI_TEXT)
-	name.add_theme_constant_override("outline_size", 0)
-	name.text = "[center]%s  %s[/center]" % [_stage_id(i), Data.STAGES[i].name] if i < Data.STAGES.size() else "[center]준비 중[/center]"
-	col.add_child(name)
+	var title_lbl := _make_rich(34, UI_TEXT)
+	title_lbl.add_theme_constant_override("outline_size", 0)
+	title_lbl.text = "[center]%s  %s[/center]" % [_stage_id(i), Data.STAGES[i].name] if i < Data.STAGES.size() else "[center]준비 중[/center]"
+	col.add_child(title_lbl)
 	var line := ""
 	var what := str(Data.STAGES[i]["new"]) if i < Data.STAGES.size() else ""
 	if not _stage_playable(i):
@@ -737,6 +737,7 @@ func _upgrade_hint() -> String:
 func _go_upgrades() -> void:
 	get_tree().paused = false
 	show_menu = true
+	menu_pick = -1
 	menu_page = "upgrades"
 	menu_world = current_stage / Data.STAGES_PER_WORLD
 	get_tree().reload_current_scene()
@@ -769,19 +770,27 @@ func _new_is_tower(what: String) -> bool:
 
 
 func _update_hud() -> void:
-	lbl_coins.text = "[right]%s %d[/right]" % [_img("coin", 44), coins]
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)
 	_update_hall_bar()
 	# 큰 줄: 스테이지 · 회관 · 시간. 작은 줄: 판 안 강화 · 처치 · 적 체력 (준기님이 결과 사진을 보낼 때 같이 찍힌다)
 	# v0.48: 낱말 대신 아이콘 + 숫자 (회관 = 성, 시간 = 시계, 탑 +n = 칼, 공속 = 빨리 감기, 처치 = 해골, 적 체력 = 하트)
-	lbl_info.text = "%s%s   %s %d   %s %d" % [
-			"어려움 " if hard else "", _stage_id(current_stage), _img("hall", 40), hall_hp,
-			_img("time", 28), int(elapsed) if endless else maxi(0, int(float(stage.time) - elapsed))]
-	lbl_info.add_theme_color_override("default_color", Color(1, 1, 1) if hall_hp * 10 > hall_max * 3 else Color(1.0, 0.5, 0.4))
-	var sub := "%s +%d   %s +%d%%   %s %d   %s %d" % [_img("attack", 22), tower_bonus, _img("rate", 22), roundi(RATE_STEP * 100.0 * rate_bonus),
-			_img("kills", 22), kills, _img("enemy_hp", 22), _hp_level()]
+	# v0.52: 숫자가 하나라도 바뀐 프레임에만 글을 다시 넣는다 (글을 넣으면 아이콘 글을 다시 해석하고 다시 배치한다)
+	var secs := int(elapsed) if endless else maxi(0, int(float(stage.time) - elapsed))
+	var now := [coins, hall_hp, secs, tower_bonus, roundi(RATE_STEP * 100.0 * rate_bonus), kills, _hp_level(), towers.size()]
+	if now == hud_last:
+		return
+	var warn := hall_hp * 10 <= hall_max * 3
+	if hud_last.is_empty() or warn != (int(hud_last[1]) * 10 <= hall_max * 3):
+		lbl_info.add_theme_color_override("default_color", Color(1.0, 0.5, 0.4) if warn else Color(1, 1, 1))
+	hud_last = now
+	if hud_img.is_empty():   # 아이콘 글은 한 번만 만든다
+		for k in [["coin", 44], ["hall", 40], ["time", 28], ["attack", 22], ["rate", 22], ["kills", 22], ["enemy_hp", 22], [HUD_TOWER_ICON, 22]]:
+			hud_img[k[0]] = _img(str(k[0]), int(k[1]))
+	lbl_coins.text = "[right]%s %d[/right]" % [hud_img.coin, coins]
+	lbl_info.text = "%s%s   %s %d   %s %d" % ["어려움 " if hard else "", _stage_id(current_stage), hud_img.hall, hall_hp, hud_img.time, secs]
+	var sub := "%s +%d   %s +%d%%   %s %d   %s %d" % [hud_img.attack, tower_bonus, hud_img.rate, now[4], hud_img.kills, kills, hud_img.enemy_hp, now[6]]
 	if rules.has("max_towers"):
-		sub = "%s %d/%d   " % [_img("tower_arrow", 22), towers.size(), int(rules.max_towers)] + sub
+		sub = "%s %d/%d   " % [hud_img[HUD_TOWER_ICON], towers.size(), int(rules.max_towers)] + sub
 	lbl_info_sub.text = sub
 
 

@@ -157,7 +157,8 @@ func _start_music(file: String) -> void:
 		music.bus = BUS_MUSIC
 		music.process_mode = Node.PROCESS_MODE_ALWAYS   # 일시정지 중에도 흐른다 (설정 화면에서 음악 크기를 들으며 맞추게, v0.44)
 	music.stream = s
-	music.play()
+	music.play(music_at if file == music_file else 0.0)
+	music_file = file
 
 
 func _build_sounds() -> void:

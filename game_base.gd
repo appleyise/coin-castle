@@ -221,6 +221,9 @@ const UI_TEXT := Color(0.26, 0.16, 0.07)     # 밝은 버튼 위 글자
 const UI_BORDER := 4                          # 테두리 두께(px)
 const UI_DEPTH := 7                           # 버튼 아래 두께(px). 누르면 2
 const HUD_PILL := Color(0.05, 0.04, 0.03, 0.5)  # 판 화면 글자 받침 (반투명 어두운 알약)
+const MENU_CAM_FROM := Vector3(0, 26, 6)    # 홈 화면 배경 카메라 자리 (회관 기준). 회관이 화면 아래쪽 버튼 뒤에 온다
+const MENU_CAM_AT := Vector3(0, 0, -16)     # 카메라가 보는 곳 (회관 기준, 길이 위로 뻗어 보이게)
+const HUD_TOWER_ICON := "tower_arrow"       # HUD "탑 n/최대" 칸의 아이콘 (어려움 판 탑 개수 제한)
 const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
 const MUSIC_STAGE := "battle.mp3"       # 판 음악
 const MUSIC_DB := -16.0                 # 음악 볼륨(dB). 효과음보다 작게
@@ -425,6 +428,8 @@ var snd_shoot: AudioStreamPlayer
 var snd_win: AudioStreamPlayer     # 클리어 징글
 var snd_lose: AudioStreamPlayer    # 실패 징글
 var music: AudioStreamPlayer       # 배경 음악 (v0.40). 홈은 MUSIC_HOME, 판은 MUSIC_STAGE
+static var music_file := ""        # 지금 흐르는 곡 파일 이름. 장면을 다시 읽어도 같은 곡이면 이어서 튼다 (v0.52, 홈에서 월드 바꿀 때)
+static var music_at := 0.0         # 장면을 떠날 때의 재생 위치(초)
 var sound_on := true              # 소리 켜짐 여부. 저장 파일 [settings] sound
 var music_volume := 1.0           # 음악 크기 0~1 (v0.44, 설정 화면). 저장 파일 [settings] music_volume
 var sfx_volume := 1.0             # 효과음 크기 0~1 (v0.44). 저장 파일 [settings] sfx_volume
@@ -454,6 +459,8 @@ var tut_label: Label
 var tut_arrow: Polygon2D           # 지을 칸을 가리키는 화살표 (보스 아이템 화살표와 같은 것)
 var tut_finger: Panel              # 끄는 손가락 흉내 (좌우로 움직이는 동그라미)
 var btn_speed: Button           # 판 안의 배속 버튼 (x1 / x2)
+var hud_last: Array = []          # 지난번 HUD에 쓴 숫자들 (바뀔 때만 다시 쓰려고, v0.52)
+var hud_img := {}                 # HUD 아이콘 글 ([img]...) 한 번 만들어 둔다
 var perf := {"frames": 0, "sum_ms": 0.0, "max_ms": 0.0, "frame_sum": 0.0, "frame_n": 0, "last": 0, "enemies": 0, "coins": 0, "draws": 0, "nodes": 0}   # --perf 측정값
 
 

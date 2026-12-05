@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.51"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.52"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -699,6 +699,7 @@ func _start_stage(index: int) -> void:
 func _go_menu() -> void:
 	get_tree().paused = false
 	show_menu = true
+	menu_pick = -1   # 홈에 오면 이 월드에서 다음에 할 판을 다시 저절로 고른다 (v0.52)
 	menu_page = "stages"
 	menu_world = current_stage / Data.STAGES_PER_WORLD
 	get_tree().reload_current_scene()
@@ -917,3 +918,8 @@ func _total_tower_levels() -> int:
 	for t in towers:
 		n += int(t.level)
 	return n
+
+
+## 장면을 떠날 때(판 시작·홈 이동·월드 바꾸기) 음악 위치를 적어 둔다. 다음 장면이 같은 곡이면 이어서 튼다 (v0.52)
+func _exit_tree() -> void:
+	music_at = music.get_playback_position() if music != null and music.playing else 0.0
