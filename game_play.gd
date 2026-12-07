@@ -67,7 +67,7 @@ func _bot_goal() -> Vector3:
 			front = i
 	if front != -1:
 		return enemies[front].pos
-	return stage.king
+	return _king_start(stage)
 
 
 func _king_attack(delta: float) -> void:
@@ -467,7 +467,7 @@ func _priority_in_range(from: Vector3, max_range: float, what: String) -> int:
 # ───────────── 코인 ─────────────
 func _drop_coin(pos: Vector3) -> void:
 	if coin_list.size() >= MAX_COINS_ON_GROUND:
-		coin_list.pop_front()   # 줍지 않고 내버려 둔 코인은 오래된 것부터 사라진다
+		_absorb_oldest_coin()
 	coin_serial += 1
 	coin_list.append({
 		"pos": Vector3(pos.x, 0.5, pos.z),
@@ -476,7 +476,35 @@ func _drop_coin(pos: Vector3) -> void:
 		"age": 0.0,
 		"basis": Basis(Vector3.UP, coin_serial * 1.7),   # 코인마다 다른 각도에서 돌기 시작한다
 		"jit": Vector3(cos(coin_serial * 2.4), 0.0, sin(coin_serial * 2.4)) * 0.13,   # 무더기 안에서 살짝 어긋나게 (난수를 쓰지 않는다)
+		"tier": 0,
+		"value": 1,
 	})
+
+
+## 바닥 코인이 MAX_COINS_ON_GROUND개로 꽉 차면 가장 오래된 코인을 없애되, 그 값은 COIN_ABSORB_RANGE 안의 가장 가까운
+## 바닥 코인에 더한다 (v0.57, 그 전엔 그냥 사라졌다). 값이 단계 기준을 넘으면 그 코인이 큰 코인으로 바뀐다.
+func _absorb_oldest_coin() -> void:
+	var old: Dictionary = coin_list.pop_front()
+	var best: Variant = null
+	var best_d := COIN_ABSORB_RANGE * COIN_ABSORB_RANGE
+	for c in coin_list:
+		if c.landed:
+			var d: float = old.pos.distance_squared_to(c.pos)
+			if d < best_d:
+				best_d = d
+				best = c
+	if best == null:
+		return   # 가까이에 코인이 없으면 그냥 사라진다
+	best.value += old.value
+	best.tier = _coin_tier(best.value)
+
+
+## 코인 값 -> COIN_TIERS 번호 (값이 그 단계의 value 이상인 가장 큰 단계)
+func _coin_tier(value: int) -> int:
+	var t := 0
+	while t + 1 < COIN_TIERS.size() and value >= int(COIN_TIERS[t + 1].value):
+		t += 1
+	return t
 
 
 # ───────────── 보스 아이템 (모래시계·횃불) ─────────────
@@ -677,11 +705,23 @@ func _rate_pos(s: Dictionary) -> Vector3:
 	return Vector3(2.0 * hall_pos.x - s.star.x, 0.0, s.star.z)
 
 
+## 왕 시작 자리 (v0.57): 스테이지마다 적던 "king" 대신 모든 판 회관 옆 같은 자리. 판마다 다르면 칸 위에서 시작하는 일이 생겼다.
+func _king_start(s: Dictionary) -> Vector3:
+	var pts: Array = s.lanes[0].pts
+	return pts[pts.size() - 1] + KING_START_OFFSET
+
+
 func _update_coins(delta: float) -> void:
 	var target := king.position + Vector3(0, 0.8, 0)
 	var drawn := 0    # 날아가거나 끌려오는 코인 (세워서 빙글 돈다)
 	var piled := 0    # 바닥에 놓인 코인 (눕혀서 쌓는다)
+	var big := 0      # 큰 코인 (합쳐진 것, 끌려올 때도 돌지 않는다)
 	pile_heights.clear()
+	coin_merge.clear()
+	coin_merge_timer -= delta
+	var check_merge := coin_merge_timer <= 0.0   # 합칠 코인 찾기는 COIN_MERGE_EVERY초마다 (매 프레임 하면 느리다)
+	if check_merge:
+		coin_merge_timer = COIN_MERGE_EVERY
 	for i in range(coin_list.size() - 1, -1, -1):
 		var c: Dictionary = coin_list[i]
 		var pos: Vector3 = c.pos
@@ -699,12 +739,13 @@ func _update_coins(delta: float) -> void:
 				pos.y = 0.25
 				c.landed = true
 			c.pos = pos
+		var tier: int = c.tier
 		var pulled := false
 		if age >= 0.25:
 			var d := pos.distance_to(target)
 			if d < COIN_PICKUP_RANGE:
 				coin_list.remove_at(i)
-				_gain_coins(1, true)
+				_gain_coins(int(c.value), true)
 				continue
 			elif d < coin_pull_range:
 				c.landed = true
@@ -717,18 +758,71 @@ func _update_coins(delta: float) -> void:
 			var cx := floori(pos.x / PILE_CELL)
 			var cz := floori(pos.z / PILE_CELL)
 			var key := cx * 4096 + cz
-			var h: int = pile_heights.get(key, 0)
-			pile_heights[key] = h + 1
+			var size: float = COIN_TIERS[tier].size
+			var h: float = pile_heights.get(key, 0.0)
+			pile_heights[key] = h + 0.09 * size
 			var jit: Vector3 = c.jit
-			pile_mm.set_instance_transform(piled, Transform3D(c.basis, Vector3(
-					(cx + 0.5) * PILE_CELL + jit.x, 0.07 + 0.09 * mini(h, PILE_MAX), (cz + 0.5) * PILE_CELL + jit.z)))
-			piled += 1
-		else:
+			var at := Vector3((cx + 0.5) * PILE_CELL + jit.x, 0.025 + 0.045 * size + minf(h, 0.09 * PILE_MAX), (cz + 0.5) * PILE_CELL + jit.z)
+			if tier == 0:
+				pile_mm.set_instance_transform(piled, Transform3D(c.basis, at))
+				piled += 1
+			else:
+				_draw_big_coin(big, c.basis, at, tier)
+				big += 1
+			if check_merge and age >= COIN_MERGE_AGE and tier < COIN_TIERS.size() - 1:
+				var mk := (floori(pos.x / COIN_MERGE_CELL) * 4096 + floori(pos.z / COIN_MERGE_CELL)) * 4 + tier
+				if not coin_merge.has(mk):
+					coin_merge[mk] = []
+				coin_merge[mk].append(c)
+		elif tier == 0:
 			coin_mm.set_instance_transform(drawn, Transform3D(c.basis, pos))
 			drawn += 1
+		else:
+			_draw_big_coin(big, c.basis, pos, tier)
+			big += 1
 	coin_mm.visible_instance_count = drawn
 	pile_mm.visible_instance_count = piled
+	big_coin_mm.visible_instance_count = big
 	coin_mat.set_shader_parameter("spin", elapsed * 5.0)   # 모든 코인이 같은 속도로 돈다 (도는 계산은 셰이더가 한다)
+	if check_merge:
+		_merge_coins()
+
+
+func _draw_big_coin(k: int, basis: Basis, at: Vector3, tier: int) -> void:
+	big_coin_mm.set_instance_transform(k, Transform3D(basis.scaled(Vector3.ONE * float(COIN_TIERS[tier].size)), at))
+	big_coin_mm.set_instance_color(k, COIN_TIERS[tier].color)
+
+
+## 큰 코인 만들기 (v0.57): 바닥을 COIN_MERGE_CELL 크기 칸으로 나눠, 한 칸에 같은 단계 코인이 COIN_MERGE_COUNT개 이상
+## 놓였으면 COIN_MERGE_COUNT개씩 한 단계 큰 코인 하나로 바꾼다. 값의 합은 같다 (1 x 10 = 10).
+## 큰 코인은 합친 코인들의 가운데 무더기 칸에 놓인다.
+func _merge_coins() -> void:
+	var made: Array = []   # 새로 만들 큰 코인 [자리, 값]
+	for mk in coin_merge:
+		var idx: Array = coin_merge[mk]   # 이 칸의 코인들. 합친 코인에는 "gone"을 적었다가 한꺼번에 지운다
+		var n := 0
+		while idx.size() - n >= COIN_MERGE_COUNT:
+			var sum := Vector3.ZERO
+			var value := 0
+			for k in COIN_MERGE_COUNT:
+				sum += idx[n + k].pos
+				value += int(idx[n + k].value)
+				idx[n + k].gone = true
+			n += COIN_MERGE_COUNT
+			var p := sum / COIN_MERGE_COUNT
+			made.append([Vector3((floori(p.x / PILE_CELL) + 0.5) * PILE_CELL, 0.25, (floori(p.z / PILE_CELL) + 0.5) * PILE_CELL), value])
+	if made.is_empty():
+		return
+	coin_list = coin_list.filter(func(c): return not c.has("gone"))
+	for m in made:
+		coin_serial += 1
+		coin_list.append({
+			"pos": m[0], "vel": Vector3.ZERO, "landed": true, "age": COIN_MERGE_AGE,
+			"basis": Basis(Vector3.UP, coin_serial * 1.7),
+			"jit": Vector3.ZERO, "tier": _coin_tier(m[1]), "value": m[1],
+		})
+		var t := _coin_tier(m[1])
+		_spawn_flash(m[0] + Vector3(0, 0.3, 0), 0.9 * float(COIN_TIERS[t].size), COIN_TIERS[t].color, true)
 
 
 func _gain_coins(n: int, with_sound: bool) -> void:

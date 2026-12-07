@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.56"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.57"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -107,6 +107,12 @@ func _ready() -> void:
 		_build_icon()
 	if "--make-icons" in OS.get_cmdline_user_args():
 		_make_icons()
+	if "--cointest" in OS.get_cmdline_user_args():
+		# 테스트용 (v0.57): 왕 위쪽 풀밭 두 곳에 코인 15개·130개를 떨궈 큰 코인으로 합쳐지는 것을 본다
+		for k in 15:
+			_drop_coin(king.position + Vector3(-3, 0, -9))
+		for k in 130:
+			_drop_coin(king.position + Vector3(1, 0, -13))
 	if "--droptest" in OS.get_cmdline_user_args():
 		# 테스트용: 화면 안(왕 옆)과 화면 밖(적이 나오는 곳)에 아이템을 하나씩 떨구고, 회관 체력을 깎아둔다
 		_drop_pickup(king.position + Vector3(3, 0, -4), "hourglass")
@@ -647,6 +653,13 @@ func _validate_stages() -> void:
 				problems += 1
 			if best < 2.8:
 				print("  %s: %s 칸이 길과 %.1f밖에 안 떨어져 있다" % [_stage_id(si), spot[0], best])
+				problems += 1
+		# 왕 시작 자리가 칸(탑·별·공속·집) 위면 시작하자마자 코인이 빠져나간다 (v0.57, 준기님 폰에서 겪음)
+		var ks := _king_start(s)
+		for spot in spots + hs.map(func(h): return ["house", Vector2(h.x, h.z)]):
+			var kd: float = Vector2(ks.x, ks.z).distance_to(spot[1])
+			if kd < KING_START_CLEAR:
+				print("  %s: 왕 시작 자리가 %s 칸과 %.1f밖에 안 떨어져 있다 (%.1f 이상)" % [_stage_id(si), spot[0], kd, KING_START_CLEAR])
 				problems += 1
 		for i in spots.size():
 			for j in range(i + 1, spots.size()):

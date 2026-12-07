@@ -348,6 +348,10 @@ func _build_shared_resources() -> void:
 	coin_mat.shader.code = COIN_SHADER
 	coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, coin_mat, false, false)
 	pile_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, mat_coin, false, false)
+	var big_mat := _mat(Color(1, 1, 1))   # 큰 코인: 흰 재질에 개체마다 색을 곱한다
+	big_mat.vertex_color_use_as_albedo = true
+	big_mat.vertex_color_is_srgb = true
+	big_coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, big_mat, false, true)
 	# 섬광: 공 하나를 색·크기만 바꿔 가며 그린다 (색은 묶음 안의 번호마다 따로 준다)
 	var flash_mat := _unshaded(Color(1, 1, 1))
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -508,7 +512,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 	for def in stage.plots:
 		blocked.append([Vector2(def[0], def[1]), 2.6])
 	blocked.append([Vector2(stage.star.x, stage.star.z), 2.6])
-	blocked.append([Vector2(stage.king.x, stage.king.z), 2.0])
+	blocked.append([Vector2(_king_start(stage).x, _king_start(stage).z), 2.0])
 	blocked.append([Vector2(hall_pos.x, hall_pos.z + 2.5), 6.0])
 	var lo := bounds_min - Vector3(14, 0, 14)
 	var hi := bounds_max + Vector3(14, 0, 10)
@@ -801,7 +805,7 @@ func _decor_mesh(file: String, height: float) -> ArrayMesh:
 
 func _build_king() -> void:
 	king = Node3D.new()
-	king.position = stage.king
+	king.position = _king_start(stage)
 	add_child(king)
 	# 왕 모형: KayKit 기사(망토, 오른손 칼) + 투구 대신 금관. 앞이 +z (이동 방향을 본다)
 	var gold := Color(1.0, 0.80, 0.15)

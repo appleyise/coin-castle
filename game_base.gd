@@ -120,6 +120,8 @@ const BOSS_HALL_DAMAGE := 25
 const BOSS_COINS := 30
 
 const PLOT_MAX_FROM_PATH := 4.6   # 탑 칸은 길 중심에서 이 거리 안에 둔다 (v0.45, 배치 검사가 본다. 멀면 탑이 길 끝만 겨우 닿는다)
+const KING_START_CLEAR := 3.0     # 왕 시작 자리는 모든 칸(탑·별·공속·집)에서 이만큼 떨어진다 (배치 검사가 본다)
+const KING_START_OFFSET := Vector3(-4, 0, 3.5)   # 왕 시작 자리 = 길 끝에서 이만큼, 회관 왼쪽 옆 (v0.57, 모든 판 같은 자리. 회관 바로 앞은 지붕에 가리고 1-1~1-4 첫 탑 칸과 겹친다)
 const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 끌려온다 (직접 걸어가서 먹는다). 강화 전 값, 실제로는 coin_pull_range
 const COIN_PICKUP_RANGE := 0.8
 const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인이 사라진다
@@ -178,6 +180,19 @@ const ARROW_EDGE := 56.0           # 아이템 화살표가 화면 가장자리�
 # ───────────── 한꺼번에 그리기용 ─────────────
 const PILE_CELL := 0.8             # 코인 무더기: 바닥을 이 크기 칸으로 나눠 같은 칸의 코인을 위로 쌓는다
 const PILE_MAX := 30               # 한 무더기에 쌓이는 높이 한도(개). 넘는 코인은 맨 위에 겹쳐 그린다
+# 큰 코인 (v0.57): 한 무더기 칸에 같은 코인이 COIN_MERGE_COUNT개 모이면 한 단계 큰 코인 하나로 합친다.
+# 땅에 코인이 너무 많아지면(최대 MAX_COINS_ON_GROUND) 오래된 것이 사라지던 것을 줄이고, 그리는 개수도 줄인다.
+# value = 주웠을 때 코인 수, color = 색(sRGB), size = 크기 배율. 0번은 보통 코인이다
+const COIN_MERGE_COUNT := 10
+const COIN_MERGE_CELL := 2.4       # 합칠 코인을 세는 바닥 칸 크기(m). 무더기 칸(PILE_CELL) 3x3
+const COIN_TIERS := [
+	{"value": 1, "color": Color(1.0, 0.80, 0.15), "size": 1.0},
+	{"value": 10, "color": Color(1.0, 0.32, 0.10), "size": 1.5},
+	{"value": 100, "color": Color(0.95, 0.35, 1.0), "size": 2.0},
+]
+const COIN_MERGE_AGE := 0.6        # 떨어진 지 이만큼 지난 코인만 합친다 (떨어지자마자 사라지면 어색하다)
+const COIN_MERGE_EVERY := 0.25    # 합칠 코인을 이 간격(초)마다 찾는다
+const COIN_ABSORB_RANGE := 8.0     # 코인이 꽉 찼을 때 가장 오래된 코인의 값을 이 거리 안 코인에 더한다(m)
 # 울타리 등급: 양쪽 탑의 단계 중 낮은 쪽을 따른다 (1단계 나무 말뚝, 2단계 돌벽, 3단계 금빛 성벽).
 # model = KayKit 조각(art/kaykit/village/), thick·height = 두께·높이(m), tint = 모형 색에 곱하는 색, post = 회관 울타리 모서리 기둥 색
 const FENCE_STYLES := [
@@ -355,7 +370,7 @@ var bounds_max := Vector3.ZERO
 var lanes: Array = []      # {pts, len, rights, yaws, total, open_at, mult, timer, announced, rows}
 var enemies: Array = []    # {lane, dist, seg, pos, scale, hp, max_hp, side, phase, flash, slow, speed, boss, dead, kind, ki, unit, big, turns, hp_mult, shape, node, label}
                            # pos·scale이 화면에 그려지는 자리와 크기다. node와 label은 보스만 가진다 (쫄몹은 노드가 없다)
-var coin_list: Array = []  # {pos, vel, landed, age, basis}
+var coin_list: Array = []  # {pos, vel, landed, age, basis, jit, tier, value}  value = 주우면 얻는 코인 수, tier = 그 값의 COIN_TIERS 번호(색·크기)
 
 # 한꺼번에 그리기. MultiMesh = 같은 모형 수백 개를 그리기 명령 한 번으로 그리는 묶음.
 # 적·코인·섬광·나무는 노드를 하나씩 만들지 않고, 매 프레임 "몇 번째 것은 어디에"만 적어 넣는다.
@@ -365,7 +380,10 @@ var unit_alive := PackedInt32Array()   # 이번 프레임에 종류별로 그린
 var dying: Array = []              # 쓰러지는 연출 중인 쫄몹 {ki, from, to, sc, rot, t}
 var coin_mm: MultiMesh             # 날아가는·끌려오는 코인
 var pile_mm: MultiMesh             # 바닥에 쌓인 코인
-var pile_heights := {}             # 이번 프레임에 바닥 칸마다 쌓은 코인 수 (칸 번호 -> 개수)
+var big_coin_mm: MultiMesh         # 큰 코인 (합쳐진 것). 색이 단계마다 달라 따로 그린다
+var coin_merge := {}               # 이번 프레임에 합칠 수 있는 코인 (칸·단계 -> 코인 Dictionary들)
+var coin_merge_timer := 0.0        # 다음에 합칠 코인을 찾을 때까지 남은 초
+var pile_heights := {}             # 이번 프레임에 바닥 칸마다 쌓은 높이 (칸 번호 -> m)
 var hall_fence: Node3D             # 회관 둘레 울타리 (건설 칸을 다 지으면 생긴다)
 var hall_fence_tier := 0           # 지금 회관 울타리 등급 (0 = 없음, 1 나무, 2 돌, 3 금)
 var coin_mat: ShaderMaterial
@@ -530,3 +548,5 @@ func _fmt_amount(v: float) -> String:
 @abstract func _unlock_all() -> void
 @abstract func _release_joystick() -> void
 @abstract func _save_progress() -> void
+# game_world.gd가 부르는 game_play.gd 함수 (v0.57)
+@abstract func _king_start(s: Dictionary) -> Vector3
