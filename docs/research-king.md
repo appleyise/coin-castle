@@ -41,7 +41,7 @@ KayKit 기사 모형은 그대로, 코드 수정 없이 미리보기 스크립�
 | 후보 | 라이선스 | 장점 | 걸리는 점 |
 |---|---|---|---|
 | Quaternius Modular Character Outfits - Fantasy (+ Universal Base Characters, Universal Animation Library) | CC0, 일부 무료($0) | 옷 12벌·부품 62개, 사람형 뼈대라 무료 동작 묶음을 그대로 씀. 머리가 작은 보통 비율이라 민머리 장난감 느낌이 없음 | 왕 옷은 따로 없어 기사·귀족 옷 + 우리 금관. 비율이 KayKit(큰 머리)과 달라 기사·보스와 섞이면 어색 → 기사도 같이 바꿔야 할 수 있음. 묶음이 크다(무료본 263MB) |
-| standout7 LOWPO: Fantasy Royals의 King | CC0 아님. 게임에 넣어 팔기 가능, 파일 재배포·AI 사용 금지. 무료본(값 자유)에 King·Queen·Prince | 처음부터 왕(관·망토) 모양, 아주 낮은 면 수 + 한 장 텍스처라 깔끔 | FBX만, 동작 없음(Mixamo 등으로 붙여야 함). 크레딧·라이선스 따로 관리 |
+| ~~standout7 LOWPO: Fantasy Royals의 King~~ (2026-12-07 제외: AI 사용 금지 라이선스) | CC0 아님. 게임에 넣어 팔기 가능, 파일 재배포·AI 사용 금지. 무료본(값 자유)에 King·Queen·Prince | 처음부터 왕(관·망토) 모양, 아주 낮은 면 수 + 한 장 텍스처라 깔끔 | FBX만, 동작 없음(Mixamo 등으로 붙여야 함). 크레딧·라이선스 따로 관리 |
 | 직접 만들기(Blender) | 우리 것 | 원하는 모양 그대로 | 시간. 지금 단계에선 무거움 |
 
 받는 곳: https://quaternius.itch.io/modular-character-outfits-fantasy , https://standout7.itch.io/fantasy-royals (클라우드에서는 itch.io가 막혀 준기님이 받아야 함)
