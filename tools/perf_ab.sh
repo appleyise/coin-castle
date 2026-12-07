@@ -45,7 +45,11 @@ awk '
     for (s in stages) {
       d = (fm["old" SUBSEP s] > 0) ? (fm["now" SUBSEP s] / fm["old" SUBSEP s] - 1) * 100 : 0
       mark = (d > 15) ? "  <- 지금 것이 느림" : ""
+      if (d > 15) slow++
       printf "%-5s %10s/%-6s(%+.0f%%) %10s/%-6s%s\n", s, fm["now" SUBSEP s], fm["old" SUBSEP s], d, sm["now" SUBSEP s], sm["old" SUBSEP s], mark
     }
+    # 마지막 줄은 늘 "결과:"로 시작한다 (perf_check.sh와 같이. 결과를 기다리는 쪽이 이 줄을 본다)
+    if (slow > 0) printf "결과: 지금 것이 느린 판 %d개 (코드 탓)\n", slow
+    else print "결과: 옛 버전과 비슷함 (느려졌다면 PC 탓)"
   }' "$OUT"
 rm -rf "$TMPD"
