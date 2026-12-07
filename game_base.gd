@@ -110,7 +110,11 @@ const KING_MAX_HITS := 3           # 한 번에 맞히는 쫄몹 수 (보스는 
 # 왕 공격력 = 지금 나오는 쫄몹 체력 (항상 한 방)
 
 const ENEMY_SPEED := 2.4
-const ROW_OFFSETS := [-0.75, 0.0, 0.75]  # 한 줄에 서는 자리 (길 중심에서 좌우 거리)
+# 한 줄에 서는 자리: x = 길 중심에서 좌우 거리, y = 앞뒤(음수 = 뒤).
+# v0.63에 지그재그 2열 [(-0.4,0),(0.4,-0.55),(-0.1,-1.1)]을 해 봤더니 범위 공격이 더 맞아 봇 5-5 회관 40→124로 크게 쉬워져서,
+# 월드 4~5 밸런스를 맞출 때(다른 사람 결과를 받은 뒤)까지 원래 가로 3명을 유지한다
+const ROW_SLOTS := [Vector2(-0.75, 0.0), Vector2(0.0, 0.0), Vector2(0.75, 0.0)]
+const PATH_WIDTH := 2.2            # 흙길 그림 폭(m, v0.63까지 3.0). 보기만, 판정 없음
 const MAX_ENEMIES := 500
 const SLOW_FACTOR := 0.45          # 얼음에 맞은 적의 속도 배수
 const SLOW_SECONDS := 2.5
@@ -149,6 +153,11 @@ const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 �
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
 const TOWER_STONE := [Color(0.88, 0.76, 0.64), Color(1.0, 1.0, 1.0), Color(1.0, 0.93, 0.70)]   # Kenney 탑의 돌 색에 곱하는 단계별 색 (나무빛, 돌, 금빛)
 const TOWER_ART_SCALE := 1.7       # Kenney 탑 조각 크기 배수 (조각 하나가 폭 1m)
+const TOWER_BODY_SCALE := Vector3(1.3, 0.65, 1.3)   # 탑 받침·꼭대기 조각 배율 (v0.63: 낮고 넓게, research-ad-art 모양 1번)
+const TOWER_WEAPON_SCALE := 1.7    # 꼭대기 무기 조각 배율 (탑의 정체는 무기 모양이 말한다)
+const TOWER_WEAPON_STEP := 0.2     # 단계마다 무기가 이만큼 더 커진다
+const TOWER_LEVEL_WIDEN := 0.12    # 단계마다 탑 전체가 이만큼 넓어진다 (v0.62까지 0.06 + 층 추가)
+const TOWER_LIFT_PART := 0.5       # 강화할 때 탑 높이의 이만큼이 땅 밑에서 다시 밀려 올라온다
 const TOWER_RISE_SECONDS := 0.55   # 탑을 지을 때 땅에서 솟아오르는 시간 (v0.41, 보기만. 탑은 바로 쏜다)
 const TOWER_LIFT_SECONDS := 0.35   # 강화할 때 새 층이 아래에서 밀려 올라오는 시간
 const TOWER_DUST := Color(0.78, 0.68, 0.52, 0.75)   # 지을 때 밑동에서 이는 흙먼지 색
@@ -161,6 +170,7 @@ const KING_TINT := {   # 왕 모형 부위 -> 텍스처에 곱하는 색 (v0.60)
 	"Knight_Cape": Color(0.16, 0.30, 0.85),   # 망토는 무늬를 지우고 이 색 하나로
 }
 const KING_CAPE_SCALE := 1.3
+const KNIGHT_TINT := {"Knight_Cape": Color(0.16, 0.30, 0.85)}   # 기사: 파란 망토만 (v0.63)
 const KING_GEM := Color(0.85, 0.08, 0.15)   # 금관 보석
 const BOSS_ART_SCALE := 0.42        # 보스 노드 크기(3~5.5배)에 곱해진다
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
@@ -231,10 +241,11 @@ const DECOR_GROUPS := 45           # 나무 무리·바위 수
 const DECOR_GROUP_TREES := Vector2i(5, 10)   # 무리 하나의 나무 수
 const DECOR_GROUP_SPREAD := 2.6    # 무리가 퍼지는 반지름(m)
 const DECOR_TREE_SIZE := Vector2(0.55, 0.9)   # 무리 나무 크기 배율 (전엔 혼자 선 나무 0.8~1.35)
-const DECOR_EDGE_OUT := 3.0        # 가장자리 바위를 걸어 다니는 범위에서 이만큼 바깥에
-const DECOR_EDGE_GAP := 4.5        # 가장자리 바위 간격(m)
+const DECOR_EDGE_OUT := 5.0        # 가장자리 바위를 걸어 다니는 범위에서 이만큼 바깥에
+const DECOR_EDGE_GAP := 7.0        # 가장자리 바위 간격(m)
 const DECOR_EDGE_NEAR := 10.0      # 옆 가장자리 바위는 걸어 다니는 범위 아래 끝에서 이만큼 위에서 멈춘다 (카메라 앞을 가리지 않게)
-const DECOR_EDGE_SIZE := Vector2(2.4, 4.0)   # 가장자리 바위 크기 배율
+const DECOR_ROCK_SHARE := 0.15     # 안쪽 장식 중 바위 비율 (v0.62까지 0.3)
+const DECOR_EDGE_SIZE := Vector2(3.2, 4.8)   # 가장자리 바위 크기 배율
 const HALL_WIDTH := 6.0            # 회관 모형 폭(m)
 const HALL_TURN := PI              # 회관 모형을 돌리는 각도 (문이 길 쪽 = -z를 보게)
 # 소리 (v0.40). 파일 출처는 docs/credits.md. 파일이 없으면 수식으로 만든 소리를 대신 쓴다(_sfx_player)

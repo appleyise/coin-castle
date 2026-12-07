@@ -430,7 +430,7 @@ func _build_world() -> void:
 			var b := pts[i]
 			var seg := MeshInstance3D.new()
 			var sm := BoxMesh.new()
-			sm.size = Vector3(3.0, 0.04, a.distance_to(b))
+			sm.size = Vector3(PATH_WIDTH, 0.04, a.distance_to(b))
 			seg.mesh = sm
 			seg.material_override = dirt
 			add_child(seg)
@@ -438,8 +438,8 @@ func _build_world() -> void:
 		for p in pts:
 			var joint := MeshInstance3D.new()
 			var jm := CylinderMesh.new()
-			jm.top_radius = 1.5
-			jm.bottom_radius = 1.5
+			jm.top_radius = PATH_WIDTH * 0.5
+			jm.bottom_radius = PATH_WIDTH * 0.5
 			jm.height = 0.04
 			joint.mesh = jm
 			joint.material_override = dirt
@@ -562,7 +562,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 			var size := rng.randf_range(DECOR_EDGE_SIZE.x, DECOR_EDGE_SIZE.y)
 			spots[rock].append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
 			blocked.append([p, 1.2 * size])
-	# 나머지: 나무 무리(70%)와 바위 하나(30%)
+	# 나머지: 나무 무리(85%)와 바위 하나(15%). v0.63: 바위는 크고 적게 (research-ad-art 모양 6번)
 	var lo := bounds_min - Vector3(14, 0, 14)
 	var hi := bounds_max + Vector3(14, 0, 10)
 	var groups := 0
@@ -573,7 +573,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 		if not _decor_free(p, blocked):
 			continue
 		groups += 1
-		if rng.randf() < 0.3:
+		if rng.randf() < DECOR_ROCK_SHARE:
 			var size := rng.randf_range(0.8, 1.4)
 			spots[rock].append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
 			blocked.append([p, 1.6])
@@ -621,7 +621,9 @@ const ART_KNIGHT := "res://art/kaykit/Knight.glb"
 const ART_SKELETON := "res://art/kaykit/Skeleton_Warrior.glb"
 
 ## Kenney 탑 모형: stages.gd TOWERS의 body·crown대로 조각을 아래부터 쌓아 한 덩어리(그리기 1번)로 합친다.
-## 단계가 오를수록 가운데 층이 하나씩 는다. 종류+단계마다 한 번만 만든다
+## v0.63(research-ad-art 모양 1번): 층을 쌓지 않고 받침 + 꼭대기 + 큰 무기만. 몸통은 낮고 넓게(TOWER_BODY_SCALE),
+## 무기 조각(crown의 마지막)은 크게(TOWER_WEAPON_SCALE, 단계마다 조금 더). 단계는 돌 색·넓이(_tower_grow)·무기 크기로 보인다.
+## 종류+단계마다 한 번만 만든다
 func _tower_mesh(type: String, level: int) -> ArrayMesh:
 	var key := "%s%d" % [type, level]
 	if tower_meshes.has(key):
@@ -629,22 +631,24 @@ func _tower_mesh(type: String, level: int) -> ArrayMesh:
 	var info: Dictionary = Data.TOWERS[type]
 	var body := str(info.body)
 	var parts := ["tower-%s-bottom-a" % body]
-	for k in level - 1:
-		parts.append("tower-%s-middle-a" % body)
 	parts.append_array(info.crown)
+	var weapon := parts.size() - 1 if parts.size() > 2 else -1   # 지붕만 있는 탑(무기 없음)은 키우지 않는다
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var y := 0.0
-	for p in parts:
-		var inst: Node3D = (load("res://art/kenney/%s.glb" % p) as PackedScene).instantiate()
+	for k in parts.size():
+		var inst: Node3D = (load("res://art/kenney/%s.glb" % parts[k]) as PackedScene).instantiate()
+		var size := TOWER_BODY_SCALE * TOWER_ART_SCALE
+		if k == weapon:
+			size = Vector3.ONE * TOWER_ART_SCALE * (TOWER_WEAPON_SCALE + TOWER_WEAPON_STEP * (level - 1))
 		var height := 0.0
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):
 			var m := (mi as MeshInstance3D).mesh
-			var xf := Transform3D(Basis.from_scale(Vector3.ONE * TOWER_ART_SCALE), Vector3(0, y, 0)) * _local_xf(mi, inst)
+			var xf := Transform3D(Basis.from_scale(size), Vector3(0, y, 0)) * _local_xf(mi, inst)
 			for s in m.get_surface_count():
 				st.append_from(m, s, xf)
 			height = maxf(height, m.get_aabb().end.y)
-		y += height * TOWER_ART_SCALE
+		y += height * size.y
 		inst.free()
 	var mesh := st.commit()
 	tower_meshes[key] = mesh
@@ -688,20 +692,21 @@ func _character(path: String, hide: Array, size: float) -> Node3D:
 	return model
 
 
-## 왕 색 (v0.60): 기사(회색 갑옷·투구)와 바위·탑 사이에서 왕이 한눈에 보이게 갑옷은 금빛, 망토는 진한 파랑으로 곱해 칠하고 망토를 키운다
-func _tint_king(model: Node3D) -> void:
-	for part in KING_TINT:
+## KayKit 캐릭터 부위마다 색을 곱해 칠한다 (tint = 부위 -> 색). 망토는 무늬를 지우고 그 색 하나로, cape_scale배로 키운다.
+## 왕(v0.60): 금빛 갑옷·파란 망토. 기사(v0.63): 파란 망토 (파랑 = 우리 편, 회색 기사가 해골 적처럼 보이지 않게)
+func _tint_character(model: Node3D, tint: Dictionary, cape_scale: float) -> void:
+	for part in tint:
 		var mi := model.find_child(part, true, false) as MeshInstance3D
 		if mi == null:
 			continue
 		var m := (mi.get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-		m.albedo_color = KING_TINT[part]
+		m.albedo_color = tint[part]
 		if part == "Knight_Cape":
 			m.albedo_texture = null
 		mi.material_override = m
 	var cape := model.find_child("Knight_Cape", true, false) as Node3D
 	if cape:
-		cape.scale = Vector3.ONE * KING_CAPE_SCALE
+		cape.scale = Vector3.ONE * cape_scale
 
 
 ## 캐릭터 동작 바꾸기 (같은 동작이면 그대로 둔다). 반복 동작은 loop = true
@@ -720,7 +725,8 @@ func _play_anim(model: Node3D, anim: String, loop: bool = true, speed: float = 1
 ## 노드는 예전 말 모형처럼 땅에서 0.8 위에 두고(적을 고르는 거리 계산이 그대로이게) 모형만 그만큼 내린다
 func _knight_model() -> Node3D:
 	var node := Node3D.new()
-	var model := _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "1H_Sword_Offhand", "Knight_Cape"], KNIGHT_ART_SCALE)
+	var model := _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand"], KNIGHT_ART_SCALE)   # v0.63: 칼 하나만, 방패 없음 (실루엣 단순하게)
+	_tint_character(model, KNIGHT_TINT, 1.0)
 	model.position.y = -0.8
 	node.add_child(model)
 	return node
@@ -894,7 +900,7 @@ func _build_king() -> void:
 	# 왕 모형: KayKit 기사(망토, 오른손 칼) + 투구 대신 금관. 앞이 +z (이동 방향을 본다)
 	var gold := Color(1.0, 0.80, 0.15)
 	king_model = _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand", "Knight_Helmet"], KING_ART_SCALE)
-	_tint_king(king_model)
+	_tint_character(king_model, KING_TINT, KING_CAPE_SCALE)
 	# 금관 (v0.62, research-ad-art 모양 3번): 폭은 머리의 약 0.85배, 높이는 머리의 약 0.35배, 뾰족 5개, 앞에 빨간 보석 하나
 	var crown_parts := [[_cyl(0.47, 0.44, 0.24, 16), Vector3(0, 0.12, 0), gold]]
 	for k in 5:

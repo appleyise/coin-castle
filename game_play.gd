@@ -139,8 +139,8 @@ func _build_spawn_rules() -> void:
 func _spawn_enemies(delta: float) -> void:
 	# 분열병이 쓰러진 자리에서 한 줄 (적 배열을 도는 중에 늘리지 않으려고 한 프레임 미룬다)
 	for sp in pending_splits:
-		for offset in ROW_OFFSETS:
-			_spawn_unit(sp[0], sp[2], float(sp[1]) + randf_range(-0.3, 0.3), float(offset) + randf_range(-0.15, 0.15))
+		for slot in ROW_SLOTS:
+			_spawn_unit(sp[0], sp[2], float(sp[1]) + slot.y + randf_range(-0.3, 0.3), slot.x + randf_range(-0.15, 0.15))
 	pending_splits.clear()
 	var ramp := clampf(elapsed / (float(stage.time) * 0.66), 0.0, 1.0)
 	var interval := lerpf(float(stage.row_start), float(stage.row_end), ramp)
@@ -162,8 +162,8 @@ func _spawn_enemies(delta: float) -> void:
 			for r in row_rules:
 				if elapsed >= r.from and int(lane.rows) % int(r.every) == int(r.phase):
 					kind = r.kind
-			for offset in ROW_OFFSETS:
-				_spawn_unit(lane, kind, randf_range(0.0, 0.25), float(offset) + randf_range(-0.15, 0.15))
+			for slot in ROW_SLOTS:
+				_spawn_unit(lane, kind, slot.y + randf_range(0.0, 0.25), slot.x + randf_range(-0.15, 0.15))
 	# gap초마다 열려 있는 길 하나를 골라 나오는 적 (기병 무리, 거인, 치료사)
 	if open_lanes.is_empty():
 		return
@@ -1082,9 +1082,9 @@ func _tower_dust(pos: Vector3, radius: float) -> void:
 		_spawn_flash(pos + Vector3(cos(a) * radius, 0.35, sin(a) * radius), 0.9, TOWER_DUST, false)
 
 
-## 단계가 오를 때 탑이 커지는 배수. Kenney 탑은 층이 늘어나므로 조금만 키운다
+## 단계가 오를 때 탑이 커지는 배수 (v0.63부터 Kenney 탑도 층이 늘지 않으므로 넓이로 단계를 보인다)
 func _tower_grow(t: Dictionary) -> float:
-	return 1.0 + (0.06 if t.info.has("body") else 0.2) * (t.level - 1)
+	return 1.0 + (TOWER_LEVEL_WIDEN if t.info.has("body") else 0.2) * (t.level - 1)
 
 
 ## 탄·번개가 나가는 높이 (탑 꼭대기 조금 아래)
@@ -1100,8 +1100,8 @@ func _upgrade_tower(tower: Dictionary) -> void:
 	var node: Node3D = tower.node
 	var base: MeshInstance3D = tower.base
 	if tower.info.has("body"):
-		# Kenney 탑은 층이 하나 늘고 돌 색이 바뀐다 (나무빛 -> 돌 -> 금빛). 늘어난 층만큼 땅 밑에서 밀려 올라온다
-		var old_h := (base.mesh as Mesh).get_aabb().end.y
+		# Kenney 탑은 넓어지고 무기가 커지고 돌 색이 바뀐다 (나무빛 -> 돌 -> 금빛). 높이의 절반쯤 땅 밑에서 다시 밀려 올라온다
+		var old_h := (base.mesh as Mesh).get_aabb().end.y * TOWER_LIFT_PART
 		base.mesh = _tower_mesh(tower.type, tower.level)
 		base.material_override = _tower_mat(tower.type, tower.level)
 		_tower_rise(node, base, old_h, TOWER_LIFT_SECONDS, Vector3(s, s, s))
