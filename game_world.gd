@@ -303,7 +303,7 @@ func _build_shared_resources() -> void:
 	mat_vcol = _vcol_mat(Color(1, 1, 1))
 	mesh_debris = BoxMesh.new()
 	mesh_debris.size = Vector3(0.2, 0.2, 0.2)
-	mesh_debris.material = _mat(Color(0.86, 0.16, 0.16))
+	mesh_debris.material = _mat(Color(0.72, 0.05, 0.10))
 	mesh_spark = BoxMesh.new()
 	mesh_spark.size = Vector3(0.16, 0.16, 0.16)
 	mesh_spark.material = _unshaded(Color(1.0, 0.92, 0.4))
@@ -396,8 +396,8 @@ func _build_world() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = _theme().sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(1, 1, 1)
-	env.ambient_light_energy = 0.45
+	env.ambient_light_color = AMBIENT_COLOR
+	env.ambient_light_energy = AMBIENT_ENERGY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC   # 밝은 색이 하얗게 날아가지 않게 눌러준다
 	env.tonemap_white = 2.2
 	var we := WorldEnvironment.new()
@@ -405,7 +405,7 @@ func _build_world() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = 1.1
+	sun.light_energy = SUN_ENERGY
 	sun.light_color = Color(1.0, 0.95, 0.85)   # 살짝 따뜻한 햇빛
 	sun.shadow_enabled = shadows_on                # 모형 아래 그림자 (미니어처 느낌의 절반은 그림자)
 	sun.directional_shadow_max_distance = 70.0
@@ -867,9 +867,9 @@ func _build_king() -> void:
 	torch_ring.visible = false
 	king.add_child(torch_ring)
 	# 카메라: 비스듬히 내려다본다. 적이 위에서 오니까 왕보다 조금 위쪽(-z)을 바라본다.
-	cam_base = king.position + Vector3(0, 30, 15)
+	cam_base = king.position + CAM_OFFSET
 	cam.position = cam_base
-	cam.look_at(king.position + Vector3(0, 0, -5), Vector3.UP)
+	cam.look_at(king.position + CAM_LOOK, Vector3.UP)
 
 
 

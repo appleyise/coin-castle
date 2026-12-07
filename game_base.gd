@@ -239,6 +239,15 @@ const UI_DEPTH := 7                           # 버튼 아래 두께(px). 누르
 const HUD_PILL := Color(0.05, 0.04, 0.03, 0.5)  # 판 화면 글자 받침 (반투명 어두운 알약)
 const MENU_CAM_FROM := Vector3(0, 26, 6)    # 홈 화면 배경 카메라 자리 (회관 기준). 회관이 화면 아래쪽 버튼 뒤에 온다
 const MENU_CAM_AT := Vector3(0, 0, -16)     # 카메라가 보는 곳 (회관 기준, 길이 위로 뻗어 보이게)
+# 판 카메라 (v0.58: 광고처럼 낮고 가깝게. 전에는 (0,30,15)에서 왕 앞 5m, 약 56도)
+const CAM_OFFSET := Vector3(0, 17, 16)      # 왕 기준 카메라 자리
+const CAM_LOOK := Vector3(0, 0, -3)         # 왕 기준 바라보는 곳 (적이 오는 위쪽을 조금 더)
+const CAM_FOV_PORTRAIT := 52.0
+const CAM_FOV_LANDSCAPE := 40.0
+# 조명 (v0.58: 전에는 햇빛 1.1 + 흰 주변광 0.45라 모든 색이 하얗게 떴다)
+const SUN_ENERGY := 0.9
+const AMBIENT_COLOR := Color(0.55, 0.75, 0.85)   # 하늘빛 청록 주변광 = 그림자 색
+const AMBIENT_ENERGY := 0.3
 const HUD_TOWER_ICON := "tower_arrow"       # HUD "탑 n/최대" 칸의 아이콘 (어려움 판 탑 개수 제한)
 const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
 const MUSIC_STAGE := "battle.mp3"       # 판 음악

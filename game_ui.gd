@@ -867,8 +867,8 @@ func _go_upgrades() -> void:
 func _update_camera(delta: float) -> void:
 	# 세로 화면은 좌우가 좁으니 시야각을 넓힌다
 	var vp := get_viewport().get_visible_rect().size
-	cam.fov = 60.0 if vp.x < vp.y else 42.0
-	var want := (test_cam_at if test_cam_on else king.position) + Vector3(0, 30, 15)   # --camat=x:z 이면 그 자리를 비춘다 (화면 찍기용)
+	cam.fov = CAM_FOV_PORTRAIT if vp.x < vp.y else CAM_FOV_LANDSCAPE
+	var want := (test_cam_at if test_cam_on else king.position) + CAM_OFFSET   # --camat=x:z 이면 그 자리를 비춘다 (화면 찍기용)
 	cam_base = cam_base.lerp(want, clampf(delta * 5.0, 0.0, 1.0))
 	cam.position = cam_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake
 
