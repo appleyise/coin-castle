@@ -153,7 +153,7 @@ const GEM_WIN_BASE := 8
 const GEM_WIN_STEP := 4
 const GEM_LOSE_RATE := 0.4
 # 별: 이기면 1개, 남은 회관 체력이 이 비율 이상이면 하나씩 더 (최대 3개). 처음 받는 별마다 보석 GEM_PER_STAR개
-const STAR_HP_RATIOS := [0.4, 0.8]
+const STAR_HP_RATIOS := [0.4, 0.95]   # v0.56: 별 3을 80% -> 95% (2026-12-07 준기님, decisions.md)
 const GEM_PER_STAR := 3
 
 # ───────────── 어려움 모드 (v0.31) ─────────────

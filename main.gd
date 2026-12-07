@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.55"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.56"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -225,10 +225,25 @@ func _draw_icon(n: Node2D, key: String) -> void:
 			n.draw_circle(c + Vector2(s * 0.11, -s * 0.04), s * 0.08, ink)
 			for dx in [-0.08, 0.0, 0.08]:
 				n.draw_rect(Rect2(c.x + s * dx - s * 0.012, c.y + s * 0.18, s * 0.024, s * 0.13), ink)
-		"enemy_hp":   # 빨간 하트 (적 체력)
-			var h := _heart_points(c + Vector2(0, s * 0.02), s * 0.4)
-			n.draw_colored_polygon(_grow(h, c, s * 0.05), ink)
-			n.draw_colored_polygon(h, Color(0.9, 0.2, 0.22))
+		"enemy_hp":   # 뿔 달린 보라 괴물 머리 (적 체력, v0.56). 빨간 하트는 내 목숨으로 읽혀서 바꿈. 처치 수의 흰 해골과 헷갈리지 않게 해골은 피함
+			var head := c + Vector2(0, s * 0.07)
+			for side in [-1.0, 1.0]:   # 뿔: 머리 위 양옆에서 바깥 위로 휘어 오른다
+				var horn := PackedVector2Array([head + Vector2(side * 0.13, -0.22) * s, head + Vector2(side * 0.36, -0.50) * s,
+						head + Vector2(side * 0.33, -0.27) * s, head + Vector2(side * 0.27, -0.13) * s])
+				n.draw_colored_polygon(_grow(horn, head + Vector2(side * 0.25, -0.27) * s, s * 0.045), ink)
+				n.draw_colored_polygon(horn, Color(1.0, 0.62, 0.2))
+			n.draw_circle(head, s * 0.35, ink)
+			n.draw_circle(head, s * 0.30, Color(0.58, 0.30, 0.82))
+			n.draw_circle(head + Vector2(-0.08, -0.10) * s, s * 0.09, Color(0.72, 0.48, 0.92))   # 윗부분 밝은 빛
+			for side in [-1.0, 1.0]:   # 화난 눈: 안쪽이 내려간 노란 사다리꼴
+				var eye := PackedVector2Array([head + Vector2(side * 0.05, -0.01) * s, head + Vector2(side * 0.21, -0.07) * s,
+						head + Vector2(side * 0.20, 0.04) * s, head + Vector2(side * 0.07, 0.05) * s])
+				n.draw_colored_polygon(_grow(eye, head + Vector2(side * 0.13, 0.0) * s, s * 0.03), ink)
+				n.draw_colored_polygon(eye, Color(1.0, 0.86, 0.2))
+			n.draw_rect(Rect2(head + Vector2(-0.14, 0.13) * s, Vector2(0.28, 0.07) * s), ink)   # 입
+			for side in [-1.0, 1.0]:   # 송곳니
+				n.draw_colored_polygon(PackedVector2Array([head + Vector2(side * 0.10, 0.13) * s, head + Vector2(side * 0.04, 0.13) * s,
+						head + Vector2(side * 0.07, 0.21) * s]), Color(0.97, 0.95, 0.9))
 		"time":   # 시계 (남은 시간)
 			n.draw_circle(c, s * 0.42, ink)
 			n.draw_circle(c, s * 0.36, Color(0.97, 0.97, 0.95))
@@ -417,15 +432,6 @@ func _star_points(c: Vector2, r_out: float, r_in: float) -> PackedVector2Array:
 	for i in 10:
 		var a := -PI / 2.0 + i * PI / 5.0
 		p.append(c + Vector2(cos(a), sin(a)) * (r_out if i % 2 == 0 else r_in))
-	return p
-
-
-func _heart_points(c: Vector2, r: float) -> PackedVector2Array:
-	var p := PackedVector2Array()
-	for i in 64:
-		var t := TAU * i / 64.0
-		# 하트 곡선 (x = 16 sin^3 t, y = 13 cos t - 5 cos 2t - 2 cos 3t - cos 4t)
-		p.append(c + Vector2(16.0 * pow(sin(t), 3), -(13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t))) * r / 17.0)
 	return p
 
 
