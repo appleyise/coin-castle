@@ -102,6 +102,9 @@ const SAVE_VERSION := 3   # v0.28: [settings] sound 추가 (없으면 켜짐). v
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
 const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
 const KING_RANGE := 2.3            # 왕이 휘두르는 범위(반지름)
+const KING_SLASH_TIME := 0.18      # 베는 섬광이 보이는 시간(초)
+const KING_SLASH_Y := 0.9          # 베는 섬광 높이(m, 허리쯤)
+const KING_SLASH_COLOR := Color(1.0, 0.80, 0.30, 0.9)
 const KING_ATTACK_INTERVAL := 0.35 # 휘두르는 간격(초)
 const KING_MAX_HITS := 3           # 한 번에 맞히는 쫄몹 수 (보스는 별개로 항상 맞는다). 영구 강화로 늘어난다
 # 왕 공격력 = 지금 나오는 쫄몹 체력 (항상 한 방)
@@ -178,6 +181,10 @@ const HALL_BAR_BACK := 6.6         # 회관 문 쪽 끝에서 체력바까지 �
 const ARROW_EDGE := 56.0           # 아이템 화살표가 화면 가장자리에서 떨어진 거리(픽셀)
 
 # ───────────── 한꺼번에 그리기용 ─────────────
+# 코인 모양 (v0.59: 광고처럼 주황빛 금색에 두툼하게. 전엔 노란 0.3m·두께 0.09라 노란 점으로 보였다)
+const COIN_GOLD := Color(0.88, 0.47, 0.06)
+const COIN_RADIUS := 0.4
+const COIN_THICK := 0.13
 const PILE_CELL := 0.8             # 코인 무더기: 바닥을 이 크기 칸으로 나눠 같은 칸의 코인을 위로 쌓는다
 const PILE_MAX := 30               # 한 무더기에 쌓이는 높이 한도(개). 넘는 코인은 맨 위에 겹쳐 그린다
 # 큰 코인 (v0.57): 한 무더기 칸에 같은 코인이 COIN_MERGE_COUNT개 모이면 한 단계 큰 코인 하나로 합친다.
@@ -186,8 +193,8 @@ const PILE_MAX := 30               # 한 무더기에 쌓이는 높이 한도(�
 const COIN_MERGE_COUNT := 10
 const COIN_MERGE_CELL := 2.4       # 합칠 코인을 세는 바닥 칸 크기(m). 무더기 칸(PILE_CELL) 3x3
 const COIN_TIERS := [
-	{"value": 1, "color": Color(1.0, 0.80, 0.15), "size": 1.0},
-	{"value": 10, "color": Color(1.0, 0.32, 0.10), "size": 1.5},
+	{"value": 1, "color": COIN_GOLD, "size": 1.0},
+	{"value": 10, "color": Color(0.15, 0.80, 0.85), "size": 1.5},
 	{"value": 100, "color": Color(0.95, 0.35, 1.0), "size": 2.0},
 ]
 const COIN_MERGE_AGE := 0.6        # 떨어진 지 이만큼 지난 코인만 합친다 (떨어지자마자 사라지면 어색하다)
@@ -206,6 +213,16 @@ const HALL_MODEL := "building_castle_blue"
 const DECOR_MODELS := [
 	["tree_single_A", 3.0], ["tree_single_B", 3.0], ["trees_A_medium", 3.4], ["trees_B_small", 1.8], ["rock_single_A", 0.7],
 ]
+# 장식 배치 (v0.59, 광고 비교 7번)
+const DECOR_CLEAR_LANE := 4.0      # 길에서 이만큼(m) 안에는 장식을 두지 않는다 (전엔 3.2)
+const DECOR_CLEAR_PLOT := 3.5      # 칸에서 이만큼(m) 안에는 장식을 두지 않는다 (전엔 2.6)
+const DECOR_GROUPS := 45           # 나무 무리·바위 수
+const DECOR_GROUP_TREES := Vector2i(5, 10)   # 무리 하나의 나무 수
+const DECOR_GROUP_SPREAD := 2.6    # 무리가 퍼지는 반지름(m)
+const DECOR_TREE_SIZE := Vector2(0.55, 0.9)   # 무리 나무 크기 배율 (전엔 혼자 선 나무 0.8~1.35)
+const DECOR_EDGE_OUT := 3.0        # 가장자리 바위를 걸어 다니는 범위에서 이만큼 바깥에
+const DECOR_EDGE_GAP := 4.5        # 가장자리 바위 간격(m)
+const DECOR_EDGE_SIZE := Vector2(2.4, 4.0)   # 가장자리 바위 크기 배율
 const HALL_WIDTH := 6.0            # 회관 모형 폭(m)
 const HALL_TURN := PI              # 회관 모형을 돌리는 각도 (문이 길 쪽 = -z를 보게)
 # 소리 (v0.40). 파일 출처는 docs/credits.md. 파일이 없으면 수식으로 만든 소리를 대신 쓴다(_sfx_player)
@@ -227,6 +244,11 @@ const ICON_DIR := "res://art/icons/"   # UI 아이콘 그림 (v0.48, main.gd --m
 const STUDIO_LOGO := "res://art/branding/ames_room_wide.png"   # 홈 화면 맨 아래 버전 글자 옆 스튜디오 로고 (v0.54. 부팅 그림은 project.godot의 boot_splash, 원본 SVG는 docs/branding/ames-room/)
 const ICON_PX := 128                   # 아이콘 그림 한 변(px)
 const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.65배
+const PLOT_SIZE := 2.6                # 칸 바닥 한 변(m)
+const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
+const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
+const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게
+const PLOT_INNER_TINT := 0.15         # 칸 안쪽에 섞는 칸 종류 색
 const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet"]   # 코드로 그리는 아이콘 (_draw_icon)
 # 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
 const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
@@ -339,6 +361,8 @@ var king_hits := KING_MAX_HITS
 var king_speed := KING_SPEED
 var coin_pull_range := COIN_PULL_RANGE   # 코인이 끌려오는 범위. "코인 끌어오기" 강화로 넓어진다 (v0.45)
 var king_ring: MeshInstance3D  # 왕 발밑의 공격 범위 표시
+var king_slash: MeshInstance3D  # 왕이 벨 때 번쩍이는 금빛 반원 (v0.59)
+var king_slash_t := -1.0         # 반원 섬광 진행(0~1), 음수 = 안 보임
 var pay_mult := 1.0            # 칸 결제 속도 배수 (강화)
 var pickups: Array = []        # 보스가 떨군 아이템 {node, age, kind} kind = "hourglass" / "torch"
 var freeze_left := 0.0         # 모래시계: 적이 멈춰 있는 남은 시간

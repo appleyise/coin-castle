@@ -71,14 +71,31 @@ func _bot_goal() -> Vector3:
 
 
 func _king_attack(delta: float) -> void:
+	# 베는 섬광: KING_SLASH_TIME초 동안 커지며 흐려진다
+	if king_slash_t >= 0.0:
+		king_slash_t += delta / KING_SLASH_TIME
+		if king_slash_t >= 1.0:
+			king_slash_t = -1.0
+			king_slash.visible = false
+		else:
+			king_slash.scale = Vector3.ONE * lerpf(0.7, 1.15, king_slash_t)
+			var sc := KING_SLASH_COLOR
+			sc.a *= 1.0 - king_slash_t * king_slash_t
+			(king_slash.material_override as StandardMaterial3D).albedo_color = sc
 	king_cd -= delta
 	if king_cd > 0.0:
 		return
-	if _nearest_enemy(king.position, KING_RANGE) == -1:
+	var target := _nearest_enemy(king.position, KING_RANGE)
+	if target == -1:
 		return
 	king_cd = KING_ATTACK_INTERVAL
+	var to: Vector3 = enemies[target].pos - king.position
+	king_slash.global_rotation = Vector3(0, atan2(to.x, to.z), 0)   # 왕 몸은 달리는 쪽으로 돌아 있으니 세상 기준으로 적 쪽을 향한다
+	king_slash.position = Vector3(0, KING_SLASH_Y, 0)
+	king_slash_t = 0.0
+	king_slash.visible = true
 	var killed := _damage_area(king.position, KING_RANGE, _hp_level(), king_hits, 1)
-	_spawn_flash(king.position + Vector3(0, 0.3, 0), KING_RANGE, Color(0.75, 0.9, 1.0, 0.55), true)
+	_spawn_flash(king.position + Vector3(0, 0.3, 0), KING_RANGE, Color(0.75, 0.9, 1.0, 0.3), true)
 	if killed > 0:
 		_spawn_debris(king.position + Vector3(0, 0.5, 0), 3 + killed * 2, mesh_debris)
 	elif last_hits > 0:
@@ -760,9 +777,9 @@ func _update_coins(delta: float) -> void:
 			var key := cx * 4096 + cz
 			var size: float = COIN_TIERS[tier].size
 			var h: float = pile_heights.get(key, 0.0)
-			pile_heights[key] = h + 0.09 * size
+			pile_heights[key] = h + COIN_THICK * size
 			var jit: Vector3 = c.jit
-			var at := Vector3((cx + 0.5) * PILE_CELL + jit.x, 0.025 + 0.045 * size + minf(h, 0.09 * PILE_MAX), (cz + 0.5) * PILE_CELL + jit.z)
+			var at := Vector3((cx + 0.5) * PILE_CELL + jit.x, 0.025 + COIN_THICK * 0.5 * size + minf(h, COIN_THICK * PILE_MAX), (cz + 0.5) * PILE_CELL + jit.z)
 			if tier == 0:
 				pile_mm.set_instance_transform(piled, Transform3D(c.basis, at))
 				piled += 1
@@ -866,16 +883,12 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
-	var tile := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(2.6, 0.06, 2.6)
-	tile.mesh = tm
-	var tile_mat := _mat(tile_color)
-	tile_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	tile_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tile.material_override = tile_mat
-	tile.position.y = 0.05
-	root.add_child(tile)
+	# 칸 바닥 (v0.59): 풀보다 어두운 판 + 밝은 테두리. 전엔 풀보다 밝은 반투명 사각형이라 안개처럼 떠 보였다.
+	# 테두리는 칸 종류 색을 밝게 한 것, 안쪽은 땅색을 어둡게 하고 종류 색을 조금 섞은 것
+	var rim := Color(tile_color.r, tile_color.g, tile_color.b).lerp(Color(1.0, 0.96, 0.86), PLOT_RIM_WHITE)
+	root.add_child(_plot_slab(PLOT_SIZE, 0.06, rim, 0.04))
+	var inner := (_theme().ground as Color).darkened(PLOT_INNER_DARK).lerp(Color(tile_color.r, tile_color.g, tile_color.b), PLOT_INNER_TINT)
+	root.add_child(_plot_slab(PLOT_SIZE - 2.0 * PLOT_RIM, 0.08, inner, 0.05))
 	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x. 아이콘 둘과 숫자를 x로 나란히 놓는다
 	root.add_child(_plot_icon(icon_key, PLOT_ICON_SIZE, Vector3(-1.05, label_y, 0)))
 	root.add_child(_plot_icon("coin", PLOT_ICON_SIZE * 0.65, Vector3(-0.12, label_y, 0)))
@@ -898,6 +911,18 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		"armed": kind == "build",   # 강화·전체 칸은 한 번 칸 밖으로 나갔다 와야 결제가 시작된다
 		"kind": kind, "type": type, "tower": tower,
 	})
+
+
+## 칸 바닥 판 하나 (빛을 받지 않는 납작한 상자, 그림자 없음)
+func _plot_slab(size: float, height: float, color: Color, y: float) -> MeshInstance3D:
+	var slab := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(size, height, size)
+	slab.mesh = bm
+	slab.material_override = _unshaded(color)
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	slab.position.y = y
+	return slab
 
 
 ## 칸 위에 뜨는 아이콘 하나 (art/icons, 늘 카메라를 본다). size = 월드에서 한 변 길이

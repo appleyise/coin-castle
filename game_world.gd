@@ -307,11 +307,11 @@ func _build_shared_resources() -> void:
 	mesh_spark = BoxMesh.new()
 	mesh_spark.size = Vector3(0.16, 0.16, 0.16)
 	mesh_spark.material = _unshaded(Color(1.0, 0.92, 0.4))
-	mat_coin = _mat(Color(1.0, 0.80, 0.15))
+	mat_coin = _mat(COIN_GOLD)
 	mesh_coin = CylinderMesh.new()
-	mesh_coin.top_radius = 0.3
-	mesh_coin.bottom_radius = 0.3
-	mesh_coin.height = 0.09
+	mesh_coin.top_radius = COIN_RADIUS
+	mesh_coin.bottom_radius = COIN_RADIUS
+	mesh_coin.height = COIN_THICK
 	mesh_coin.radial_segments = 12
 	mesh_coin.material = mat_coin
 	mesh_ball = SphereMesh.new()
@@ -346,6 +346,7 @@ func _build_shared_resources() -> void:
 	coin_mat = ShaderMaterial.new()
 	coin_mat.shader = Shader.new()
 	coin_mat.shader.code = COIN_SHADER
+	coin_mat.set_shader_parameter("albedo", COIN_GOLD)
 	coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, coin_mat, false, false)
 	pile_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, mat_coin, false, false)
 	var big_mat := _mat(Color(1, 1, 1))   # 큰 코인: 흰 재질에 개체마다 색을 곱한다
@@ -404,7 +405,7 @@ func _build_world() -> void:
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.rotation_degrees = Vector3(-65, -35, 0)   # v0.59: -55→-65, 그림자를 짧게
 	sun.light_energy = SUN_ENERGY
 	sun.light_color = Color(1.0, 0.95, 0.85)   # 살짝 따뜻한 햇빛
 	sun.shadow_enabled = shadows_on                # 모형 아래 그림자 (미니어처 느낌의 절반은 그림자)
@@ -500,8 +501,10 @@ func _update_hall_bar() -> void:
 func _scatter_decor(hall_pos: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1000 + current_stage
-	# 나무·바위: KayKit Medieval Hexagon (v0.38). 앞 3개 = 나무(60%), 넷째 = 작은 나무 무리(20%), 다섯째 = 바위(20%)
+	# 나무·바위: KayKit Medieval Hexagon (v0.38). 앞 3개 = 나무, 넷째 = 작은 나무 무리, 다섯째 = 바위
+	# v0.59(광고 비교 7번): 길·칸 둘레는 비우고, 나무는 작은 나무 무리로 모으고, 걸어 다니는 범위 가장자리에 큰 바위를 줄 세운다
 	var tree_count := 3
+	var rock := tree_count + 1
 	var meshes: Array = []
 	for def in DECOR_MODELS:
 		meshes.append(_decor_mesh(def[0], def[1]))
@@ -510,45 +513,50 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 		spots.append([])
 	var blocked: Array = []   # [위치(Vector2), 반지름]
 	for def in stage.plots:
-		blocked.append([Vector2(def[0], def[1]), 2.6])
-	blocked.append([Vector2(stage.star.x, stage.star.z), 2.6])
+		blocked.append([Vector2(def[0], def[1]), DECOR_CLEAR_PLOT])
+	blocked.append([Vector2(stage.star.x, stage.star.z), DECOR_CLEAR_PLOT])
 	blocked.append([Vector2(_king_start(stage).x, _king_start(stage).z), 2.0])
 	blocked.append([Vector2(hall_pos.x, hall_pos.z + 2.5), 6.0])
+	# 가장자리 바위: 걸어 다니는 범위 바깥 둘레에 DECOR_EDGE_GAP m마다
+	var e_lo := bounds_min - Vector3(DECOR_EDGE_OUT, 0, DECOR_EDGE_OUT)
+	var e_hi := bounds_max + Vector3(DECOR_EDGE_OUT, 0, DECOR_EDGE_OUT)
+	var edge: Array = []
+	for side in 4:
+		var a := Vector2(e_lo.x, e_lo.z) if side < 2 else Vector2(e_hi.x, e_hi.z)
+		var b := Vector2(e_hi.x, e_lo.z) if side == 0 else (Vector2(e_lo.x, e_hi.z) if side == 1 else (Vector2(e_lo.x, e_hi.z) if side == 2 else Vector2(e_hi.x, e_lo.z)))
+		var n := maxi(1, int(a.distance_to(b) / DECOR_EDGE_GAP))
+		for k in n:
+			edge.append(a.lerp(b, (k + rng.randf_range(0.2, 0.8)) / n))
+	for p in edge:
+		if _decor_free(p, blocked):
+			var size := rng.randf_range(DECOR_EDGE_SIZE.x, DECOR_EDGE_SIZE.y)
+			spots[rock].append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
+			blocked.append([p, 1.2 * size])
+	# 나머지: 나무 무리(70%)와 바위 하나(30%)
 	var lo := bounds_min - Vector3(14, 0, 14)
 	var hi := bounds_max + Vector3(14, 0, 10)
-	var placed := 0
-	for attempt in 600:
-		if placed >= 110:
+	var groups := 0
+	for attempt in 400:
+		if groups >= DECOR_GROUPS:
 			break
 		var p := Vector2(rng.randf_range(lo.x, hi.x), rng.randf_range(lo.z, hi.z))
-		var ok := true
-		for b in blocked:
-			if p.distance_to(b[0]) < b[1]:
-				ok = false
-				break
-		if ok:
-			for lane in lanes:
-				var pts: PackedVector3Array = lane.pts
-				for i in range(1, pts.size()):
-					var q := Geometry2D.get_closest_point_to_segment(p, Vector2(pts[i - 1].x, pts[i - 1].z), Vector2(pts[i].x, pts[i].z))
-					if q.distance_to(p) < 3.2:
-						ok = false
-						break
-				if not ok:
-					break
-		if not ok:
+		if not _decor_free(p, blocked):
 			continue
-		var which := tree_count + 1   # 바위
-		var roll := rng.randf()
-		if roll < 0.6:
-			which = rng.randi() % tree_count
-		elif roll < 0.8:
-			which = tree_count   # 덤불
-		var turn := rng.randf_range(0.0, TAU)
-		var size := rng.randf_range(0.8, 1.35)
-		spots[which].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
-		blocked.append([p, 1.6])
-		placed += 1
+		groups += 1
+		if rng.randf() < 0.3:
+			var size := rng.randf_range(0.8, 1.4)
+			spots[rock].append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
+			blocked.append([p, 1.6])
+			continue
+		var count := rng.randi_range(DECOR_GROUP_TREES.x, DECOR_GROUP_TREES.y)
+		for k in count:
+			var q := p + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * DECOR_GROUP_SPREAD
+			if not _decor_free(q, blocked):
+				continue
+			var which := rng.randi() % tree_count if rng.randf() < 0.8 else tree_count
+			var size := rng.randf_range(DECOR_TREE_SIZE.x, DECOR_TREE_SIZE.y)
+			spots[which].append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(q.x, 0, q.y)))
+			blocked.append([q, 0.7])
 	var tinted := ShaderMaterial.new()   # 채도를 낮추고 월드 색으로 눌러 칠한다 (DECOR_SHADER)
 	tinted.shader = Shader.new()
 	tinted.shader.code = DECOR_SHADER
@@ -562,6 +570,20 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 		for j in list.size():
 			mm.set_instance_transform(j, list[j])
 		mm.visible_instance_count = list.size()
+
+
+## 장식을 이 자리에 놓아도 되나: 막힌 곳(칸·회관·이미 놓인 장식)과 길에서 떨어져 있어야 한다
+func _decor_free(p: Vector2, blocked: Array) -> bool:
+	for b in blocked:
+		if p.distance_to(b[0]) < b[1]:
+			return false
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in range(1, pts.size()):
+			var q := Geometry2D.get_closest_point_to_segment(p, Vector2(pts[i - 1].x, pts[i - 1].z), Vector2(pts[i].x, pts[i].z))
+			if q.distance_to(p) < DECOR_CLEAR_LANE:
+				return false
+	return true
 
 
 # ───────────── 바깥 모형: Kenney 탑, KayKit 캐릭터 (v0.36, 출처 docs/credits.md) ─────────────
@@ -681,6 +703,22 @@ const VILLAGE := "res://art/kaykit/village/%s.gltf"
 func _keep(path: String) -> void:
 	if not art_keep.has(path):
 		art_keep[path] = load(path)
+
+
+## 납작한 부채꼴 고리 (바닥과 나란히, 가운데가 +z). 왕이 베는 섬광용
+func _arc_mesh(r_in: float, r_out: float, angle: float, steps: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in steps:
+		var a0 := -angle * 0.5 + angle * k / steps
+		var a1 := -angle * 0.5 + angle * (k + 1) / steps
+		var i0 := Vector3(sin(a0), 0, cos(a0)) * r_in
+		var o0 := Vector3(sin(a0), 0, cos(a0)) * r_out
+		var i1 := Vector3(sin(a1), 0, cos(a1)) * r_in
+		var o1 := Vector3(sin(a1), 0, cos(a1)) * r_out
+		for v in [i0, o0, o1, i0, o1, i1]:
+			st.add_vertex(v)
+	return st.commit()
 
 
 ## 판 중에 처음 쓰는 모형을 판 시작 때 미리 읽고 합쳐 둔다 (판 중 처음 쓸 때 한 프레임이 60ms쯤 끊기던 것, v0.39)
@@ -832,12 +870,23 @@ func _build_king() -> void:
 	var rm := StandardMaterial3D.new()
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rm.albedo_color = Color(1.0, 0.85, 0.25, 0.5)
+	rm.albedo_color = Color(1.0, 0.85, 0.25, 0.3)   # 옅게 (v0.59: 베는 섬광보다 눈에 띄지 않게)
 	king_ring.material_override = rm
 	king_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	king_ring.position = Vector3(0, 0.06, 0)
 	king_ring.scale = Vector3(1, 0.05, 1)
 	king.add_child(king_ring)
+	# 왕이 벨 때 적 쪽으로 번쩍이는 금빛 반원 (v0.59, 왕이 싸우는 게 보이게). 평소엔 숨김
+	king_slash = MeshInstance3D.new()
+	king_slash.mesh = _arc_mesh(KING_RANGE * 0.45, KING_RANGE * 1.05, PI, 16)
+	var slash_mat := _unshaded(KING_SLASH_COLOR)
+	slash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	slash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	slash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	king_slash.material_override = slash_mat
+	king_slash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	king_slash.visible = false
+	king.add_child(king_slash)
 	# 횃불 오라: 불 오라 범위의 주황 고리 + 둘레의 불꽃 8개 (횃불을 주웠을 때만 보인다)
 	torch_ring = MeshInstance3D.new()
 	var flames := []
