@@ -45,3 +45,14 @@ KayKit 기사 모형은 그대로, 코드 수정 없이 미리보기 스크립�
 | 직접 만들기(Blender) | 우리 것 | 원하는 모양 그대로 | 시간. 지금 단계에선 무거움 |
 
 받는 곳: https://quaternius.itch.io/modular-character-outfits-fantasy , https://standout7.itch.io/fantasy-royals (클라우드에서는 itch.io가 막혀 준기님이 받아야 함)
+
+## Quaternius 실제로 넣어 본 결과 (2026-12-07)
+
+사진: `docs/research-kenney/왕-Quaternius-비교.png`. 준기님이 받은 무료본(Modular Character Outfits - Fantasy, Universal Base Characters)을 같은 빛·각도로 찍음.
+
+- **무료본에는 Peasant(농부)·Ranger(두건 쓴 사냥꾼) 옷 둘뿐.** 기사·귀족 옷은 유료(Source)에 있음.
+- **비율이 실사형(머리 작은 7등신)이고 4K 사실풍 텍스처.** 판 화면 거리에서는 가늘고 작아 잘 안 읽히고, KayKit 기사·보스·Kenney 탑(장난감풍)과 다른 게임처럼 보인다.
+- 동작이 들어 있지 않아 Universal Animation Library를 따로 받아 붙여야 한다. 옷 조각은 맨몸 위에 겹치는 방식이라 몸이 옷을 뚫고 나오는 곳을 정리해야 한다(사진은 맨몸을 숨기고 옷만 둠).
+- 판단: **왕만 Quaternius로 바꾸는 건 맞지 않는다.** 바꾸려면 기사·보스·졸병까지 같은 계열로 바꿔야 하고 그건 아트 전체 방향을 바꾸는 일.
+
+남은 길: ① KayKit 기사를 다듬기(위 "B + 투구") ② 왕 하나만 직접 만들기(KayKit 비율에 맞춘 Blender 모형, 크레딧·라이선스 걱정 없음) ③ KayKit 계열 다른 캐릭터 팩을 더 찾기.
