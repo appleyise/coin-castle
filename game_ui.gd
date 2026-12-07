@@ -671,7 +671,8 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	var won: bool = r.won
 	col.add_child(_centered_label(str(r.title), 44, Color(1.0, 0.86, 0.25) if won else Color(1.0, 0.55, 0.45)))
 	if int(r.get("stars", -1)) >= 0:
-		col.add_child(_centered_rich(_star_icons(int(r.stars), 80), 72, Color(1.0, 0.82, 0.2)))
+		col.add_child(_gap(6))
+		col.add_child(_hall_star_bar(float(hall_hp) / maxf(1.0, float(hall_max))))
 	col.add_child(_centered_rich(str(r.stats), 32, Color(0.95, 0.95, 0.95)))
 	col.add_child(_gap(8))
 	col.add_child(_centered_rich("%s +%d" % [_img("gem", 56), int(r.earned)], 48, Color(0.6, 0.85, 1.0)))
@@ -702,6 +703,71 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	# 이번 판의 강화 단계: 준기님이 결과 화면을 찍어 보내면 어떤 강화로 했는지 알 수 있게 (작게)
 	col.add_child(_gap(4))
 	col.add_child(_centered_rich(_upgrade_summary(), 22, Color(0.86, 0.78, 0.66)))
+
+
+## 결과 화면의 별 (v0.55): 남은 회관 체력바가 왼쪽부터 차오르고, 별 기준선(STAR_HP_RATIOS, 40%·80%)을 넘을 때
+## 그 위의 별이 켜진다. 첫 별은 이기면 받으므로 바 왼쪽 끝(0%)에 둔다. 별 수는 _star_count와 같은 기준이라 따로 세지 않는다.
+func _hall_star_bar(ratio: float) -> Control:
+	const W := 540.0          # 전체 폭
+	const STAR := 64.0        # 별 크기
+	const BAR_H := 30.0       # 바 높이
+	const PAD := STAR * 0.5   # 왼쪽 끝 별이 넘치지 않게
+	const FILL_TIME := 1.2    # 0 -> 100%가 차는 시간(초)
+	const DELAY := 0.35       # 창이 뜨고 차오르기 시작할 때까지
+	var marks: Array = [0.0]  # 별 자리 (비율)
+	for need in Data.STAR_HP_RATIOS:
+		marks.append(float(need))
+	ratio = clampf(ratio, 0.0, 1.0)
+	var st := {"fill": 0.0, "lit_at": {}, "t": 0.0}   # 그릴 때 쓰는 상태 (람다가 같이 본다)
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(W, STAR + 14 + BAR_H + 6)
+	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	c.process_mode = Node.PROCESS_MODE_ALWAYS
+	var bar_w := W - PAD * 2
+	var bar_y := STAR + 14
+	var back := _round_box(Color(0.16, 0.11, 0.07), 10, 0)
+	back.set_border_width_all(3)
+	back.border_color = UI_INK
+	var front := _round_box(Color(0.25, 0.55, 0.95), 8, 0)
+	var star_tex := _icon("star")
+	c.draw.connect(func() -> void:
+		c.draw_style_box(back, Rect2(PAD, bar_y, bar_w, BAR_H))
+		var fw := bar_w * float(st.fill)
+		if fw > 4.0:
+			c.draw_style_box(front, Rect2(PAD + 3, bar_y + 3, maxf(fw - 6, 10.0), BAR_H - 6))
+		for i in marks.size():
+			var x := PAD + bar_w * float(marks[i])
+			if i > 0:   # 기준선
+				c.draw_line(Vector2(x, bar_y - 6), Vector2(x, bar_y + BAR_H + 4), UI_CREAM, 4.0)
+			var lit: bool = st.lit_at.has(i)
+			var pop := 1.0
+			if lit:   # 켜질 때 잠깐 커졌다 돌아온다
+				var a := clampf((float(st.t) - float(st.lit_at[i])) / 0.25, 0.0, 1.0)
+				pop = 1.0 + 0.35 * sin(a * PI)
+			var s := STAR * pop
+			var rect := Rect2(x - s * 0.5, STAR * 0.5 - s * 0.5, s, s)
+			if star_tex != null:
+				c.draw_texture_rect(star_tex, rect, false, Color(1, 1, 1, 1.0 if lit else 0.22))
+			else:
+				c.draw_string(c.get_theme_default_font(), rect.position + Vector2(0, s * 0.8), "★" if lit else "☆", HORIZONTAL_ALIGNMENT_CENTER, s, int(s * 0.8), Color(1.0, 0.82, 0.2))
+	)
+	var step := func(t: float) -> void:
+		st.t = t
+		st.fill = clampf((t - DELAY) / FILL_TIME, 0.0, ratio)
+		for i in marks.size():
+			if not st.lit_at.has(i) and float(st.fill) >= float(marks[i]) and t >= DELAY:
+				st.lit_at[i] = t
+				if snd_coin != null:   # 별이 켜질 때마다 한 음씩 높게
+					snd_coin.pitch_scale = 1.0 + 0.25 * i
+					_play(snd_coin)
+		c.queue_redraw()
+	var total := DELAY + FILL_TIME * ratio + 0.5
+	c.ready.connect(func() -> void:
+		var tw := c.create_tween()
+		tw.set_ignore_time_scale(true)
+		tw.tween_method(step, 0.0, total, total)
+	)
+	return c
 
 
 ## 결과 화면의 빈 줄 (높이 px)
