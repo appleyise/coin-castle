@@ -895,12 +895,12 @@ func _build_king() -> void:
 	var gold := Color(1.0, 0.80, 0.15)
 	king_model = _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand", "Knight_Helmet"], KING_ART_SCALE)
 	_tint_king(king_model)
-	# 금관 (v0.60: 머리카락처럼 보이지 않게 띠를 넓고 뾰족을 높게, 띠에 빨간 보석)
-	var crown_parts := [[_cyl(0.56, 0.52, 0.36, 16), Vector3(0, 0.18, 0), gold]]
+	# 금관 (v0.62, research-ad-art 모양 3번): 폭은 머리의 약 0.85배, 높이는 머리의 약 0.35배, 뾰족 5개, 앞에 빨간 보석 하나
+	var crown_parts := [[_cyl(0.47, 0.44, 0.24, 16), Vector3(0, 0.12, 0), gold]]
 	for k in 5:
-		var a := TAU * k / 5.0
-		crown_parts.append([_cyl(0.0, 0.14, 0.42, 6), Vector3(cos(a) * 0.48, 0.55, sin(a) * 0.48), gold])
-		crown_parts.append([_cyl(0.07, 0.07, 0.08, 8), Vector3(cos(a + TAU / 10.0) * 0.55, 0.18, sin(a + TAU / 10.0) * 0.55), KING_GEM])
+		var a := TAU * k / 5.0 + PI * 0.5
+		crown_parts.append([_cyl(0.0, 0.10, 0.20, 6), Vector3(cos(a) * 0.40, 0.33, sin(a) * 0.40), gold])
+	crown_parts.append([_cyl(0.09, 0.09, 0.08, 8), Vector3(0, 0.12, 0.46), KING_GEM])
 	var crown := MeshInstance3D.new()
 	crown.mesh = _compose(crown_parts)
 	crown.material_override = mat_vcol
