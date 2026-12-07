@@ -203,7 +203,7 @@ const ARROW_EDGE := 56.0           # 아이템 화살표가 화면 가장자리�
 # ───────────── 한꺼번에 그리기용 ─────────────
 # 코인 모양 (v0.59: 광고처럼 주황빛 금색에 두툼하게. 전엔 노란 0.3m·두께 0.09라 노란 점으로 보였다)
 const COIN_GOLD := Color(0.88, 0.47, 0.06)
-const COIN_RADIUS := 0.4
+const COIN_RADIUS := 0.34        # v0.64: 0.4→0.34 (후반에 코인이 화면을 덮었다)
 const COIN_THICK := 0.13
 const PILE_CELL := 0.8             # 코인 무더기: 바닥을 이 크기 칸으로 나눠 같은 칸의 코인을 위로 쌓는다
 const PILE_MAX := 30               # 한 무더기에 쌓이는 높이 한도(개). 넘는 코인은 맨 위에 겹쳐 그린다
@@ -214,8 +214,8 @@ const COIN_MERGE_COUNT := 10
 const COIN_MERGE_CELL := 2.4       # 합칠 코인을 세는 바닥 칸 크기(m). 무더기 칸(PILE_CELL) 3x3
 const COIN_TIERS := [
 	{"value": 1, "color": COIN_GOLD, "size": 1.0},
-	{"value": 10, "color": Color(0.15, 0.80, 0.85), "size": 1.5},
-	{"value": 100, "color": Color(0.95, 0.35, 1.0), "size": 2.0},
+	{"value": 10, "color": Color(0.15, 0.80, 0.85), "size": 1.3},
+	{"value": 100, "color": Color(0.95, 0.35, 1.0), "size": 1.6},
 ]
 const COIN_MERGE_AGE := 0.6        # 떨어진 지 이만큼 지난 코인만 합친다 (떨어지자마자 사라지면 어색하다)
 const COIN_MERGE_EVERY := 0.25    # 합칠 코인을 이 간격(초)마다 찾는다
