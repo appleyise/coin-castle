@@ -514,6 +514,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 	var blocked: Array = []   # [위치(Vector2), 반지름]
 	for def in stage.plots:
 		blocked.append([Vector2(def[0], def[1]), DECOR_CLEAR_PLOT])
+		blocked.append([Vector2(def[0], def[1] + DECOR_CLEAR_PLOT_NEAR), DECOR_CLEAR_PLOT])
 	blocked.append([Vector2(stage.star.x, stage.star.z), DECOR_CLEAR_PLOT])
 	blocked.append([Vector2(_king_start(stage).x, _king_start(stage).z), 2.0])
 	blocked.append([Vector2(hall_pos.x, hall_pos.z + 2.5), 6.0])
@@ -656,6 +657,22 @@ func _character(path: String, hide: Array, size: float) -> Node3D:
 		if n:
 			(n as Node3D).visible = false
 	return model
+
+
+## 왕 색 (v0.60): 기사(회색 갑옷·투구)와 바위·탑 사이에서 왕이 한눈에 보이게 갑옷은 금빛, 망토는 진한 파랑으로 곱해 칠하고 망토를 키운다
+func _tint_king(model: Node3D) -> void:
+	for part in KING_TINT:
+		var mi := model.find_child(part, true, false) as MeshInstance3D
+		if mi == null:
+			continue
+		var m := (mi.get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		m.albedo_color = KING_TINT[part]
+		if part == "Knight_Cape":
+			m.albedo_texture = null
+		mi.material_override = m
+	var cape := model.find_child("Knight_Cape", true, false) as Node3D
+	if cape:
+		cape.scale = Vector3.ONE * KING_CAPE_SCALE
 
 
 ## 캐릭터 동작 바꾸기 (같은 동작이면 그대로 둔다). 반복 동작은 loop = true
@@ -848,10 +865,13 @@ func _build_king() -> void:
 	# 왕 모형: KayKit 기사(망토, 오른손 칼) + 투구 대신 금관. 앞이 +z (이동 방향을 본다)
 	var gold := Color(1.0, 0.80, 0.15)
 	king_model = _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand", "Knight_Helmet"], KING_ART_SCALE)
-	var crown_parts := [[_cyl(0.48, 0.44, 0.30, 14), Vector3(0, 0.15, 0), gold]]
+	_tint_king(king_model)
+	# 금관 (v0.60: 머리카락처럼 보이지 않게 띠를 넓고 뾰족을 높게, 띠에 빨간 보석)
+	var crown_parts := [[_cyl(0.56, 0.52, 0.36, 16), Vector3(0, 0.18, 0), gold]]
 	for k in 5:
 		var a := TAU * k / 5.0
-		crown_parts.append([_cyl(0.0, 0.11, 0.26, 6), Vector3(cos(a) * 0.42, 0.42, sin(a) * 0.42), gold])
+		crown_parts.append([_cyl(0.0, 0.14, 0.42, 6), Vector3(cos(a) * 0.48, 0.55, sin(a) * 0.48), gold])
+		crown_parts.append([_cyl(0.07, 0.07, 0.08, 8), Vector3(cos(a + TAU / 10.0) * 0.55, 0.18, sin(a + TAU / 10.0) * 0.55), KING_GEM])
 	var crown := MeshInstance3D.new()
 	crown.mesh = _compose(crown_parts)
 	crown.material_override = mat_vcol

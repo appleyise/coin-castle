@@ -152,9 +152,16 @@ const TOWER_ART_SCALE := 1.7       # Kenney 탑 조각 크기 배수 (조각 하
 const TOWER_RISE_SECONDS := 0.55   # 탑을 지을 때 땅에서 솟아오르는 시간 (v0.41, 보기만. 탑은 바로 쏜다)
 const TOWER_LIFT_SECONDS := 0.35   # 강화할 때 새 층이 아래에서 밀려 올라오는 시간
 const TOWER_DUST := Color(0.78, 0.68, 0.52, 0.75)   # 지을 때 밑동에서 이는 흙먼지 색
-const KING_ART_SCALE := 0.85        # KayKit 캐릭터 크기 (원래 키 약 2.4m)
+const KING_ART_SCALE := 1.1         # KayKit 캐릭터 크기 (원래 키 약 2.4m). v0.60: 0.85→1.1, 기사(0.6)·적보다 확실히 크게
 const KING_CROWN_AT := Vector3(0, 0.95, 0)   # 금관 자리 (머리 뼈 기준, 머리 크기 약 1.1)
 const KNIGHT_ART_SCALE := 0.6
+const KING_TINT := {   # 왕 모형 부위 -> 텍스처에 곱하는 색 (v0.60)
+	"Knight_Body": Color(1.7, 1.3, 0.5), "Knight_ArmLeft": Color(1.7, 1.3, 0.5), "Knight_ArmRight": Color(1.7, 1.3, 0.5),
+	"Knight_LegLeft": Color(1.2, 0.95, 0.45), "Knight_LegRight": Color(1.2, 0.95, 0.45),
+	"Knight_Cape": Color(0.16, 0.30, 0.85),   # 망토는 무늬를 지우고 이 색 하나로
+}
+const KING_CAPE_SCALE := 1.3
+const KING_GEM := Color(0.85, 0.08, 0.15)   # 금관 보석
 const BOSS_ART_SCALE := 0.42        # 보스 노드 크기(3~5.5배)에 곱해진다
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
 const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
@@ -216,6 +223,7 @@ const DECOR_MODELS := [
 # 장식 배치 (v0.59, 광고 비교 7번)
 const DECOR_CLEAR_LANE := 4.0      # 길에서 이만큼(m) 안에는 장식을 두지 않는다 (전엔 3.2)
 const DECOR_CLEAR_PLOT := 3.5      # 칸에서 이만큼(m) 안에는 장식을 두지 않는다 (전엔 2.6)
+const DECOR_CLEAR_PLOT_NEAR := 2.0 # 칸보다 카메라 쪽(+z)은 이만큼 더 비운다 (앞 나무가 칸을 가리지 않게)
 const DECOR_GROUPS := 45           # 나무 무리·바위 수
 const DECOR_GROUP_TREES := Vector2i(5, 10)   # 무리 하나의 나무 수
 const DECOR_GROUP_SPREAD := 2.6    # 무리가 퍼지는 반지름(m)
