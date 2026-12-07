@@ -181,6 +181,9 @@ const SOLDIER_INTERVAL := 0.5      # 병사 한 명의 공격 간격
 const SOLDIER_HIT_RANGE := 1.5
 
 const FENCE_MAX_DIST := 14.0       # 이 거리 안의 가장 가까운 탑과 울타리로 이어진다
+const HALL_FENCE_CORNERS := [Vector3(-4.4, 0, 1.2), Vector3(-4.4, 0, 5.5), Vector3(4.4, 0, 5.5), Vector3(4.4, 0, 1.2)]   # 회관 울타리 ㄷ자 모서리 (길 끝 기준, 앞은 열림)
+const HALL_POST_GAP := 4.0         # 판 시작 말뚝 간격(m, 모서리 사이를 이 길이 이하로 나눈다)
+const HALL_POST_SIZE := Vector2(0.28, 1.4)   # 말뚝 굵기·높이(m)
 
 const JOY_RADIUS := 80.0           # 조이스틱 반지름(화면 픽셀)
 const HALL_BAR_LEN := 6.0          # 회관 뒤(적이 오는 반대편) 바닥에 깔린 체력바 길이(월드 단위)
@@ -230,6 +233,7 @@ const DECOR_GROUP_SPREAD := 2.6    # 무리가 퍼지는 반지름(m)
 const DECOR_TREE_SIZE := Vector2(0.55, 0.9)   # 무리 나무 크기 배율 (전엔 혼자 선 나무 0.8~1.35)
 const DECOR_EDGE_OUT := 3.0        # 가장자리 바위를 걸어 다니는 범위에서 이만큼 바깥에
 const DECOR_EDGE_GAP := 4.5        # 가장자리 바위 간격(m)
+const DECOR_EDGE_NEAR := 10.0      # 옆 가장자리 바위는 걸어 다니는 범위 아래 끝에서 이만큼 위에서 멈춘다 (카메라 앞을 가리지 않게)
 const DECOR_EDGE_SIZE := Vector2(2.4, 4.0)   # 가장자리 바위 크기 배율
 const HALL_WIDTH := 6.0            # 회관 모형 폭(m)
 const HALL_TURN := PI              # 회관 모형을 돌리는 각도 (문이 길 쪽 = -z를 보게)
@@ -427,6 +431,7 @@ var coin_merge_timer := 0.0        # 다음에 합칠 코인을 찾을 때까지
 var pile_heights := {}             # 이번 프레임에 바닥 칸마다 쌓은 높이 (칸 번호 -> m)
 var hall_fence: Node3D             # 회관 둘레 울타리 (건설 칸을 다 지으면 생긴다)
 var hall_fence_tier := 0           # 지금 회관 울타리 등급 (0 = 없음, 1 나무, 2 돌, 3 금)
+var hall_posts: Node3D             # 회관 둘레 말뚝 (판 시작부터, 울타리가 생기면 치운다. v0.61)
 var coin_mat: ShaderMaterial
 var coin_serial := 0               # 코인마다 도는 각도를 다르게 하려고 센다
 var flash_mm: MultiMesh

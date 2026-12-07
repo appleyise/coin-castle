@@ -454,6 +454,7 @@ func _build_world() -> void:
 	hall.position = hall_pos + Vector3(0, 0, 2.5)
 	add_child(hall)
 	_build_hall_bar(hall_pos + Vector3(0, 0, HALL_BAR_BACK))
+	_build_hall_posts(hall_pos)
 
 	_scatter_decor(hall_pos)
 
@@ -498,6 +499,32 @@ func _update_hall_bar() -> void:
 
 ## 길·칸·회관을 피해서 나무와 바위를 흩뿌린다. 스테이지마다 같은 배치가 나오도록 스테이지 번호를 씨앗으로 쓴다.
 ## 움직이지 않는 장식이라 모형 종류(나무 3 + 덤불 + 바위)마다 그리기 묶음 하나로 합친다.
+## 회관 둘레 말뚝 (v0.61, 준기님 결정): 판 시작부터 울타리 자리에 말뚝만 띄엄띄엄 서서 "지킬 안쪽"을 보여 준다.
+## 건설 칸을 다 지으면 _build_hall_fence가 말뚝을 치우고 이어진 울타리를 두른다. 장식이라 판정 없음
+func _build_hall_posts(hall_pos: Vector3) -> void:
+	hall_posts = Node3D.new()
+	hall_posts.position = hall_pos
+	add_child(hall_posts)
+	var style: Dictionary = FENCE_STYLES[0]
+	var post_mesh := _box(HALL_POST_SIZE.x, HALL_POST_SIZE.y, HALL_POST_SIZE.x)
+	var post_mat := _mat(style.post as Color)
+	var spots: Array = [HALL_FENCE_CORNERS[0]]
+	for k in range(1, HALL_FENCE_CORNERS.size()):
+		var a: Vector3 = HALL_FENCE_CORNERS[k - 1]
+		var b: Vector3 = HALL_FENCE_CORNERS[k]
+		var n := maxi(1, int(a.distance_to(b) / HALL_POST_GAP))
+		for i in range(1, n + 1):
+			spots.append(a.lerp(b, float(i) / n))
+	for i in spots.size():
+		var p: Vector3 = spots[i]
+		var post := MeshInstance3D.new()
+		post.mesh = post_mesh
+		post.material_override = post_mat
+		post.position = p + Vector3(0, HALL_POST_SIZE.y * 0.5, 0)
+		post.rotation.y = 0.2 * sin(i * 2.3)   # 조금씩 비뚤게 (randf를 쓰면 --seed 판이 달라진다)
+		hall_posts.add_child(post)
+
+
 func _scatter_decor(hall_pos: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1000 + current_stage
@@ -518,13 +545,15 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 	blocked.append([Vector2(stage.star.x, stage.star.z), DECOR_CLEAR_PLOT])
 	blocked.append([Vector2(_king_start(stage).x, _king_start(stage).z), 2.0])
 	blocked.append([Vector2(hall_pos.x, hall_pos.z + 2.5), 6.0])
-	# 가장자리 바위: 걸어 다니는 범위 바깥 둘레에 DECOR_EDGE_GAP m마다
+	# 가장자리 바위: 걸어 다니는 범위 바깥 위·왼쪽·오른쪽에 DECOR_EDGE_GAP m마다.
+	# 카메라 쪽(아래, +z)은 두지 않고, 옆줄도 아래 끝 DECOR_EDGE_NEAR m 앞에서 멈춘다 (v0.61: 회관이 아래 끝인 판에서 화면 아래를 가렸다)
 	var e_lo := bounds_min - Vector3(DECOR_EDGE_OUT, 0, DECOR_EDGE_OUT)
-	var e_hi := bounds_max + Vector3(DECOR_EDGE_OUT, 0, DECOR_EDGE_OUT)
+	var e_hi := bounds_max + Vector3(DECOR_EDGE_OUT, 0, 0)
+	var side_end := bounds_max.z - DECOR_EDGE_NEAR
 	var edge: Array = []
-	for side in 4:
-		var a := Vector2(e_lo.x, e_lo.z) if side < 2 else Vector2(e_hi.x, e_hi.z)
-		var b := Vector2(e_hi.x, e_lo.z) if side == 0 else (Vector2(e_lo.x, e_hi.z) if side == 1 else (Vector2(e_lo.x, e_hi.z) if side == 2 else Vector2(e_hi.x, e_lo.z)))
+	for side in 3:
+		var a := Vector2(e_lo.x, e_lo.z) if side < 2 else Vector2(e_hi.x, e_lo.z)
+		var b := Vector2(e_hi.x, e_lo.z) if side == 0 else Vector2(a.x, side_end)
 		var n := maxi(1, int(a.distance_to(b) / DECOR_EDGE_GAP))
 		for k in n:
 			edge.append(a.lerp(b, (k + rng.randf_range(0.2, 0.8)) / n))

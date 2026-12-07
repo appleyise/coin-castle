@@ -1210,10 +1210,10 @@ func _build_hall_fence(tier: int) -> void:
 	hall_fence.position = pts[pts.size() - 1]
 	add_child(hall_fence)
 	var style: Dictionary = FENCE_STYLES[tier - 1]
-	var x := 4.4
-	var front := 1.2
-	var back := 5.5
-	var corners := [Vector3(-x, 0, front), Vector3(-x, 0, back), Vector3(x, 0, back), Vector3(x, 0, front)]
+	if hall_posts != null:
+		hall_posts.queue_free()   # 판 내내 서 있던 말뚝은 이어진 울타리로 바뀐다 (v0.61)
+		hall_posts = null
+	var corners := HALL_FENCE_CORNERS
 	for k in corners.size():
 		if k > 0:
 			hall_fence.add_child(_fence_segment(corners[k - 1], corners[k], tier))
