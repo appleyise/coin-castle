@@ -184,6 +184,16 @@ const HARD_RULES := {
 	"boss_hp":     {"text": "보스 체력 x%s"},
 	"no_knights":  {"text": "기사 없음"},
 }
+# ───────────── 골라 켜는 도전 (v0.70 시험, research-study-1209.md 제안 ①) ─────────────
+# 보통 판을 한 번 깬 뒤, 판 설명 카드 아래에서 원하는 만큼 켠다. 켠 것의 gem을 더한 만큼 그 판 보석이 늘어난다(0.5 = +50%).
+# rule·value는 위 HARD_RULES와 같은 키를 쓴다 (게임 코드는 어려움 판과 같은 rules를 본다)
+const DARES := [
+	{"rule": "hp", "value": 1.5, "gem": 0.5},
+	{"rule": "speed", "value": 1.3, "gem": 0.4},
+	{"rule": "hall", "value": 0.5, "gem": 0.3},
+	{"rule": "start_coins", "value": 0, "gem": 0.2},
+	{"rule": "no_knights", "value": true, "gem": 0.3},
+]
 # 스테이지 순서대로 (1-1 ~ 5-5) 도전 조건. STAGES와 개수가 같아야 한다 (--validate가 검사)
 const HARD := [
 	{"hp": 1.6},                                     # 1-1 첫 마을

@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.73"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.74 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -49,6 +49,9 @@ func _ready() -> void:
 				rules.erase(key)
 			else:
 				rules[key] = test_rule_overrides[key]
+	elif not endless:
+		for k in dares_on:   # v0.70 시험: 보통 판에서 골라 켠 도전
+			rules[Data.DARES[k].rule] = Data.DARES[k].value
 	# 영구 강화 반영 (어려움 판 조건이 있으면 그 위에 덮는다)
 	hall_max = maxi(1, roundi((int(stage.hall_hp) + int(_upgrade_value("hall_hp"))) * float(rules.get("hall", 1.0))))
 	hall_hp = hall_max
@@ -90,6 +93,8 @@ func _ready() -> void:
 		_show_notice(intro + "\n\n화면을 누르고 끌어서 이동", 3.0)
 	if hard:
 		_show_notice("%s  %s  (어려움)\n%s" % [_stage_id(current_stage), stage.name, _rules_text(rules)], 3.5)
+	elif not rules.is_empty():
+		_show_notice("%s  %s  (도전 +%d%%)\n%s" % [_stage_id(current_stage), stage.name, roundi(_dare_bonus() * 100.0), _rules_text(rules)], 3.5)
 	if endless:
 		_show_notice("%s  %s\n끝없는 판: 회관이 무너질 때까지" % [_stage_id(current_stage), stage.name], 3.0)
 		var last_boss := 0.0
@@ -593,6 +598,10 @@ func _parse_test_args() -> void:
 			var cv := arg.substr(8).split(":")
 			test_cam_at = Vector3(float(cv[0]), 0, float(cv[1]))
 			test_cam_on = true
+		elif arg.begins_with("--dares="):
+			dares_on.clear()
+			for k in arg.trim_prefix("--dares=").split(","):
+				dares_on.append(int(k))
 		elif arg == "--endless":
 			endless = true
 		elif arg.begins_with("--end="):
@@ -979,6 +988,10 @@ func _end_game(won: bool) -> void:
 		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (Data.HARD_GEM_MULT if hard else 1.0))
 		r.title = "마을 회관이 무너졌습니다"
 		r.stats = "%s %d초     %s %d" % [_img("time", 32), int(elapsed), _img("kills", 34), kills]
+	if not hard and not endless and _dare_bonus() > 0.0:   # v0.70 시험: 골라 켠 도전만큼 보석 더
+		var dare_gems := roundi(earned * _dare_bonus())
+		earned += dare_gems
+		r.notes.append("도전 +%d" % dare_gems)
 	if houses_built > 0:
 		var house_gems := roundi(earned * HOUSE_GEM_BONUS * houses_built)
 		earned += house_gems
@@ -991,7 +1004,7 @@ func _end_game(won: bool) -> void:
 	if test_mode:
 		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else ""))
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else "") + ((" dares=%s" % ",".join(dares_on.map(func(k): return str(k)))) if not hard and not endless and not dares_on.is_empty() else ""))
 		if test_perf and perf.frames > 0:
 			print("PERF %s frames=%d script_ms=%.3f script_max=%.2f frame_ms=%.3f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
 					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms, perf.frame_sum / maxi(1, perf.frame_n),

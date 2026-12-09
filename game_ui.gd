@@ -545,7 +545,41 @@ func _stage_card(i: int) -> Control:
 		sub.add_theme_constant_override("outline_size", 0)
 		sub.text = "[center]%s[/center]" % line
 		col.add_child(sub)
+	if not hard and not endless and int(stars.get(i, 0)) > 0:
+		col.add_child(_dare_row())
 	return card
+
+
+## 골라 켜는 도전 (v0.70 시험): 깬 보통 판의 카드 아래에 조건 단추들. 누르면 켜고 끈다. 켠 것은 금색, 맨 끝에 보석 보너스 합
+func _dare_row() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	var head := _make_rich(22, UI_TEXT)
+	head.add_theme_constant_override("outline_size", 0)
+	var bonus := roundi(_dare_bonus() * 100.0)
+	head.text = "[center]%s 도전 골라 켜기%s[/center]" % [_img("kills", 26), ("   %s +%d%%" % [_img("gem", 26), bonus]) if bonus > 0 else ""]
+	box.add_child(head)
+	var flow := HFlowContainer.new()
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	box.add_child(flow)
+	for k in Data.DARES.size():
+		var d: Dictionary = Data.DARES[k]
+		var b := _make_button("%s +%d%%" % [_rules_text({d.rule: d.value}), roundi(float(d.gem) * 100.0)], _toggle_dare.bind(k), false)
+		_style_button(b, k in dares_on)
+		b.add_theme_font_size_override("font_size", 20)
+		b.custom_minimum_size = Vector2(0, 52)
+		flow.add_child(b)
+	return box
+
+
+func _toggle_dare(k: int) -> void:
+	if k in dares_on:
+		dares_on.erase(k)
+	else:
+		dares_on.append(k)
+	_show_menu_page("stages", menu_world)
 
 
 ## 동그라미 아이콘 버튼 + 아래 작은 글자 (홈의 강화·설정)

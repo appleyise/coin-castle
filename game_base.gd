@@ -51,6 +51,7 @@ static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터
 static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화, "settings" = 설정 (v0.44)
 static var menu_pick := -1       # 홈 화면에서 고른 스테이지 (-1 = 이 월드에서 다음에 할 판을 저절로 고른다, v0.50)
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
+static var dares_on: Array = []    # 켠 도전(DARES 번호). 보통 판에서만 쓴다 (v0.70 시험, 저장 안 함. 테스트: --dares=0,1)
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
 static var test_cam_at := Vector3.ZERO   # --camat=x:z : 카메라가 왕 대신 이 자리를 비춘다 (화면 찍기용)
@@ -607,6 +608,14 @@ func _hard_open(i: int) -> bool:
 
 
 ## 도전 조건 목록 -> "적 속도 x1.3 · 탑 5개까지" (문구는 stages.gd HARD_RULES)
+## 켠 도전의 보석 보너스 합 (0.5 = +50%)
+func _dare_bonus() -> float:
+	var sum := 0.0
+	for k in dares_on:
+		sum += float(Data.DARES[k].gem)
+	return sum
+
+
 func _rules_text(r: Dictionary) -> String:
 	var parts: Array = []
 	for key in r:
