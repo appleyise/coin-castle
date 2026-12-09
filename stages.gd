@@ -555,7 +555,7 @@ const STAGES := [
 	{
 		"name": "눈길", "new": "치료사",
 		"time": 200.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 6.0, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 7.5, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 35.0, "giant_gap": 18.0, "healer_from": 30.0, "healer_gap": 16.0,
 		"lanes": [
@@ -577,7 +577,7 @@ const STAGES := [
 	{
 		"name": "얼음 호수", "new": "",
 		"time": 200.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 6.5, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 8.5, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 25.0, "giant_gap": 14.0, "healer_from": 15.0, "healer_gap": 10.0,
 		"lanes": [
@@ -599,7 +599,7 @@ const STAGES := [
 	{
 		"name": "번개 골짜기", "new": "번개탑",
 		"time": 210.0, "hall_hp": 100,
-		"hp_start": 1, "hp_ramp": 12.0, "row_start": 0.28, "row_end": 0.17,
+		"hp_start": 1, "hp_ramp": 14.0, "row_start": 0.28, "row_end": 0.17,
 		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
 		"giant_from": 45.0, "giant_gap": 16.0, "healer_from": 45.0, "healer_gap": 14.0,
 		"lanes": [
