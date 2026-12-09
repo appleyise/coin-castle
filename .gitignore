@@ -20,3 +20,13 @@ art_test/
 
 # 서브에이전트 screen-checker가 찍는 화면 사진
 .shots/
+
+# 원본 팩(art/kenney/kenney_*/)은 모형(GLB/GLTF)·그림·라이선스만 올린다. 미리보기·다른 형식은 안 올림
+art/kenney/kenney_*/*
+!art/kenney/kenney_*/License.txt
+!art/kenney/kenney_*/.gdignore
+!art/kenney/kenney_*/Models/
+art/kenney/kenney_*/Models/*
+!art/kenney/kenney_*/Models/GLB format/
+!art/kenney/kenney_*/Models/GLTF format/
+!art/kenney/kenney_*/Models/Textures/

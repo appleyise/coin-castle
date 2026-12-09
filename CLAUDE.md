@@ -30,6 +30,15 @@ Kingshot 광고 영상에 나오는 게임을 실제로 만든다. 왕이 직접
   (버전, 스테이지 수, 새 시스템, 사람이 해본 결과).
 - 준기님과 정한 것은 어느 쪽에서 정했든 `docs/decisions.md`에 남긴다.
 
+## 클라우드 Claude (PC가 꺼져 있을 때, 2026-12-09)
+
+PC를 끈 동안에는 클라우드의 Claude가 GitHub(`appleyise/coin-castle`)를 받아 코드를 고칠 수 있다. 위 표의 "일반 Claude는 코드를 안 고친다"는 이 경우에는 적용하지 않는다.
+
+- 클라우드 Claude는 **main에 바로 올리지 않고** `claude/...` 브랜치에 커밋하고 push(또는 PR)한다. 버전 올리기·커밋 메시지 규칙은 위와 같다.
+- PC 쪽 Claude Code는 세션을 시작할 때 `git fetch`로 새 브랜치·PR이 있는지 보고, 있으면 준기님께 알린 뒤 받아서(merge) 실행·봇으로 확인한다.
+- 클라우드에서는 Godot를 못 돌릴 수 있다. 실행해보지 못했으면 커밋 메시지·PR에 "실행 안 해봄"이라고 적는다.
+- 원본 모형 팩은 `art/source/`(KayKit 3종, Kenney Tower Defense Kit)와 `art/kenney/kenney_*/`(Castle·Fantasy Town·Nature·Platformer Kit)에 있다. 모델·그림·라이선스만 올렸고, `.gdignore`로 Godot가 읽지 않게 막아 두었다. 쓸 조각은 지금처럼 `art/kenney/`·`art/kaykit/`로 복사하고 `docs/credits.md`에 적는다. 전부 CC0.
+
 ## 코드 구조
 
 | 파일 | 역할 |
@@ -63,6 +72,7 @@ Kingshot 광고 영상에 나오는 게임을 실제로 만든다. 왕이 직접
 Godot에 스크립트 탭이 열려 있을 때 밖에서 파일을 고치면, 편집기가 옛 내용을 다시 저장해 수정본이 사라진 적이 있다.
 준기님은 "디스크의 파일이 더 최신" 창에서 **다시 불러오기**를 누르거나 스크립트 탭을 닫아둔다.
 고친 것이 반영 안 된 것 같으면 먼저 파일의 `VERSION`을 확인한다.
+클라우드에서 고친 브랜치를 PC에서 받을(merge·pull) 때도 마찬가지다. 받기 전에 Godot 스크립트 탭을 닫아 두거나, 받은 뒤 **다시 불러오기**를 누른다.
 
 ## 테스트
 
