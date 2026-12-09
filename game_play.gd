@@ -662,9 +662,16 @@ func _add_knights(count: int) -> void:
 		var node := _knight_model()
 		add_child(node)
 		_play_anim(node, "Idle")
-		var angle := TAU * float(k) / float(maxi(count, 1)) + PI * 0.5
-		node.position = king.position + Vector3(cos(angle), 0.0, sin(angle)) * 1.6 + Vector3(0, 0.8, 0)
-		knights.append({"node": node, "angle": angle, "cd": randf_range(0.0, KNIGHT_INTERVAL), "retarget": 0.0, "target": null})
+		var slot: int = knights.size()
+		node.position = _knight_slot(slot) + Vector3(0, 0.8, 0)
+		knights.append({"node": node, "slot": slot, "cd": randf_range(0.0, KNIGHT_INTERVAL), "retarget": 0.0, "target": null})
+
+
+## 기사가 쉴 때 설 자리 (v0.68): 왕이 보는 방향의 뒤쪽 삼각 대형 (KNIGHT_SLOTS)
+func _knight_slot(slot: int) -> Vector3:
+	var off: Vector2 = KNIGHT_SLOTS[slot % KNIGHT_SLOTS.size()] + Vector2(0, 0.8 * float(slot / KNIGHT_SLOTS.size()))
+	var b := Basis(Vector3.UP, king.rotation.y)   # 왕의 앞 = +z (rotation.y = atan2(dir.x, dir.z))
+	return king.position + b * Vector3(off.x, 0.0, -off.y)
 
 
 ## 기사는 왕 둘레의 제자리를 따라다니다가, 왕 가까이(KNIGHT_LEASH)에 적이 있으면 달려가서 친다.
@@ -682,7 +689,7 @@ func _update_knights(delta: float) -> void:
 		if has_target:
 			goal = kn.target.pos
 		else:
-			goal = king.position + Vector3(cos(kn.angle), 0.0, sin(kn.angle)) * 1.6
+			goal = _knight_slot(int(kn.slot))
 		goal.y = 0.8
 		var dist := node.position.distance_to(goal)
 		var stop := 0.9 if has_target else 0.05

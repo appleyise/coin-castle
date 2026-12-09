@@ -145,6 +145,9 @@ const KNIGHT_INTERVAL := 1.1       # 기사 한 명의 공격 간격. 피해 = �
 const KNIGHT_LEASH := 4.5          # 왕에게서 이 거리 안의 적만 쫓는다
 const KNIGHT_HIT_RANGE := 1.3
 const KNIGHT_SPEED_MULT := 1.15    # 왕보다 조금 빨라야 뒤처지지 않는다
+# 기사가 쉴 때 서는 자리 (v0.68, research-ad-art 모양 4-2): 왕 뒤 작은 삼각 대형. (옆, 뒤) m, 왕이 보는 방향 기준.
+# 왕의 앞·옆을 가리지 않고 "왕 + 호위대" 한 덩어리로 보이게. 기사가 더 많으면 뒷줄을 반복한다
+const KNIGHT_SLOTS := [Vector2(-0.9, 1.3), Vector2(0.9, 1.3), Vector2(0.0, 2.1), Vector2(-1.8, 2.1), Vector2(1.8, 2.1)]
 
 const PLOT_RADIUS := 1.5           # 칸 위에 섰다고 치는 거리
 const PLOT_PAY_RATE := 30.0        # 칸에 처음 올라섰을 때 초당 빠져나가는 코인 수
