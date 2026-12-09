@@ -308,12 +308,7 @@ func _build_shared_resources() -> void:
 	mesh_spark.size = Vector3(0.16, 0.16, 0.16)
 	mesh_spark.material = _unshaded(Color(1.0, 0.92, 0.4))
 	mat_coin = _mat(COIN_GOLD)
-	mesh_coin = CylinderMesh.new()
-	mesh_coin.top_radius = COIN_RADIUS
-	mesh_coin.bottom_radius = COIN_RADIUS
-	mesh_coin.height = COIN_THICK
-	mesh_coin.radial_segments = 12
-	mesh_coin.material = mat_coin
+	mesh_coin = _coin_mesh()
 	mesh_ball = SphereMesh.new()
 	mesh_ball.radius = 1.0
 	mesh_ball.height = 2.0
@@ -590,7 +585,6 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 	var tinted := ShaderMaterial.new()   # 채도를 낮추고 월드 색으로 눌러 칠한다 (DECOR_SHADER)
 	tinted.shader = Shader.new()
 	tinted.shader.code = DECOR_SHADER
-	tinted.set_shader_parameter("tex", (decor_mat as StandardMaterial3D).albedo_texture)
 	tinted.set_shader_parameter("tint", _theme().get("decor", Color(1, 1, 1)))
 	for k in meshes.size():
 		var list: Array = spots[k]
@@ -752,6 +746,55 @@ func _overlay(model: Node3D, mat: Material) -> void:
 ## ───── KayKit Medieval Hexagon 마을 모형 (v0.37): 회관·병영·집·울타리 ─────
 const VILLAGE := "res://art/kaykit/village/%s.gltf"
 
+## 코인 모형 (v0.66): Kenney Platformer Kit coin-gold를 눕혀(앞면이 위) 지름 2 x COIN_RADIUS로 맞춘다.
+## 예전 원통처럼 누운 모양이라 코인 셰이더(COIN_SHADER)가 세워서 돌리고, 코인 무더기는 그대로 쌓인다
+const COIN_MODEL := "res://art/kenney/platformer/coin-gold.glb"
+func _coin_mesh() -> Mesh:
+	var inst: Node3D = (load(COIN_MODEL) as PackedScene).instantiate()
+	var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var src := mi.mesh
+	var xf0 := _local_xf(mi, inst)
+	var box := _mesh_bounds(src, xf0)
+	var s := COIN_RADIUS * 2.0 / maxf(box.size.x, box.size.y)
+	# 세워진 코인(앞면 +z) -> 누운 코인(앞면 +y): (x, y, z) -> (x, z, -y), 가운데를 원점에
+	var lay := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+	var xf := Transform3D(lay.scaled(Vector3.ONE * s), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -box.get_center()) * xf0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in src.get_surface_count():
+		st.append_from(src, k, xf)
+	st.set_material(mat_coin)
+	inst.free()
+	return st.commit()
+
+
+## 모형 이름 -> 파일 경로 (v0.66): "/"가 들어 있으면 res://art/ 아래 경로, 아니면 KayKit 마을 모형 이름
+func _art_path(file: String) -> String:
+	return "res://art/" + file if "/" in file else VILLAGE % file
+
+
+## 모형 하나를 장면 노드로 (v0.66): KIT_MODELS에 있으면 조각들을 모아 세우고, 아니면 파일을 읽는다
+func _art_instance(file: String) -> Node3D:
+	if not KIT_MODELS.has(file):
+		return (load(_art_path(file)) as PackedScene).instantiate()
+	var root := Node3D.new()
+	for part in KIT_MODELS[file]:
+		var n: Node3D = (load(_art_path(part[0])) as PackedScene).instantiate()
+		n.position = part[1]
+		n.rotation.y = deg_to_rad(float(part[2]))
+		root.add_child(n)
+	return root
+
+
+## 모형(조립 모형이면 그 조각들)을 읽어 붙잡아 둔다
+func _keep_art(file: String) -> void:
+	if KIT_MODELS.has(file):
+		for part in KIT_MODELS[file]:
+			_keep(_art_path(part[0]))
+	else:
+		_keep(_art_path(file))
+
+
 ## 모형 파일을 읽어 붙잡아 둔다 (한 번 읽으면 다시 읽지 않는다)
 func _keep(path: String) -> void:
 	if not art_keep.has(path):
@@ -786,9 +829,9 @@ func _preload_art() -> void:
 				_tower_mesh(type, lv)
 				_tower_mat(type, lv)
 		elif info.has("building"):
-			_keep(VILLAGE % info.building)
+			_keep_art(str(info.building))
 	for file in HOUSE_MODELS:
-		_keep(VILLAGE % file)
+		_keep_art(file)
 	for style in FENCE_STYLES:
 		_fence_piece(style.model)
 
@@ -810,7 +853,7 @@ func _mesh_bounds(m: Mesh, xf: Transform3D) -> AABB:
 
 ## 마을 모형 하나: 좌우·앞뒤 중 긴 쪽이 width m가 되게 키우고, 바닥 가운데를 원점에 둔다. 앞(문)이 +z
 func _village_model(file: String, width: float) -> Node3D:
-	var model: Node3D = (load(VILLAGE % file) as PackedScene).instantiate()
+	var model: Node3D = _art_instance(file)
 	var box := AABB()
 	var first := true
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
@@ -829,7 +872,7 @@ func _village_model(file: String, width: float) -> Node3D:
 func _fence_piece(file: String) -> Dictionary:
 	if fence_pieces.has(file):
 		return fence_pieces[file]
-	var inst: Node3D = (load(VILLAGE % file) as PackedScene).instantiate()
+	var inst: Node3D = _art_instance(file)
 	var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	var box := _mesh_bounds(mi.mesh, _local_xf(mi, inst))
 	var turn := Basis.IDENTITY
@@ -865,15 +908,33 @@ func _fence_mesh(style: Dictionary, length: float) -> ArrayMesh:
 			st.append_from(m, s, xf)
 	if not fence_mats.has(style.model + str(style.tint)):
 		var mat := (m.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-		mat.albedo_color = style.tint
+		mat.albedo_color = mat.albedo_color * (style.tint as Color)   # v0.66: 곱하기 (Kenney 조각은 재질 색이 흰색이 아닐 수 있다)
 		fence_mats[style.model + str(style.tint)] = mat
 	st.set_material(fence_mats[style.model + str(style.tint)])
 	return st.commit()
 
 
+## 모형의 면 하나를 재질 색(albedo_color)을 꼭짓점 색으로 넣은 메시로 (v0.66: 재질이 여러 개인 Kenney Nature 모형을 한 덩어리로 합치려고).
+## 텍스처는 재질마다 다를 수 있어 버리고, 나무·바위 셰이더(DECOR_SHADER)는 꼭짓점 색만 쓴다
+func _baked_colors(m: Mesh, k: int) -> ArrayMesh:
+	var arrays := m.surface_get_arrays(k)
+	var col := Color(1, 1, 1)
+	var mat := m.surface_get_material(k)
+	if mat is StandardMaterial3D:
+		col = DECOR_RECOLOR.get(mat.resource_name, (mat as StandardMaterial3D).albedo_color).srgb_to_linear()   # 셰이더의 COLOR는 선형 색이라 바꿔 넣는다
+	var n: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var cols := PackedColorArray()
+	cols.resize(n)
+	cols.fill(col)
+	arrays[Mesh.ARRAY_COLOR] = cols
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
+
+
 ## 맵 장식 모형 하나(나무·바위): 바닥 가운데를 원점에 맞추고 높이가 height m가 되게 합쳐 둔다 (MultiMesh로 수십 개 그린다)
 func _decor_mesh(file: String, height: float) -> ArrayMesh:
-	var inst: Node3D = (load(VILLAGE % file) as PackedScene).instantiate()
+	var inst: Node3D = _art_instance(file)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var box := AABB()
@@ -886,10 +947,8 @@ func _decor_mesh(file: String, height: float) -> ArrayMesh:
 	var xf := Transform3D(Basis.from_scale(Vector3.ONE * s), -Vector3(box.get_center().x, box.position.y, box.get_center().z) * s)
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m := (mi as MeshInstance3D).mesh
-		if decor_mat == null:
-			decor_mat = m.surface_get_material(0)
 		for k in m.get_surface_count():
-			st.append_from(m, k, xf * _local_xf(mi, inst))
+			st.append_from(_baked_colors(m, k), 0, xf * _local_xf(mi, inst))
 	inst.free()
 	return st.commit()
 

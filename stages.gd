@@ -91,7 +91,7 @@ const TOWERS := {
 		"reach": 8.0, "interval": 0.0, "interval_step": 0.0,
 		"blast": 0.0, "damage": 1, "boss_mult": 2,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "soldiers",
-		"building": "building_barracks_blue",
+		"building": "barracks",
 	},
 }
 

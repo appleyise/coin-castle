@@ -7,6 +7,10 @@
 |---|---|---|---|---|
 | `fonts/Jua-Regular.ttf` | 화면 글꼴 "주아" (v0.34) | The Jua Project Authors (Google Fonts) | SIL Open Font License 1.1, 전문은 `fonts/Jua-OFL.txt` | 2026-12-04 |
 | `art/kenney/` (탑 조각 12개, `Textures/colormap.png`) | 탑 모형 (v0.36) | Kenney (www.kenney.nl), Tower Defense Kit 2.1 | CC0 1.0, 원문 `art/kenney/License.txt` | 2026-12-04 |
+| `art/kenney/town/` (벽·지붕·굴뚝·울타리 조각, `Textures/colormap.png`) | 집 3종 조립, 1단계 울타리 (v0.66) | Kenney (www.kenney.nl), Fantasy Town Kit 2.0 | CC0 1.0, 원문 `art/kenney/kenney_fantasy-town-kit_2.0/License.txt` | 2026-12-09 |
+| `art/kenney/castle/` (네모 탑·성벽·깃발 조각, `Textures/colormap.png`) | 병영 조립, 2·3단계 울타리 (v0.66) | Kenney (www.kenney.nl), Castle Kit | CC0 1.0, 원문 `art/kenney/kenney_castle-kit/License.txt` | 2026-12-09 |
+| `art/kenney/nature/` (나무 4종·바위·울타리) | 맵 장식 나무·바위 (v0.66, 재질 색은 바꿔 칠함) | Kenney (www.kenney.nl), Nature Kit | CC0 1.0, 원문 `art/kenney/kenney_nature-kit/License.txt` | 2026-12-09 |
+| `art/kenney/platformer/coin-gold.glb` | 코인 모형 (v0.66) | Kenney (www.kenney.nl), Platformer Kit | CC0 1.0, 원문 `art/kenney/kenney_platformer-kit/License.txt` | 2026-12-09 |
 | `art/kaykit/Knight.glb`, `knight_texture.png` | 왕·기사 모형 (v0.36) | Kay Lousberg (www.kaylousberg.com), KayKit Character Pack: Adventurers 1.0 | CC0 1.0, 원문 `art/kaykit/LICENSE-Adventurers.txt` | 2026-12-04 |
 | `art/kaykit/Skeleton_Warrior.glb`, `skeleton_texture.png` | 보스 모형 (v0.36) | Kay Lousberg (www.kaylousberg.com), KayKit Character Pack: Skeletons 1.0 | CC0 1.0, 원문 `art/kaykit/LICENSE-Skeletons.txt` | 2026-12-04 |
 | `art/kaykit/village/` (성·병영·집 A·집 B·여관·울타리·벽·나무·바위, `hexagons_medieval.png`) | 회관·병영·집·울타리(v0.37)·나무·바위(v0.38) 모형 | Kay Lousberg (www.kaylousberg.com), KayKit Medieval Hexagon Pack 1.0 | CC0 1.0, 원문 `art/kaykit/village/LICENSE-MedievalHexagon.txt` | 2026-12-04 |

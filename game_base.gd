@@ -223,17 +223,54 @@ const COIN_MERGE_EVERY := 0.25    # 합칠 코인을 이 간격(초)마다 찾�
 const COIN_ABSORB_RANGE := 8.0     # 코인이 꽉 찼을 때 가장 오래된 코인의 값을 이 거리 안 코인에 더한다(m)
 # 울타리 등급: 양쪽 탑의 단계 중 낮은 쪽을 따른다 (1단계 나무 말뚝, 2단계 돌벽, 3단계 금빛 성벽).
 # model = KayKit 조각(art/kaykit/village/), thick·height = 두께·높이(m), tint = 모형 색에 곱하는 색, post = 회관 울타리 모서리 기둥 색
+# v0.66: Kenney 조각으로 바꿈 (research-kenney-swap.md). "/"가 든 이름은 res://art/ 아래 파일 경로, 아니면 KayKit 마을 모형
 const FENCE_STYLES := [
-	{"model": "fence_wood_straight", "thick": 0.16, "height": 1.2, "tint": Color(1, 1, 1), "post": Color(0.45, 0.30, 0.18)},
-	{"model": "wall_straight", "thick": 0.6, "height": 1.4, "tint": Color(1, 1, 1), "post": Color(0.62, 0.63, 0.68)},
-	{"model": "wall_straight", "thick": 0.7, "height": 1.7, "tint": Color(1.0, 0.85, 0.45), "post": Color(0.90, 0.68, 0.20)},
+	{"model": "kenney/town/fence.glb", "thick": 0.16, "height": 1.1, "tint": Color(1, 1, 1), "post": Color(0.45, 0.30, 0.18)},
+	{"model": "kenney/castle/wall-half.glb", "thick": 0.6, "height": 1.4, "tint": Color(0.82, 0.83, 0.86), "post": Color(0.62, 0.63, 0.68)},
+	{"model": "kenney/castle/wall.glb", "thick": 0.7, "height": 1.7, "tint": Color(1.0, 0.85, 0.45), "post": Color(0.90, 0.68, 0.20)},
 ]
-const HOUSE_MODELS := ["building_home_A_blue", "building_home_B_blue", "building_tavern_blue"]   # 집 1·2·3채째 모형
+const HOUSE_MODELS := ["house_1", "house_2", "house_3"]   # 집 1·2·3채째 모형 (KIT_MODELS 조립, v0.66)
+# 조각을 모아 만드는 모형 (v0.66): 이름 -> [[파일, 자리, y축 회전(도)], ...]. 한 칸 = 1m, 바닥 가운데가 칸 중심.
+# Kenney Fantasy Town 벽 조각은 칸의 +x 면에 붙어 있어 돌려서 쓴다: 0 = +x, -90 = 앞(+z), 90 = 뒤(-z), 180 = -x
+const KIT_MODELS := {
+	"house_1": [   # 1칸, 박공지붕 + 굴뚝
+		["kenney/town/wall-wood-door.glb", Vector3(0, 0, 0), -90], ["kenney/town/wall-wood.glb", Vector3(0, 0, 0), 90],
+		["kenney/town/wall-wood-window-shutters.glb", Vector3(0, 0, 0), 180], ["kenney/town/wall-wood-window-shutters.glb", Vector3(0, 0, 0), 0],
+		["kenney/town/roof-gable.glb", Vector3(0, 1, 0), 0], ["kenney/town/chimney.glb", Vector3(0, 1, 0), 0],
+	],
+	"house_2": [   # 2칸 옆으로, 박공지붕
+		["kenney/town/wall-wood-door.glb", Vector3(-0.5, 0, 0), -90], ["kenney/town/wall-wood-window-shutters.glb", Vector3(0.5, 0, 0), -90],
+		["kenney/town/wall-wood.glb", Vector3(-0.5, 0, 0), 90], ["kenney/town/wall-wood-window-small.glb", Vector3(0.5, 0, 0), 90],
+		["kenney/town/wall-wood-window-small.glb", Vector3(-0.5, 0, 0), 180], ["kenney/town/wall-wood.glb", Vector3(0.5, 0, 0), 0],
+		["kenney/town/roof-gable.glb", Vector3(-0.5, 1, 0), 0], ["kenney/town/roof-gable.glb", Vector3(0.5, 1, 0), 0],
+		["kenney/town/chimney.glb", Vector3(0.5, 1, 0), 0],
+	],
+	"house_3": [   # 2칸 2층, 높은 박공지붕 (여관 자리)
+		["kenney/town/wall-wood-door.glb", Vector3(-0.5, 0, 0), -90], ["kenney/town/wall-wood-window-shutters.glb", Vector3(0.5, 0, 0), -90],
+		["kenney/town/wall-wood.glb", Vector3(-0.5, 0, 0), 90], ["kenney/town/wall-wood.glb", Vector3(0.5, 0, 0), 90],
+		["kenney/town/wall-wood-window-small.glb", Vector3(-0.5, 0, 0), 180], ["kenney/town/wall-wood.glb", Vector3(0.5, 0, 0), 0],
+		["kenney/town/wall-wood-window-shutters.glb", Vector3(-0.5, 1, 0), -90], ["kenney/town/wall-wood-window-shutters.glb", Vector3(0.5, 1, 0), -90],
+		["kenney/town/wall-wood-window-small.glb", Vector3(-0.5, 1, 0), 90], ["kenney/town/wall-wood-window-small.glb", Vector3(0.5, 1, 0), 90],
+		["kenney/town/wall-wood.glb", Vector3(-0.5, 1, 0), 180], ["kenney/town/wall-wood-window-small.glb", Vector3(0.5, 1, 0), 0],
+		["kenney/town/roof-high-gable.glb", Vector3(-0.5, 2, 0), 0], ["kenney/town/roof-high-gable.glb", Vector3(0.5, 2, 0), 0],
+		["kenney/town/chimney.glb", Vector3(-0.5, 2, 0), 180],
+	],
+	"barracks": [   # 병영: Kenney Castle 네모 탑(문 있는 층 + 지붕) + 깃발. 문이 앞(+z)
+		["kenney/castle/tower-square-mid-door.glb", Vector3(0, 0, 0), -90], ["kenney/castle/tower-square-top-roof.glb", Vector3(0, 1, 0), 0],
+		["kenney/castle/flag.glb", Vector3(0.3, 2, 0.3), 0],
+	],
+}
 const HALL_MODEL := "building_castle_blue"
 # 맵 장식 [KayKit 모형, 높이(m)]: 나무 3종, 작은 나무 무리(예전 덤불 자리), 바위. 놓이는 비율은 _scatter_decor
-const DECOR_MODELS := [
-	["tree_single_A", 3.0], ["tree_single_B", 3.0], ["trees_A_medium", 3.4], ["trees_B_small", 1.8], ["rock_single_A", 0.7],
+const DECOR_MODELS := [   # v0.66: Kenney Nature Kit (재질 색을 꼭짓점 색으로 구워 그린다)
+	["kenney/nature/tree_default.glb", 3.0], ["kenney/nature/tree_oak.glb", 3.0], ["kenney/nature/tree_detailed.glb", 3.4], ["kenney/nature/tree_small.glb", 1.8], ["kenney/nature/rock_largeD.glb", 0.7],
 ]
+# Kenney Nature 재질 색 바꾸기 (v0.66): 원래 잎이 민트색(#70e6d6)·바위가 살구색이라 우리 풀밭(#44A670)과 따로 논다.
+# 재질 이름 -> 색(sRGB). 없는 재질은 원래 색. 여기에 월드 색(WORLD_THEMES decor)이 다시 곱해진다
+const DECOR_RECOLOR := {
+	"leafsGreen": Color(0.36, 0.66, 0.36), "woodBark": Color(0.55, 0.40, 0.28),
+	"grass": Color(0.40, 0.68, 0.42), "dirt": Color(0.66, 0.64, 0.62),
+}
 # 장식 배치 (v0.59, 광고 비교 7번)
 const DECOR_CLEAR_LANE := 4.0      # 길에서 이만큼(m) 안에는 장식을 두지 않는다 (전엔 3.2)
 const DECOR_CLEAR_PLOT := 3.5      # 칸에서 이만큼(m) 안에는 장식을 두지 않는다 (전엔 2.6)
@@ -341,11 +378,11 @@ void fragment() {
 # 나무·바위 (KayKit): 팔레트 그림의 초록이 너무 쨍해서 채도를 gray만큼 빼고 월드 색 tint를 곱한다
 const DECOR_SHADER := "
 shader_type spatial;
-uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform sampler2D tex : source_color, filter_linear_mipmap, hint_default_white;
 uniform vec3 tint : source_color = vec3(1.0);
-uniform float gray = 0.35;
+uniform float gray = 0.0;   // v0.66: Kenney Nature는 원래 색이 차분해 채도를 안 뺀다 (KayKit 땐 0.35)
 void fragment() {
-	vec3 c = texture(tex, UV).rgb;
+	vec3 c = texture(tex, UV).rgb * COLOR.rgb;   // v0.66: 텍스처 없는 모형(Kenney Nature)은 재질 색을 꼭짓점 색으로 구워 둔다
 	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), gray);
 	ALBEDO = c * tint;
 	ROUGHNESS = 1.0;
@@ -474,7 +511,7 @@ var notice_timer := 0.0
 
 # 공용 자원
 var font: Font                      # 화면 글꼴: 주아(fonts/Jua-Regular.ttf, OFL). 없는 기호(★◆▶)는 기기 글꼴로 채운다
-var mesh_coin: CylinderMesh
+var mesh_coin: Mesh
 var mesh_ball: SphereMesh
 var mesh_debris: BoxMesh
 var mesh_spark: BoxMesh
@@ -486,7 +523,6 @@ static var tower_mats := {}
 static var fence_mats := {}       # 울타리 재질 (모형+색마다 하나)
 static var fence_pieces := {}     # 울타리 조각 (모형마다 한 번 읽어 둔다)
 static var art_keep := {}         # 미리 읽어 둔 모형 파일 (경로 -> 파일. 지워지지 않게 붙잡아 둔다)
-var decor_mat: Material = null     # 나무·바위가 같이 쓰는 KayKit 재질
 var mat_coin: StandardMaterial3D
 var mat_white: StandardMaterial3D
 var mat_ice: StandardMaterial3D

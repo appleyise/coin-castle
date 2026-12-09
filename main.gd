@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.65"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.66"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -511,6 +511,21 @@ func _build_gallery() -> void:
 		add_child(_fence_segment(o + Vector3(-9, 0, 14.5 + tier * 1.6), o + Vector3(-4, 0, 14.5 + tier * 1.6), tier + 1))
 	cam.position = o + Vector3(0, 20, 22)
 	cam.look_at(o + Vector3(0, 0, 2), Vector3.UP)
+	for k in HOUSE_MODELS.size():   # v0.66: 집 3종 (Kenney 조립)
+		var h := _village_model(HOUSE_MODELS[k], 2.0)
+		h.scale = Vector3.ONE * 1.3
+		h.position = o + Vector3(10 + k * 3.6, 0, 13)
+		h.rotation.y = -0.5
+		add_child(h)
+	for arg in OS.get_cmdline_user_args():   # v0.66: --galcam=x:z 진열장의 그 자리를 가까이 (o 기준)
+		if arg.begins_with("--galcam="):
+			var xz := arg.trim_prefix("--galcam=").split(":")
+			var at := o + Vector3(float(xz[0]), 0.5, float(xz[1]))
+			cam.position = at + Vector3(0, 9, 11)
+			cam.look_at(at, Vector3.UP)
+	if "--villagecam" in OS.get_cmdline_user_args():   # v0.66: 집·울타리를 가까이
+		cam.position = o + Vector3(13, 8, 21)
+		cam.look_at(o + Vector3(13, 0.8, 13), Vector3.UP)
 	if "--kingcam" in OS.get_cmdline_user_args():   # v0.65: 왕·기사를 가까이 (왕 다듬기 확인용)
 		cam.position = king.position + Vector3(2.0, 4.5, 6.5)
 		cam.look_at(king.position + Vector3(2.0, 1.0, 0), Vector3.UP)
