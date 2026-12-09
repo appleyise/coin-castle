@@ -162,16 +162,17 @@ const TOWER_RISE_SECONDS := 0.55   # 탑을 지을 때 땅에서 솟아오르는
 const TOWER_LIFT_SECONDS := 0.35   # 강화할 때 새 층이 아래에서 밀려 올라오는 시간
 const TOWER_DUST := Color(0.78, 0.68, 0.52, 0.75)   # 지을 때 밑동에서 이는 흙먼지 색
 const KING_ART_SCALE := 0.92        # KayKit 캐릭터 크기 (원래 키 약 2.4m). v0.62: 1.1→0.92, 크기보다 금빛 갑옷·파란 망토로 찾는다 (research-ad-art 모양 2번)
-const KING_CROWN_AT := Vector3(0, 0.95, 0)   # 금관 자리 (머리 뼈 기준, 머리 크기 약 1.1)
+const KING_CROWN_AT := Vector3(0, 1.12, 0)   # 금관 자리 (머리 뼈 기준, 머리 크기 약 1.1). v0.65: 투구 위에 얹으려고 0.95→1.12
+const KING_CROWN_R := 0.30                    # 금관 반지름. v0.65: 0.47→0.30 (투구 위 작은 관, research-king.md B+투구)
 const KNIGHT_ART_SCALE := 0.6
-const KING_TINT := {   # 왕 모형 부위 -> 텍스처에 곱하는 색 (v0.60)
-	"Knight_Body": Color(1.7, 1.3, 0.5), "Knight_ArmLeft": Color(1.7, 1.3, 0.5), "Knight_ArmRight": Color(1.7, 1.3, 0.5),
-	"Knight_LegLeft": Color(1.2, 0.95, 0.45), "Knight_LegRight": Color(1.2, 0.95, 0.45),
-	"Knight_Cape": Color(0.16, 0.30, 0.85),   # 망토는 무늬를 지우고 이 색 하나로
+const KING_TINT := {   # 왕 모형 부위 -> 색. v0.65: 텍스처 곱하기 대신 단색 (KING_PLAIN에 든 부위는 무늬를 지운다)
+	"Knight_Body": Color(0.82, 0.58, 0.20), "Knight_ArmLeft": Color(0.82, 0.58, 0.20), "Knight_ArmRight": Color(0.82, 0.58, 0.20),
+	"Knight_LegLeft": Color(0.14, 0.17, 0.34), "Knight_LegRight": Color(0.14, 0.17, 0.34),
+	"Knight_Cape": Color(0.16, 0.30, 0.85),
 }
-const KING_CAPE_SCALE := 1.3
+const KING_PLAIN := ["Knight_Body", "Knight_ArmLeft", "Knight_ArmRight", "Knight_LegLeft", "Knight_LegRight", "Knight_Cape"]
+const KING_CAPE_SCALE := 1.4   # v0.65: 1.3→1.4 (앞에서도 망토 끝이 보이게)
 const KNIGHT_TINT := {"Knight_Cape": Color(0.16, 0.30, 0.85)}   # 기사: 파란 망토만 (v0.63)
-const KING_GEM := Color(0.85, 0.08, 0.15)   # 금관 보석
 const BOSS_ART_SCALE := 0.42        # 보스 노드 크기(3~5.5배)에 곱해진다
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
 const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
