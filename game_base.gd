@@ -331,6 +331,11 @@ const CAM_FOV_LANDSCAPE := 40.0
 const SUN_ENERGY := 0.9
 const AMBIENT_COLOR := Color(0.55, 0.75, 0.85)   # 하늘빛 청록 주변광 = 그림자 색
 const AMBIENT_ENERGY := 0.3
+const ENV_TONEMAP := "aces"        # v0.67: "filmic"(v0.66까지) / "aces"
+const ENV_ACES_WHITE := 6.0
+const ENV_GLOW := 0.35             # 글로우 세기 (0 = 끔)
+const ENV_GLOW_THRESHOLD := 0.9    # 이보다 밝은 곳만 번진다
+const ENV_FOG := 0.0               # 안개 짙기 (0 = 끔). v0.67: 0.0015만 줘도 카메라가 멀어(약 50m) 화면 전체가 뿌옇게 떠서 끔
 const HUD_TOWER_ICON := "tower_arrow"       # HUD "탑 n/최대" 칸의 아이콘 (어려움 판 탑 개수 제한)
 const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
 const MUSIC_STAGE := "battle.mp3"       # 판 음악

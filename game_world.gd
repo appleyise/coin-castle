@@ -396,6 +396,20 @@ func _build_world() -> void:
 	env.ambient_light_energy = AMBIENT_ENERGY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC   # 밝은 색이 하얗게 날아가지 않게 눌러준다
 	env.tonemap_white = 2.2
+	# v0.67 분위기 보정 (research-kenney-swap.md "분위기 보정"): 약한 글로우(밝은 곳이 살짝 번짐), 먼 곳이 하늘색으로 옅어지는 안개
+	if ENV_TONEMAP == "aces":
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.tonemap_white = ENV_ACES_WHITE
+	env.glow_enabled = ENV_GLOW > 0.0
+	env.glow_intensity = ENV_GLOW
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = ENV_GLOW_THRESHOLD
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.fog_enabled = ENV_FOG > 0.0
+	env.fog_density = ENV_FOG
+	env.fog_light_color = _theme().sky
+	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
