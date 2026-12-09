@@ -74,7 +74,7 @@ v0.68(기사 왕 뒤 대형)로 바꾼 뒤 같은 조건으로 다시 돌린 월
 ④ **월드 4 첫 판 완화 또는 월드 3~4 사이에 "숨 고르기" 판** — 절벽을 계단으로. 사람 결과가 모인 뒤.
 ⑤ **소개 한 줄** — "광고에서 본 그 디펜스를 진짜로". 스토어 등록 때(2단계) 쓰면 된다.
 
-### ① 시험판 (v0.70, 브랜치 `claude/proto-dares`, PR #1에는 안 넣음)
+### ① 시험판 (v0.74 시험, 브랜치 `claude/proto-dares`, PR #1에는 안 넣음)
 
 준기님이 고르기 전에 만져 볼 수 있게 따로 짜 둠. 사진 `docs/research-kenney/v0.70-도전고르기.png`.
 - 보통 판을 한 번 깨면 판 설명 카드 아래에 조건 단추 5개: 적 체력 x1.5(+50%), 적 속도 x1.3(+40%), 회관 체력 x0.5(+30%), 시작 코인 0(+20%), 기사 없음(+30%). 누르면 켜지고(금색) 켠 것의 %를 더한 만큼 보석이 는다.
@@ -83,8 +83,23 @@ v0.68(기사 왕 뒤 대형)로 바꾼 뒤 같은 조건으로 다시 돌린 월
 - 봇(강화 3, 2-3): 없음 130/130 → 체력 x1.5 96/130 → 체력+속도 짐(78초). 봇은 사람보다 약하니 사람에겐 체력+속도 정도가 맞을 수 있다(추측).
 - 어려움 판과 겹치는 문제: 둘 다 두면 헷갈릴 수 있다. 정하면 어려움 판을 "추천 도전 묶음"으로 바꾸는 길도 있다.
 
+### ②·③ 정하면 바로 짤 수 있게 적어 둔 설계 (코드는 안 짬)
+
+**② 탑 강화 갈래** (3단계로 올릴 때 둘 중 하나)
+- 데이터: `TOWERS[종류].branches = [{icon, label, 바꿀 값들}, {...}]`. 예: 화살탑 A "연사"(공격 간격 x0.6), B "꿰뚫기"(한 발에 3마리). 대포탑 A "큰 폭발"(범위 x1.5), B "빠른 장전"(간격 x0.6). 얼음탑 A "더 느리게", B "얼려 멈춤(짧게)".
+- 화면: 2단계 탑 옆 강화 칸 대신 칸 두 개를 좌우로 띄운다(각자 아이콘 + 가격). 한쪽을 다 내면 다른 칸은 사라진다. 지금 `_make_plot`을 두 번 부르고 같은 탑을 가리키게 하면 된다.
+- 봇: 지금처럼 가장 싼 칸부터 서면 되고, 갈래는 무작위나 A 고정으로 두고 밸런스는 사람 결과로.
+- 위험: 탑 8종 x 2갈래 = 16개 성질. 처음엔 화살·대포 둘만.
+
+**③ 왕 무기 고르기**
+- 지금 왕 공격 = 반지름 `KING_RANGE` 2.3 원 안, `KING_ATTACK_INTERVAL` 0.35초마다, 최대 `king_hits`마리.
+- 데이터: `KING_WEAPONS = {sword: {range 2.3, interval 0.35, hits x1}, spear: {range 3.4, interval 0.5, hits x0.6}, hammer: {range 1.9, interval 0.75, hits x2.5, 맞으면 밀려남}}`. 모형은 KayKit 기사에 이미 붙어 있는 무기 부품(`2H_Sword`, `1H_Sword` 등)을 바꿔 보이기만.
+- 여는 법: 보석 상점에 "무기" 줄. 판 시작 전 홈에서 고른다(강화 화면 위쪽).
+- 나중에 스킨(유료)과 같은 화면을 쓸 수 있다. 판매 관련은 이직 뒤 방침대로 만들지 않는다.
+
 ## 4. 이번에 직접 고친 것 (브랜치 `claude/overnight-1209`, PR #1)
 
-- v0.65 왕 다듬기, v0.66 Kenney 교체, v0.67 ACES·글로우, v0.68 기사 왕 뒤 삼각 대형(`research-ad-art.md` 모양 4-2).
+- v0.65 왕 다듬기, v0.66 Kenney 교체, v0.67 ACES·글로우, v0.68 기사 왕 뒤 삼각 대형(`research-ad-art.md` 모양 4-2), v0.69 졸병 모형 1.3배, v0.71 가려진 왕 투시(판 후반 사진에서 왕이 탑 뒤에 숨어 안 보였음), v0.73 절전이면 글로우 끔.
+- 제안 ① 시험판은 `claude/proto-dares`(PR #2, v0.74 시험).
 
 출처: [Game Developer — Thronefall 인터뷰](https://gamedeveloper.com/design/mastering-minimalism-and-layering-complexity-with-strategy-game-thronefall), [berlin.de 인터뷰](https://www.berlin.de/gamescapital/interviews/paul-schnepf-easy-accessibility-is-particularly-important-to-us-1576827.en.php), [vaporlens 스팀 리뷰 요약](https://vaporlens.app/app/2239150/thronefall.md), [TryHard Guides 리뷰](https://tryhardguides.com/thronefall-review/), [ironSource — Arcade Idle](https://medium.com/ironsource-levelup/arcade-idle-creating-the-new-hybridcasual-genre-10d7f9dac21f), [PocketGamer — Kingshot 체험기](https://www.pocketgamer.com/kingshot/hands-on/)
