@@ -168,6 +168,7 @@ const KING_ART_SCALE := 0.92        # KayKit 캐릭터 크기 (원래 키 약 2.
 const KING_CROWN_AT := Vector3(0, 1.12, 0)   # 금관 자리 (머리 뼈 기준, 머리 크기 약 1.1). v0.65: 투구 위에 얹으려고 0.95→1.12
 const KING_CROWN_R := 0.30                    # 금관 반지름. v0.65: 0.47→0.30 (투구 위 작은 관, research-king.md B+투구)
 const KNIGHT_ART_SCALE := 0.6
+const ENEMY_ART_SCALE := 1.3      # v0.69: 쫄몹 모형만 이만큼 크게 그린다 (판정·자리는 그대로). research-ad-art 모양 2번: 졸병이 왕의 약 0.3배라 너무 작았다 → 0.4~0.5배
 const KING_TINT := {   # 왕 모형 부위 -> 색. v0.65: 텍스처 곱하기 대신 단색 (KING_PLAIN에 든 부위는 무늬를 지운다)
 	"Knight_Body": Color(0.82, 0.58, 0.20), "Knight_ArmLeft": Color(0.82, 0.58, 0.20), "Knight_ArmRight": Color(0.82, 0.58, 0.20),
 	"Knight_LegLeft": Color(0.14, 0.17, 0.34), "Knight_LegRight": Color(0.14, 0.17, 0.34),

@@ -333,7 +333,8 @@ func _build_shared_resources() -> void:
 	for kind in Data.UNITS:
 		var u: Dictionary = Data.UNITS[kind]
 		var body: Color = u.color
-		unit_meshes[kind] = _pawn_mesh(body, u.get("helmet", body.darkened(0.35)), str(u.get("extra", "")))
+		var art := 1.0 if u.get("big", false) else ENEMY_ART_SCALE   # v0.69: 작은 적만 보기로 키운다 (거인은 이미 크다)
+		unit_meshes[kind] = _squad_mesh(body, u.get("helmet", body.darkened(0.35)), str(u.get("extra", "")), [Vector3(0, 0.35 * (art - 1.0), 0)], art)
 		unit_kinds.append(kind)
 		unit_mm.append(_make_multimesh(unit_meshes[kind], MAX_ENEMIES + DYING_SLOTS, unit_mat, true, false))
 	unit_alive.resize(unit_kinds.size())
