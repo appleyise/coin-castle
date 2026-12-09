@@ -1155,6 +1155,8 @@ func _power_text() -> String:
 func _toggle_power_save() -> void:
 	power_save = not power_save
 	_apply_frame_limit()
+	if env != null:
+		env.glow_enabled = ENV_GLOW > 0.0 and not power_save   # v0.73: 절전이면 글로우도 끈다
 	_save_progress()
 
 

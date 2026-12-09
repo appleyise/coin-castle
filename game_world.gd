@@ -401,7 +401,7 @@ func _build_world() -> void:
 	if ENV_TONEMAP == "aces":
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
 		env.tonemap_white = ENV_ACES_WHITE
-	env.glow_enabled = ENV_GLOW > 0.0
+	env.glow_enabled = ENV_GLOW > 0.0 and not power_save   # 절전이면 끈다 (v0.73, 폰에서 화면 전체를 한 번 더 그리는 일이라)
 	env.glow_intensity = ENV_GLOW
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.0
