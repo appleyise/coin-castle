@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.69"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.71"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -517,6 +517,11 @@ func _build_gallery() -> void:
 		h.position = o + Vector3(10 + k * 3.6, 0, 13)
 		h.rotation.y = -0.5
 		add_child(h)
+	for arg in OS.get_cmdline_user_args():   # v0.71: --kingat=x:z 왕을 진열장의 그 자리로 (o 기준, 탑 뒤 투시 확인용)
+		if arg.begins_with("--kingat="):
+			var kz := arg.trim_prefix("--kingat=").split(":")
+			king.position = o + Vector3(float(kz[0]), 0, float(kz[1]))
+			king.rotation.y = 0.6
 	for arg in OS.get_cmdline_user_args():   # v0.66: --galcam=x:z 진열장의 그 자리를 가까이 (o 기준)
 		if arg.begins_with("--galcam="):
 			var xz := arg.trim_prefix("--galcam=").split(":")

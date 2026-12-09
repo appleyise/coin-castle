@@ -397,6 +397,7 @@ void fragment() {
 	ROUGHNESS = 1.0;
 }
 "
+const KING_XRAY_COLOR := Color(0.35, 0.55, 1.0, 0.6)   # v0.71: 탑·회관에 가려진 왕을 이 색으로 (반투명 파랑)
 # 코인: 눕혀 만든 원통을 세워서(x축 90도) y축으로 빙글 돌린다. 도는 각도 spin은 매 프레임 한 번만 넘긴다.
 const COIN_SHADER := "
 shader_type spatial;

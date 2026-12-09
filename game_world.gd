@@ -990,6 +990,19 @@ func _build_king() -> void:
 	(head if head != null else king_model).add_child(crown)   # 머리 뼈에 붙여 달릴 때 같이 흔들린다
 	king.add_child(king_model)
 	_play_anim(king_model, "Idle")
+	# v0.71: 탑·회관 뒤에 가려도 왕이 보이게, 가려진 부분만 파란 그림자로 그린다 (엔진의 스텐실 X-Ray, 판정과 무관).
+	# 왕 자신의 부위끼리 가린 곳(투구 속 머리 등)은 스텐실이 막아서 안 그린다
+	for mi in king_model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if not m.is_visible_in_tree():
+			continue
+		var src := m.material_override if m.material_override != null else m.get_active_material(0)
+		if not (src is StandardMaterial3D):
+			continue
+		var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+		mat.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
+		mat.stencil_color = KING_XRAY_COLOR
+		m.material_override = mat
 	# 발밑 고리 = 코인이 끌려오는 범위 (이 안에 들어온 코인만 줍는다)
 	king_ring = MeshInstance3D.new()
 	var tor := TorusMesh.new()
