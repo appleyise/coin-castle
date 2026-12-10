@@ -84,6 +84,7 @@ static var test_quit := false
 ## 셰이더 묶음 (v0.79): 같은 코드의 셰이더는 하나만 만들어 계속 쓴다. 판·홈을 다시 읽어도(static) 남아서
 ## 그래픽 카드가 셰이더를 다시 번역(컴파일)하지 않는다. 전에는 탑 종류·단계마다 새로 만들어 탑이 처음 보일 때 끊겼다
 static var shader_cache := {}
+static var mat_keep := {}   # 재질 종류(셰이더를 가르는 설정) -> 재질 하나. 장면을 다시 읽어도 붙잡아 둔다 (v0.80: 놓으면 셰이더를 다시 번역해 월드 전환이 3~6초 걸렸다)
 const WARM_SCALE := 0.02   # 미리 그리기(_warm_up): 카메라 앞 WARM_DIST m에 이 크기로 (거의 안 보인다)
 const WARM_DIST := 4.0
 static var test_branch := 0       # --branch=N: 봇이 고를 강화 갈래 (v0.76 시험)
@@ -677,3 +678,4 @@ func _fmt_amount(v: float) -> String:
 @abstract func _save_progress() -> void
 # game_world.gd가 부르는 game_play.gd 함수 (v0.57)
 @abstract func _king_start(s: Dictionary) -> Vector3
+@abstract func _pickup_node(kind: String) -> MeshInstance3D

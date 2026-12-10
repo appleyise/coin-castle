@@ -883,20 +883,102 @@ func _warm_up() -> void:
 			files.append(info.building)
 	for file in files:
 		root.add_child(_art_instance(str(file)))
-	var woke: Array = []   # 지금 0개를 그리는 묶음: 1개만 카메라 앞에 그렸다가 되돌린다
-	var where := cam.global_transform * at
+	# v0.80: PC에서 창을 띄워 재 보니 아래가 처음 나올 때도 0.3~1.1초 멈췄다 (1-3 봇: 첫 적 파편 6초, 보스 45초, 보스 아이템 79초)
+	var boss := _boss_model()   # 보스: 뼈대로 움직이는 모형 + 머리 위 큰 숫자
+	root.add_child(boss)
+	_play_anim(boss.get_node("model"), "Walking_A")
+	var label := Label3D.new()
+	label.text = "0123456789"
+	label.font = font
+	label.font_size = 96
+	label.outline_size = 24
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	boss.add_child(label)
+	for kind in ["hourglass", "torch"]:   # 보스 아이템
+		root.add_child(_pickup_node(kind))
+	for hidden in [torch_ring, king_slash]:   # 평소 숨겨 둔 것: 횃불 불 고리, 왕이 베는 섬광
+		var copy := hidden.duplicate() as Node3D
+		copy.visible = true
+		copy.transform = Transform3D.IDENTITY
+		root.add_child(copy)
+	var shots: Array = [[mesh_arrow, mat_arrow]]   # 탑 탄
+	for type in shot_mats:
+		shots.append([mesh_ball, shot_mats[type]])
+	for s in shots:
+		var mi := MeshInstance3D.new()
+		mi.mesh = s[0]
+		mi.material_override = s[1]
+		root.add_child(mi)
+	# 묶음(적·코인·섬광): 판 코드가 매 프레임 그릴 개수를 다시 정해서, 원래 묶음의 개수를 1로 바꿔 두면 다음 프레임에 0으로 돌아가
+	# 그려지지 않았다(v0.79). 같은 모양·재질의 1개짜리 묶음을 따로 만들어 같이 그린다 (v0.80)
 	for n in find_children("*", "MultiMeshInstance3D", true, false):
-		var mmi := n as MultiMeshInstance3D
-		if mmi.visible and mmi.multimesh != null and mmi.multimesh.visible_instance_count == 0 and mmi.multimesh.instance_count > 0:
-			mmi.multimesh.set_instance_transform(0, mmi.global_transform.affine_inverse() * where)
-			mmi.multimesh.visible_instance_count = 1
-			woke.append(mmi.multimesh)
+		var src := n as MultiMeshInstance3D
+		if src.multimesh == null or src.multimesh.mesh == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = src.multimesh.transform_format
+		mm.use_custom_data = src.multimesh.use_custom_data
+		mm.use_colors = src.multimesh.use_colors
+		mm.mesh = src.multimesh.mesh
+		mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D.IDENTITY)
+		if mm.use_colors:
+			mm.set_instance_color(0, Color(1, 1, 1))
+		var copy := MultiMeshInstance3D.new()
+		copy.multimesh = mm
+		copy.material_override = src.material_override
+		copy.cast_shadow = src.cast_shadow
+		root.add_child(copy)
 	for k in 3:
 		await get_tree().process_frame
+	_keep_materials()
 	root.queue_free()
-	for mm in woke:
-		if is_instance_valid(mm) and mm.visible_instance_count == 1:
-			mm.visible_instance_count = 0
+
+
+## 이 장면이 쓰는 재질을 전부 mat_keep에 붙잡아 둔다 (지난 장면 것은 놓는다). 장면을 다시 읽어도(월드 바꾸기·다시 하기)
+## 같은 종류의 재질이 살아 있으면 엔진이 번역해 둔 셰이더를 그대로 쓴다 (v0.80)
+func _keep_materials() -> void:
+	var seen := {}
+	for n in find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		var list: Array = [g.material_override]
+		var mesh: Mesh = null
+		if g is MeshInstance3D:
+			var mi := g as MeshInstance3D
+			mesh = mi.mesh
+			for s in mi.get_surface_override_material_count():
+				list.append(mi.get_surface_override_material(s))
+		elif g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh != null:
+			mesh = (g as MultiMeshInstance3D).multimesh.mesh
+		elif g is CPUParticles3D:
+			mesh = (g as CPUParticles3D).mesh
+		if mesh != null:
+			for s in mesh.get_surface_count():
+				list.append(mesh.surface_get_material(s))
+		for m in list:
+			if m != null and not seen.has(m):
+				seen[m] = true
+				var key := _material_kind(m)
+				if not mat_keep.has(key):
+					mat_keep[key] = m
+
+
+## 재질의 셰이더를 가르는 설정만 모은 글자 (켜고 끄는 값·고르는 값·그림이 있는지). 색·숫자는 셰이더가 같아서 뺀다
+func _material_kind(m: Material) -> String:
+	if m is ShaderMaterial:
+		return "S%d" % (m as ShaderMaterial).shader.get_instance_id() if (m as ShaderMaterial).shader else "S"
+	var parts: PackedStringArray = [m.get_class()]
+	for p in m.get_property_list():
+		if not (int(p.usage) & PROPERTY_USAGE_STORAGE):
+			continue
+		var v: Variant = m.get(p.name)
+		match typeof(v):
+			TYPE_BOOL, TYPE_INT:
+				parts.append(str(v))
+			TYPE_OBJECT:
+				parts.append("T" if v != null else "-")
+	return ",".join(parts)
 
 
 ## 모형의 실제 크기 (꼭짓점을 직접 잰다. 파일에 적힌 크기가 실제보다 큰 모형이 있다)
@@ -1120,3 +1202,10 @@ func _icon(key: String) -> Texture2D:
 		var path := ICON_DIR + key + ".png"
 		icon_tex[key] = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	return icon_tex[key]
+
+
+## 장면이 한 번 그려진 뒤 재질을 붙잡는다 (홈 화면용. 판은 _warm_up 끝에서 한다)
+func _keep_materials_soon() -> void:
+	for k in 2:
+		await get_tree().process_frame
+	_keep_materials()

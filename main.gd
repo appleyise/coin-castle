@@ -2,7 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.79 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.80 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
 func _version() -> String:
@@ -38,6 +39,7 @@ func _ready() -> void:
 		_start_music(MUSIC_HOME)
 		_build_menu_scene()
 		_build_menu()
+		_keep_materials_soon()   # v0.80: 월드를 바꿔 장면을 다시 읽어도 셰이더를 다시 번역하지 않게
 		return
 	stage = Data.STAGES[current_stage].duplicate()
 	for key in test_overrides:
@@ -906,6 +908,8 @@ func _perf_sample(t0: int) -> void:
 	perf.max_ms = maxf(perf.max_ms, ms)
 	if perf.last > 0:
 		perf.frame_sum += (now - perf.last) / 1000.0
+		if (now - perf.last) > PERF_HITCH_US and perf.frame_n > 30:   # 끊김: 한 프레임이 길게 걸림 (창을 띄워야 셰이더 번역이 잡힌다, v0.80)
+			print("HITCH t=%.1f ms=%.0f" % [elapsed, (now - perf.last) / 1000.0])
 		perf.frame_n += 1
 	perf.last = now
 	perf.enemies = maxi(perf.enemies, enemies.size())

@@ -529,6 +529,15 @@ func _coin_tier(value: int) -> int:
 # ───────────── 보스 아이템 (모래시계·횃불) ─────────────
 ## 보스가 죽은 자리에 아이템을 떨군다. kind = "hourglass"(적 전체 정지) / "torch"(왕 주변 불 오라)
 func _drop_pickup(pos: Vector3, kind: String) -> void:
+	var node := _pickup_node(kind)
+	add_child(node)
+	node.position = Vector3(clampf(pos.x, bounds_min.x, bounds_max.x), 1.0, clampf(pos.z, bounds_min.z, bounds_max.z))
+	node.scale = Vector3.ONE * 1.4
+	pickups.append({"node": node, "age": 0.0, "kind": kind, "arrow": _make_pickup_arrow(node.get_meta("glow"))})
+
+
+## 아이템 모형 + 바닥 빛 고리 (장면에 넣기 전). 판 시작 때 미리 그려 둘 때도 쓴다(_warm_up, v0.80)
+func _pickup_node(kind: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var glow_color: Color
 	if kind == "hourglass":
@@ -552,9 +561,7 @@ func _drop_pickup(pos: Vector3, kind: String) -> void:
 			[_ball(0.12, 8), Vector3(0, 1.00, 0), Color(1.0, 0.90, 0.40)],
 		])
 		glow_color = Color(1.0, 0.55, 0.15, 0.7)
-	add_child(node)
-	node.position = Vector3(clampf(pos.x, bounds_min.x, bounds_max.x), 1.0, clampf(pos.z, bounds_min.z, bounds_max.z))
-	node.scale = Vector3.ONE * 1.4
+	node.set_meta("glow", glow_color)
 	# 바닥의 빛 고리: 멀리서도 보이게
 	var glow := MeshInstance3D.new()
 	var tor := TorusMesh.new()
@@ -569,7 +576,7 @@ func _drop_pickup(pos: Vector3, kind: String) -> void:
 	glow.position = Vector3(0, -0.68, 0)
 	glow.scale = Vector3(1, 0.08, 1)
 	node.add_child(glow)
-	pickups.append({"node": node, "age": 0.0, "kind": kind, "arrow": _make_pickup_arrow(glow_color)})
+	return node
 
 
 ## 아이템을 가리키는 화면 화살표 (뱀서처럼). 화면 안이면 아이템 위에서 아래를 가리키고, 밖이면 화면 가장자리에서 그쪽을 가리킨다.
