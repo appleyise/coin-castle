@@ -273,7 +273,8 @@ func _pawn_parts(body: Color, helmet: Color, extra: String, model: Mesh = null) 
 		[_cyl(0.10, 0.16, 0.12, 8), Vector3(0, 0.30, 0), helmet],                     # 투구
 	]
 	if model:   # v0.86: 몸은 미리 구운 KayKit 모형 하나 (ENEMY_MODEL), 무기·방패·말은 아래 그대로
-		parts = [[model, Vector3.ZERO, body]]
+		# v0.87: 뼈는 원래 상아색, 천·가죽만 종류 색(_recolor). 멀리서도 "적 = 빨강"이 읽히게 종류 색 투구를 씌운다
+		parts = [[model, Vector3.ZERO, body], [_cyl(ENEMY_HELMET.x, ENEMY_HELMET.y, ENEMY_HELMET.z, 10), Vector3(0, ENEMY_HELMET_Y, 0), body * ENEMY_HELMET_DIM]]
 	if extra == "shield":
 		parts.append([_box(0.40, 0.42, 0.06), Vector3(0, -0.08, 0.24), Color(0.55, 0.42, 0.25)])
 		parts.append([_ball(0.06, 6), Vector3(0, -0.08, 0.28), Color(0.75, 0.70, 0.60)])
@@ -1338,4 +1339,6 @@ func _recolor(src: Color, body: Color) -> Color:
 	var lum := src.get_luminance()
 	if lum < ENEMY_RECOLOR_DARK:
 		return src
+	if lum >= ENEMY_BONE_LUM:   # v0.87: 뼈는 종류 색으로 칠하지 않고 조금 어둡고 덜 노랗게
+		return src.lerp(Color(lum, lum, lum), ENEMY_BONE_GRAY) * ENEMY_BONE_DIM
 	return body * (ENEMY_RECOLOR_BASE + ENEMY_RECOLOR_LUM * lum)
