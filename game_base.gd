@@ -81,6 +81,11 @@ static var test_parsed := false
 static var test_mode := false
 static var test_bot := false
 static var test_quit := false
+## 셰이더 묶음 (v0.79): 같은 코드의 셰이더는 하나만 만들어 계속 쓴다. 판·홈을 다시 읽어도(static) 남아서
+## 그래픽 카드가 셰이더를 다시 번역(컴파일)하지 않는다. 전에는 탑 종류·단계마다 새로 만들어 탑이 처음 보일 때 끊겼다
+static var shader_cache := {}
+const WARM_SCALE := 0.02   # 미리 그리기(_warm_up): 카메라 앞 WARM_DIST m에 이 크기로 (거의 안 보인다)
+const WARM_DIST := 4.0
 static var test_branch := 0       # --branch=N: 봇이 고를 강화 갈래 (v0.76 시험)
 static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
@@ -308,6 +313,13 @@ const SFX := {   # 이름 -> [sounds/sfx/ 파일들, 볼륨(dB), 동시에 울�
 	"coin": [["metalClick.ogg"], -16.0, 8],    # 코인 줍기 (v0.43 준기님 고름, 연달아 주우면 음이 올라감)
 	"tick": [["handleCoins.ogg"], -18.0, 3],   # 칸에 코인 냄 (남은 값이 줄수록 음이 올라감)
 }
+const PAY_FX_GAP := 0.04     # 칸에 코인을 낼 때 날아가는 코인 하나 사이 간격(초). 내는 액수와 상관없이 이 속도로만 (v0.79)
+const PAY_FX_TIME := 0.32    # 왕에게서 칸까지 날아가는 시간(초)
+const PAY_FX_ARC := 2.0      # 날아가는 포물선 높이(m). 왕이 칸 위에 서 있어 거리가 짧으니 높이 튀어 오르게
+const PAY_FX_FROM_Y := 1.6   # 왕 머리 위에서 나간다
+const PAY_FX_SIZE := 1.6     # 바닥 코인보다 조금 크게
+const PAY_FX_SPREAD := 0.9   # 칸 가운데에서 이만큼 둘레에 떨어진다
+const PAY_FX_MAX := 30       # 한꺼번에 떠 있는 최대 개수
 const TICK_SOUND_GAP := 0.12        # 칸에 코인 낼 때 소리 사이 최소 간격(초). 동전 소리가 0.85초라 너무 자주 울리면 시작만 반복된다 (v0.43)
 const BUS_MUSIC := "Music"   # 음악이 지나가는 통로(bus = 소리를 모아 크기를 한꺼번에 바꾸는 줄). 둘 다 Master로 흘러간다 (v0.44)
 const BUS_SFX := "SFX"       # 효과음·징글 통로
@@ -523,6 +535,9 @@ var pickup_streak_timer := 0.0
 var coin_snd_cd := 0.0
 var boom_snd_cd := 0.0
 var tick_snd_cd := 0.0
+var pay_fx: Array = []   # 칸에 내는 코인 연출 {from, to, t, spin} (v0.79)
+var pay_fx_cd := 0.0
+var pay_fx_n := 0.0     # 지금까지 날린 개수 (떨어지는 자리를 돌려 가며 고른다. 난수를 안 써서 --seed 판이 그대로)
 var last_hits := 0
 var notice_timer := 0.0
 

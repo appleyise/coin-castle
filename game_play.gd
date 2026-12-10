@@ -806,6 +806,17 @@ func _update_coins(delta: float) -> void:
 		else:
 			_draw_big_coin(big, c.basis, pos, tier)
 			big += 1
+	pay_fx_cd -= delta
+	for i in range(pay_fx.size() - 1, -1, -1):   # 칸에 내는 코인: 포물선으로 날아가 칸에 닿으면 사라진다
+		var f: Dictionary = pay_fx[i]
+		f.t += delta / PAY_FX_TIME
+		if f.t >= 1.0 or drawn >= MAX_COINS_ON_GROUND:
+			pay_fx.remove_at(i)
+			continue
+		var t: float = f.t
+		var at: Vector3 = (f.from as Vector3).lerp(f.to, t) + Vector3(0, sin(PI * t) * PAY_FX_ARC, 0)
+		coin_mm.set_instance_transform(drawn, Transform3D(Basis(Vector3.UP, f.spin).scaled(Vector3.ONE * PAY_FX_SIZE), at))
+		drawn += 1
 	coin_mm.visible_instance_count = drawn
 	pile_mm.visible_instance_count = piled
 	big_coin_mm.visible_instance_count = big
@@ -979,6 +990,10 @@ func _update_plots(delta: float) -> void:
 			coins -= n
 			p.left -= n
 			p.label.text = str(p.left)
+			if pay_fx_cd <= 0.0 and pay_fx.size() < PAY_FX_MAX:   # v0.79: 왕에게서 칸으로 코인이 튀어 들어간다 (보기만)
+				pay_fx_cd = PAY_FX_GAP
+				pay_fx.append({"from": king.position + Vector3(0, PAY_FX_FROM_Y, 0), "to": p.pos + Vector3(cos(pay_fx_n * 2.4), 0, sin(pay_fx_n * 2.4)) * PAY_FX_SPREAD + Vector3(0, 0.3, 0), "t": 0.0, "spin": pay_fx_n * 1.3})
+				pay_fx_n += 1.0   # 칸 가운데는 아이콘이 가리니 칸 안 여기저기로 흩뿌린다
 			if tick_snd_cd <= 0.0:
 				tick_snd_cd = TICK_SOUND_GAP
 				snd_tick.pitch_scale = 0.8 + 1.0 * (1.0 - float(p.left) / float(p.cost))

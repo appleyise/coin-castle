@@ -173,6 +173,15 @@ func _build_sounds() -> void:
 
 
 # ───────────── 세상 만들기 (시작할 때 한 번) ─────────────
+## 코드가 같은 셰이더는 하나만 (shader_cache, v0.79)
+func _shader(code: String) -> Shader:
+	if not shader_cache.has(code):
+		var sh := Shader.new()
+		sh.code = code
+		shader_cache[code] = sh
+	return shader_cache[code]
+
+
 func _mat(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
@@ -328,8 +337,7 @@ func _build_shared_resources() -> void:
 	# 적: 종류마다 모형 하나와 그리기 묶음 하나. 새 적은 stages.gd UNITS에 한 줄 더하면 여기서 저절로 만들어진다.
 	# 투구는 몸통 색을 어둡게 한 것 (위에서 내려다보면 투구가 제일 크게 보이므로 부대 색이 살아야 한다)
 	var unit_mat := ShaderMaterial.new()
-	unit_mat.shader = Shader.new()
-	unit_mat.shader.code = UNIT_SHADER
+	unit_mat.shader = _shader(UNIT_SHADER)
 	for kind in Data.UNITS:
 		var u: Dictionary = Data.UNITS[kind]
 		var body: Color = u.color
@@ -340,8 +348,7 @@ func _build_shared_resources() -> void:
 	unit_alive.resize(unit_kinds.size())
 	# 코인
 	coin_mat = ShaderMaterial.new()
-	coin_mat.shader = Shader.new()
-	coin_mat.shader.code = COIN_SHADER
+	coin_mat.shader = _shader(COIN_SHADER)
 	coin_mat.set_shader_parameter("albedo", COIN_GOLD)
 	coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, coin_mat, false, false)
 	pile_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, mat_coin, false, false)
@@ -602,8 +609,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 			blocked.append([q, 0.7])
 			decor_spots.append(blocked.back())
 	var tinted := ShaderMaterial.new()   # 채도를 낮추고 월드 색으로 눌러 칠한다 (DECOR_SHADER)
-	tinted.shader = Shader.new()
-	tinted.shader.code = DECOR_SHADER
+	tinted.shader = _shader(DECOR_SHADER)
 	tinted.set_shader_parameter("tint", _theme().get("decor", Color(1, 1, 1)))
 	for k in meshes.size():
 		var list: Array = spots[k]
@@ -674,8 +680,7 @@ func _tower_mat(type: String, level: int) -> ShaderMaterial:
 	if tower_mats.has(key):
 		return tower_mats[key]
 	var mat := ShaderMaterial.new()
-	mat.shader = Shader.new()
-	mat.shader.code = TOWER_SHADER
+	mat.shader = _shader(TOWER_SHADER)
 	mat.set_shader_parameter("tex", load("res://art/kenney/Textures/colormap.png"))
 	mat.set_shader_parameter("accent", Data.TOWERS[type].color)
 	mat.set_shader_parameter("stone", TOWER_STONE[mini(level, TOWER_STONE.size()) - 1])
@@ -853,6 +858,45 @@ func _preload_art() -> void:
 		_keep_art(file)
 	for style in FENCE_STYLES:
 		_fence_piece(style.model)
+
+
+## 미리 한 번 그리기 (v0.79): 판 중에 처음 나오는 모형·묶음(탑, 병영, 집, 울타리, 섬광·파편·코인 묶음)을
+## 판 시작 3프레임 동안 카메라 바로 앞에 아주 작게 그려 둔다. 그래픽 카드가 처음 그릴 때 셰이더를 번역하느라
+## 판 중간(탑을 처음 지을 때 등)에 끊기던 것을 판을 읽는 순간으로 옮긴다. 보기만, 판 진행·난수와 무관
+func _warm_up() -> void:
+	var at := Transform3D(Basis.from_scale(Vector3.ONE * WARM_SCALE), Vector3(0, 0, -WARM_DIST))
+	var root := Node3D.new()
+	root.transform = at
+	cam.add_child(root)
+	for key in tower_meshes:
+		if tower_mats.has(key):
+			var mi := MeshInstance3D.new()
+			mi.mesh = tower_meshes[key]
+			mi.material_override = tower_mats[key]
+			root.add_child(mi)
+	var files: Array = HOUSE_MODELS.duplicate()
+	for style in FENCE_STYLES:
+		files.append(style.model)
+	for def in stage.plots:
+		var info: Dictionary = Data.TOWERS[str(def[3])]
+		if info.has("building") and not files.has(info.building):
+			files.append(info.building)
+	for file in files:
+		root.add_child(_art_instance(str(file)))
+	var woke: Array = []   # 지금 0개를 그리는 묶음: 1개만 카메라 앞에 그렸다가 되돌린다
+	var where := cam.global_transform * at
+	for n in find_children("*", "MultiMeshInstance3D", true, false):
+		var mmi := n as MultiMeshInstance3D
+		if mmi.visible and mmi.multimesh != null and mmi.multimesh.visible_instance_count == 0 and mmi.multimesh.instance_count > 0:
+			mmi.multimesh.set_instance_transform(0, mmi.global_transform.affine_inverse() * where)
+			mmi.multimesh.visible_instance_count = 1
+			woke.append(mmi.multimesh)
+	for k in 3:
+		await get_tree().process_frame
+	root.queue_free()
+	for mm in woke:
+		if is_instance_valid(mm) and mm.visible_instance_count == 1:
+			mm.visible_instance_count = 0
 
 
 ## 모형의 실제 크기 (꼭짓점을 직접 잰다. 파일에 적힌 크기가 실제보다 큰 모형이 있다)

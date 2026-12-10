@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.78 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.79 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 
 
 func _version() -> String:
@@ -97,6 +97,7 @@ func _ready() -> void:
 			last_boss = maxf(last_boss, float(b[0]))
 		endless_boss_at = last_boss + ENDLESS_BOSS_GAP
 	playing = true
+	_warm_up()   # v0.79: 처음 그릴 때 끊기는 것을 판 시작으로 당긴다
 	if test_end_at > 0.0:   # --end=win:3 : 결과 화면을 찍어 보려고 몇 초 뒤 판을 바로 끝낸다
 		get_tree().create_timer(test_end_at).timeout.connect(func() -> void:
 			if playing:
