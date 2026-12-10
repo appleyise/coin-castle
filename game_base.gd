@@ -149,6 +149,11 @@ const KNIGHT_SPEED_MULT := 1.15    # 왕보다 조금 빨라야 뒤처지지 않
 # 왕의 앞·옆을 가리지 않고 "왕 + 호위대" 한 덩어리로 보이게. 기사가 더 많으면 뒷줄을 반복한다
 const KNIGHT_SLOTS := [Vector2(-0.9, 1.3), Vector2(0.9, 1.3), Vector2(0.0, 2.1), Vector2(-1.8, 2.1), Vector2(1.8, 2.1)]
 
+const BRANCH_PLOT_RINGS := [3.4, 4.4, 5.4]   # v0.76 시험: 강화 갈래 칸은 탑에서 이만큼 떨어진 둘레에서 빈 자리를 찾는다 (가까운 것부터)
+const BRANCH_PLOT_GAP := 3.2        # 갈래 칸끼리·다른 칸과 이만큼 떨어뜨린다 (배치 검사의 칸 겹침 기준과 같게)
+const BRANCH_PLOT_LANE_CLEAR := 2.4 # 길 중심에서 이만큼은 떨어뜨린다 (길 위에 칸이 깔리지 않게)
+const BRANCH_PLOT_HALL_CLEAR := 7.5 # 회관 가운데에서 이만큼 (회관 모형·울타리에 칸이 묻히지 않게)
+const BRANCH_PLOT_OFFSET := Vector3(1.8, 0, 2.3)   # 빈 자리를 못 찾았을 때: 탑 앞(카메라 쪽) 양옆
 const PLOT_RADIUS := 1.5           # 칸 위에 섰다고 치는 거리
 const PLOT_PAY_RATE := 30.0        # 칸에 처음 올라섰을 때 초당 빠져나가는 코인 수
 const PLOT_PAY_ACCEL := 3.0        # 서 있는 1초마다 속도가 300%씩 더해진다
@@ -497,6 +502,7 @@ var flash_mm: MultiMesh
 var flashes: Array = []            # 섬광 {pos, r, color, flat, t}
 var plots: Array = []      # {pos, left, cost, node, label, stand, acc, armed, kind, type, tower}
 static var icon_tex := {}    # 아이콘 그림 캐시: 이름 -> Texture2D (_icon, v0.48)
+var decor_spots: Array = []  # 나무·바위 자리 [Vector2, 반지름] (v0.76 시험: 강화 갈래 칸이 나무 위에 깔리지 않게)
 var towers: Array = []     # {type, info, pos, cd, node, top, base, level, base_cost}
 var patches: Array = []    # 불바닥 {pos, radius, left, tick, dmg, node, mat}
 var soldiers: Array = []   # {node, tower, angle, cd, retarget, target}

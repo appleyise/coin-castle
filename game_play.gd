@@ -871,11 +871,12 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	var label_y := 1.2
 	if kind == "build":
 		icon_key = "tower_" + type
-	elif kind == "upgrade":
+	elif kind == "upgrade" or kind == "branch":
 		icon_key = "upgrade"
 		tile_color = Color(0.6, 0.85, 1.0, 0.5)
 		text_color = Color(0.6, 0.9, 1.0)
-		label_y = 4.6
+		if kind == "upgrade":
+			label_y = 4.6   # 탑 꼭대기 위. 갈래 칸은 빈 땅이라 다른 칸처럼 낮게
 	elif kind == "rate":
 		icon_key = "rate"
 		tile_color = Color(0.5, 1.0, 0.6, 0.6)
@@ -1003,13 +1004,104 @@ func _update_plots(delta: float) -> void:
 			tower = _build_tower(p.pos, p.type, p.cost)
 			if rules.has("max_towers") and towers.size() >= int(rules.max_towers):
 				close_builds = true   # 남은 건설 칸은 이 반복이 끝난 뒤 닫는다 (도는 중에 목록을 지우지 않게)
-		else:
+		else:   # "upgrade" 또는 "branch"
 			tower = p.tower
 			_upgrade_tower(tower)
+		if p.kind == "branch":
+			_apply_branch(tower, int(p.branch))
+			for j in range(plots.size() - 1, -1, -1):   # 같은 탑의 다른 갈래 칸은 없앤다
+				if plots[j].kind == "branch" and is_same(plots[j].tower, tower):
+					plots[j].node.queue_free()
+					plots.remove_at(j)
 		if tower.level < TOWER_MAX_LEVEL:
 			var next_cost: int = tower.base_cost * (2 if tower.level == 1 else 4)
-			_make_plot(tower.pos, next_cost, "upgrade", tower.type, tower)
+			if tower.level == TOWER_MAX_LEVEL - 1 and tower.info.has("branches"):
+				_make_branch_plots(tower, next_cost)
+			else:
+				_make_plot(tower.pos, next_cost, "upgrade", tower.type, tower)
 		_refresh_fences()
+
+
+## 강화 갈래 칸 두 개 (v0.76 시험): 탑 앞 양옆. 칸마다 갈래 아이콘 + 이름
+func _make_branch_plots(tower: Dictionary, cost: int) -> void:
+	var list: Array = tower.info.branches
+	var spots := _branch_spots(tower)
+	for k in list.size():
+		_make_plot(spots[k], cost, "branch", tower.type, tower)
+		var p: Dictionary = plots.back()
+		p["branch"] = k
+		(p.node.get_child(2) as Sprite3D).texture = _icon(str(list[k].icon))   # 첫 아이콘(무엇을 하는 칸)을 갈래 아이콘으로
+		var name_lbl := Label3D.new()
+		name_lbl.text = str(list[k].label)
+		name_lbl.font = font
+		name_lbl.font_size = 56
+		name_lbl.outline_size = 16
+		name_lbl.pixel_size = 0.012
+		name_lbl.modulate = Color(0.6, 0.9, 1.0)
+		name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		name_lbl.no_depth_test = true
+		name_lbl.position = Vector3(0, 0.3, PLOT_SIZE * 0.5 + 0.6)   # 칸 아래쪽(화면에서 칸 밑). 위쪽은 아이콘·값 줄
+		p.node.add_child(name_lbl)
+
+
+## 갈래 칸 두 자리: 탑 둘레(BRANCH_PLOT_RINGS)를 돌며 길·다른 칸·회관과 떨어진 자리를 찾는다.
+## 카메라 쪽(+z)을 먼저 본다. 두 칸은 서로 BRANCH_PLOT_GAP 이상. 못 찾으면 탑 앞 양옆(고정 자리)
+func _branch_spots(tower: Dictionary) -> Array:
+	var c := Vector2(tower.pos.x, tower.pos.z)
+	for ring in BRANCH_PLOT_RINGS:   # 가까운 둘레부터
+		var ok: Array = []
+		for step in 24:
+			var a := PI * 0.5 + (1 if step % 2 == 0 else -1) * TAU / 24.0 * float((step + 1) / 2)   # +z에서 시작해 좌우로 번갈아 넓혀 간다
+			var p := c + Vector2(cos(a), sin(a)) * float(ring)
+			if _branch_spot_free(p, tower):
+				ok.append(p)
+		for i in ok.size():
+			for j in range(i + 1, ok.size()):
+				if ok[i].distance_to(ok[j]) >= BRANCH_PLOT_GAP:
+					var l: Vector2 = ok[i] if ok[i].x < ok[j].x else ok[j]   # 왼쪽 칸 = 첫 갈래
+					var r: Vector2 = ok[j] if ok[i].x < ok[j].x else ok[i]
+					return [Vector3(l.x, 0, l.y), Vector3(r.x, 0, r.y)]
+	if test_bot:
+		print("BRANCH 자리 못 찾음: %s탑 (%.1f, %.1f)" % [str(tower.info.label), tower.pos.x, tower.pos.z])
+	return [tower.pos + Vector3(-BRANCH_PLOT_OFFSET.x, 0, BRANCH_PLOT_OFFSET.z), tower.pos + BRANCH_PLOT_OFFSET]
+
+
+func _branch_spot_free(p: Vector2, tower: Dictionary) -> bool:
+	var hp: Vector3 = lanes[0].pts[lanes[0].pts.size() - 1]   # 길 끝 = 회관
+	if p.distance_to(Vector2(hp.x, hp.z)) < BRANCH_PLOT_HALL_CLEAR:
+		return false
+	for q in plots:
+		if q.kind != "upgrade" or not is_same(q.tower, tower):
+			if p.distance_to(Vector2(q.pos.x, q.pos.z)) < BRANCH_PLOT_GAP:
+				return false
+	for d in decor_spots:
+		if p.distance_to(d[0]) < float(d[1]) + PLOT_SIZE * 0.6:
+			return false
+	for t in towers:
+		if not is_same(t, tower) and p.distance_to(Vector2(t.pos.x, t.pos.z)) < BRANCH_PLOT_GAP:
+			return false
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in range(1, pts.size()):
+			var q := Geometry2D.get_closest_point_to_segment(p, Vector2(pts[i - 1].x, pts[i - 1].z), Vector2(pts[i].x, pts[i].z))
+			if q.distance_to(p) < BRANCH_PLOT_LANE_CLEAR:
+				return false
+	return true
+
+
+## 갈래를 고른 탑: 이 탑만의 성능 표(info)를 복사해 고친다. 다른 같은 종류 탑은 그대로
+func _apply_branch(tower: Dictionary, k: int) -> void:
+	var b: Dictionary = tower.info.branches[k]
+	var info: Dictionary = tower.info.duplicate()
+	for key in b.get("mult", {}):
+		info[key] = float(info.get(key, 1.0)) * float(b.mult[key])
+	for key in b.get("add", {}):
+		info[key] = int(info.get(key, 0)) + int(b.add[key])
+	tower.info = info
+	tower["branch"] = str(b.label)
+	if test_bot:
+		print("BRANCH %s탑 -> %s (%.0f초)" % [str(info.label), str(b.label), elapsed])
+	_show_notice("%s탑: %s" % [str(info.label), str(b.label)], 1.5)
 
 
 ## 어려움 판 "탑 N개까지": 다 지었으면 남은 건설 칸을 없앤다 (이미 지은 탑의 강화 칸은 남는다)

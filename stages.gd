@@ -27,6 +27,8 @@ extends RefCounted
 # 겉모양 (Kenney Tower Defense Kit 조각, art/kenney/): body = "round"(둥근 탑) / "square"(네모 탑). 아래부터 bottom, (단계 - 1)개의 middle, crown 조각들을 쌓는다.
 #           crown = 맨 위에 차례로 얹는 조각 이름들(무기·지붕·수정). 조각의 띠 색(원래 빨강·보라)은 color로 칠한다.
 #           body 대신 building = KayKit 건물 하나(art/kaykit/village/, 병영). 단계가 오르면 커지기만 한다
+# branches (v0.76 시험) = 2단계 → 3단계 강화를 둘 중 하나로 고른다. 탑 앞에 칸 두 개가 뜨고, 한쪽을 다 내면 다른 쪽은 사라진다.
+#           [{label 이름, icon 칸 아이콘, mult {키: 곱할 값}, add {키: 더할 값}}, ...]. 키는 위 성능 값(interval·blast·damage 등)
 # icon = 칸·HUD에 쓰는 기호 그림 이름 (main.gd _draw_symbol: arrow·bomb·flame·snow·rock·bolt·bag·shield). 동그라미 바탕은 color
 const TOWERS := {
 	"arrow": {
@@ -36,6 +38,10 @@ const TOWERS := {
 		"fly": 0.30, "arc": 2.2, "shot_size": 1.0,
 		"first": "boss", "shot_shape": "arrow", "hit_flash": Color(1.0, 0.55, 0.1, 0.9),
 		"body": "round", "crown": ["tower-round-top-a", "weapon-ballista"],
+		"branches": [   # v0.76 시험: 3단계로 올릴 때 둘 중 하나
+			{"label": "연사", "icon": "rate", "mult": {"interval": 0.6, "interval_step": 0.6}},
+			{"label": "큰 화살", "icon": "attack", "mult": {"blast": 1.8}, "add": {"damage": 1}},
+		],
 	},
 	"cannon": {   # 느리지만 넓게 터진다. 줄을 뭉텅이로 지운다
 		"label": "대포", "icon": "bomb", "color": Color(0.25, 0.25, 0.30),
@@ -45,6 +51,10 @@ const TOWERS := {
 		"shoot_pitch": 0.6, "hit_pitch": 0.6, "hit_shake": 0.2,
 		"hit_flash": Color(1.0, 0.5, 0.1, 0.9), "hit_ring": Color(1.0, 0.9, 0.5, 0.5), "hit_ring_scale": 1.5,
 		"body": "square", "crown": ["tower-square-top-a", "weapon-cannon"],
+		"branches": [
+			{"label": "빠른 장전", "icon": "rate", "mult": {"interval": 0.6, "interval_step": 0.6}},
+			{"label": "큰 폭발", "icon": "attack", "mult": {"blast": 1.5, "hit_ring_scale": 1.5}},
+		],
 	},
 	"fire": {     # 떨어진 자리에 불바닥이 남아 지나가는 적을 계속 태운다
 		"label": "화염", "icon": "flame", "color": Color(1.0, 0.45, 0.10),

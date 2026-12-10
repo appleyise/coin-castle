@@ -549,6 +549,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 	for m in meshes:
 		spots.append([])
 	var blocked: Array = []   # [위치(Vector2), 반지름]
+	decor_spots.clear()
 	for def in stage.plots:
 		blocked.append([Vector2(def[0], def[1]), DECOR_CLEAR_PLOT])
 		blocked.append([Vector2(def[0], def[1] + DECOR_CLEAR_PLOT_NEAR), DECOR_CLEAR_PLOT])
@@ -572,6 +573,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 			var size := rng.randf_range(DECOR_EDGE_SIZE.x, DECOR_EDGE_SIZE.y)
 			spots[rock].append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
 			blocked.append([p, 1.2 * size])
+			decor_spots.append(blocked.back())
 	# 나머지: 나무 무리(85%)와 바위 하나(15%). v0.63: 바위는 크고 적게 (research-ad-art 모양 6번)
 	var lo := bounds_min - Vector3(14, 0, 14)
 	var hi := bounds_max + Vector3(14, 0, 10)
@@ -587,6 +589,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 			var size := rng.randf_range(0.8, 1.4)
 			spots[rock].append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
 			blocked.append([p, 1.6])
+			decor_spots.append(blocked.back())
 			continue
 		var count := rng.randi_range(DECOR_GROUP_TREES.x, DECOR_GROUP_TREES.y)
 		for k in count:
@@ -597,6 +600,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 			var size := rng.randf_range(DECOR_TREE_SIZE.x, DECOR_TREE_SIZE.y)
 			spots[which].append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(q.x, 0, q.y)))
 			blocked.append([q, 0.7])
+			decor_spots.append(blocked.back())
 	var tinted := ShaderMaterial.new()   # 채도를 낮추고 월드 색으로 눌러 칠한다 (DECOR_SHADER)
 	tinted.shader = Shader.new()
 	tinted.shader.code = DECOR_SHADER
