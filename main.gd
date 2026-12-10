@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.80 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.81 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -40,6 +40,7 @@ func _ready() -> void:
 		_build_menu_scene()
 		_build_menu()
 		_keep_materials_soon()   # v0.80: 월드를 바꿔 장면을 다시 읽어도 셰이더를 다시 번역하지 않게
+		_warm_in_menu()   # v0.81: 홈에 있는 동안 판에 쓸 것을 조금씩 미리 그린다
 		return
 	stage = Data.STAGES[current_stage].duplicate()
 	for key in test_overrides:
@@ -98,8 +99,11 @@ func _ready() -> void:
 		for b in stage.bosses:
 			last_boss = maxf(last_boss, float(b[0]))
 		endless_boss_at = last_boss + ENDLESS_BOSS_GAP
-	playing = true
-	_warm_up()   # v0.79: 처음 그릴 때 끊기는 것을 판 시작으로 당긴다
+	if test_mode or warm_done:
+		playing = true
+		_warm_up()   # v0.79: 처음 그릴 때 끊기는 것을 판 시작으로 당긴다 (봇 판은 늘 이 길이라 --seed 결과가 그대로)
+	else:
+		_warm_with_loading()   # v0.81: 홈에서 다 못 그렸으면 로딩 화면을 띄우고 마저 그린 뒤 판을 연다
 	if test_end_at > 0.0:   # --end=win:3 : 결과 화면을 찍어 보려고 몇 초 뒤 판을 바로 끝낸다
 		get_tree().create_timer(test_end_at).timeout.connect(func() -> void:
 			if playing:
@@ -843,7 +847,7 @@ func _release_joystick() -> void:
 # ───────────── 매 프레임 ─────────────
 func _process(delta: float) -> void:
 	if not playing:
-		if not show_menu:
+		if not show_menu and flash_mm != null:   # v0.81: 홈에서 시작을 누른 그 프레임엔 아직 홈 장면이다
 			if Input.is_physical_key_pressed(KEY_R):
 				get_tree().reload_current_scene()
 			_draw_dying(delta)     # 결과 화면 뒤에서도 쓰러지던 적과 섬광은 마저 사라지게

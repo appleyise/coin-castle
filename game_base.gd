@@ -87,6 +87,14 @@ static var shader_cache := {}
 static var mat_keep := {}   # 재질 종류(셰이더를 가르는 설정) -> 재질 하나. 장면을 다시 읽어도 붙잡아 둔다 (v0.80: 놓으면 셰이더를 다시 번역해 월드 전환이 3~6초 걸렸다)
 const WARM_SCALE := 0.02   # 미리 그리기(_warm_up): 카메라 앞 WARM_DIST m에 이 크기로 (거의 안 보인다)
 const WARM_DIST := 4.0
+const WARM_PER_FRAME := 1      # 홈 화면·로딩 화면에서 한 프레임에 미리 그릴 개수 (v0.81). 새 셰이더 하나 번역이 0.3~1초라 하나씩
+const WARM_KEEP_EVERY := 4     # 이만큼 프레임마다 재질을 붙잡아 둔다 (홈에서 도중에 시작을 눌러도 번역한 것이 남게)
+const WARM_LOADING_PER_FRAME := 4   # 로딩 화면에서는 한 프레임에 이만큼 (4·12·40을 재 봤는데 전체 시간은 17~18초로 거의 같아 막대가 자주 움직이는 4)
+static var warm_done := false  # 모든 탑·보스·묶음을 한 번씩 그려 셰이더 번역을 마쳤다 (v0.81). 게임을 켤 때마다 처음부터
+var mat_checked := {}          # _keep_materials가 이미 본 재질 (같은 재질의 설정을 다시 읽지 않게)
+var loading_layer: CanvasLayer = null   # 로딩 화면 (v0.81)
+var loading_fill: ColorRect
+const LOADING_BAR_SIZE := Vector2(440, 40)
 static var test_branch := 0       # --branch=N: 봇이 고를 강화 갈래 (v0.76 시험)
 static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
@@ -679,3 +687,5 @@ func _fmt_amount(v: float) -> String:
 # game_world.gd가 부르는 game_play.gd 함수 (v0.57)
 @abstract func _king_start(s: Dictionary) -> Vector3
 @abstract func _pickup_node(kind: String) -> MeshInstance3D
+@abstract func _show_loading(frac: float) -> void
+@abstract func _hide_loading() -> void

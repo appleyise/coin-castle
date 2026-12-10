@@ -864,79 +864,166 @@ func _preload_art() -> void:
 ## 판 시작 3프레임 동안 카메라 바로 앞에 아주 작게 그려 둔다. 그래픽 카드가 처음 그릴 때 셰이더를 번역하느라
 ## 판 중간(탑을 처음 지을 때 등)에 끊기던 것을 판을 읽는 순간으로 옮긴다. 보기만, 판 진행·난수와 무관
 func _warm_up() -> void:
-	var at := Transform3D(Basis.from_scale(Vector3.ONE * WARM_SCALE), Vector3(0, 0, -WARM_DIST))
-	var root := Node3D.new()
-	root.transform = at
-	cam.add_child(root)
-	for key in tower_meshes:
-		if tower_mats.has(key):
-			var mi := MeshInstance3D.new()
-			mi.mesh = tower_meshes[key]
-			mi.material_override = tower_mats[key]
-			root.add_child(mi)
+	await _warm_run(_warm_list(false), 0, false)
+
+
+## 미리 그릴 것 목록 (v0.81): 하나씩 노드를 만들어 돌려주는 함수들. all = 모든 탑 종류(홈 화면·로딩 화면),
+## 아니면 이 판에 나오는 탑만(판 시작 한꺼번에, 봇 판). 묶음 복사본은 목록을 만들 때 장면에 있는 묶음 기준
+func _warm_list(all: bool) -> Array:
+	var items: Array = []
+	var types: Array = []
+	for type in (Data.TOWERS.keys() if all else stage.plots.map(func(d): return str(d[3]))):
+		if not types.has(type):
+			types.append(type)
+	for type in types:
+		var info: Dictionary = Data.TOWERS[type]
+		if info.has("body"):
+			for lv in range(1, TOWER_MAX_LEVEL + 1):
+				items.append(func() -> Node:
+					var mi := MeshInstance3D.new()
+					mi.mesh = _tower_mesh(type, lv)
+					mi.material_override = _tower_mat(type, lv)
+					return mi)
 	var files: Array = HOUSE_MODELS.duplicate()
 	for style in FENCE_STYLES:
 		files.append(style.model)
-	for def in stage.plots:
-		var info: Dictionary = Data.TOWERS[str(def[3])]
+	for type in types:
+		var info: Dictionary = Data.TOWERS[type]
 		if info.has("building") and not files.has(info.building):
 			files.append(info.building)
 	for file in files:
-		root.add_child(_art_instance(str(file)))
+		items.append(func() -> Node: return _art_instance(str(file)))
 	# v0.80: PC에서 창을 띄워 재 보니 아래가 처음 나올 때도 0.3~1.1초 멈췄다 (1-3 봇: 첫 적 파편 6초, 보스 45초, 보스 아이템 79초)
-	var boss := _boss_model()   # 보스: 뼈대로 움직이는 모형 + 머리 위 큰 숫자
-	root.add_child(boss)
-	_play_anim(boss.get_node("model"), "Walking_A")
-	var label := Label3D.new()
-	label.text = "0123456789"
-	label.font = font
-	label.font_size = 96
-	label.outline_size = 24
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	boss.add_child(label)
+	items.append(func() -> Node:   # 보스: 뼈대로 움직이는 모형 + 머리 위 큰 숫자
+		var boss := _boss_model()
+		_play_anim(boss.get_node("model"), "Walking_A")
+		var label := Label3D.new()
+		label.text = "0123456789"
+		label.font = font
+		label.font_size = 96
+		label.outline_size = 24
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		boss.add_child(label)
+		return boss)
+	items.append(func() -> Node:   # 기사
+		var kn := _knight_model()
+		_play_anim(kn, "Idle")
+		return kn)
 	for kind in ["hourglass", "torch"]:   # 보스 아이템
-		root.add_child(_pickup_node(kind))
+		items.append(func() -> Node: return _pickup_node(kind))
 	for hidden in [torch_ring, king_slash]:   # 평소 숨겨 둔 것: 횃불 불 고리, 왕이 베는 섬광
-		var copy := hidden.duplicate() as Node3D
-		copy.visible = true
-		copy.transform = Transform3D.IDENTITY
-		root.add_child(copy)
+		items.append(func() -> Node:
+			var copy := hidden.duplicate() as Node3D
+			copy.visible = true
+			copy.transform = Transform3D.IDENTITY
+			return copy)
 	var shots: Array = [[mesh_arrow, mat_arrow]]   # 탑 탄
 	for type in shot_mats:
 		shots.append([mesh_ball, shot_mats[type]])
 	for s in shots:
-		var mi := MeshInstance3D.new()
-		mi.mesh = s[0]
-		mi.material_override = s[1]
-		root.add_child(mi)
+		items.append(func() -> Node:
+			var mi := MeshInstance3D.new()
+			mi.mesh = s[0]
+			mi.material_override = s[1]
+			return mi)
 	# 묶음(적·코인·섬광): 판 코드가 매 프레임 그릴 개수를 다시 정해서, 원래 묶음의 개수를 1로 바꿔 두면 다음 프레임에 0으로 돌아가
 	# 그려지지 않았다(v0.79). 같은 모양·재질의 1개짜리 묶음을 따로 만들어 같이 그린다 (v0.80)
 	for n in find_children("*", "MultiMeshInstance3D", true, false):
 		var src := n as MultiMeshInstance3D
 		if src.multimesh == null or src.multimesh.mesh == null:
 			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = src.multimesh.transform_format
-		mm.use_custom_data = src.multimesh.use_custom_data
-		mm.use_colors = src.multimesh.use_colors
-		mm.mesh = src.multimesh.mesh
-		mm.instance_count = 1
-		mm.set_instance_transform(0, Transform3D.IDENTITY)
-		if mm.use_colors:
-			mm.set_instance_color(0, Color(1, 1, 1))
-		var copy := MultiMeshInstance3D.new()
-		copy.multimesh = mm
-		copy.material_override = src.material_override
-		copy.cast_shadow = src.cast_shadow
-		root.add_child(copy)
+		items.append(func() -> Node:
+			var mm := MultiMesh.new()
+			mm.transform_format = src.multimesh.transform_format
+			mm.use_custom_data = src.multimesh.use_custom_data
+			mm.use_colors = src.multimesh.use_colors
+			mm.mesh = src.multimesh.mesh
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D.IDENTITY)
+			if mm.use_colors:
+				mm.set_instance_color(0, Color(1, 1, 1))
+			var copy := MultiMeshInstance3D.new()
+			copy.multimesh = mm
+			copy.material_override = src.material_override
+			copy.cast_shadow = src.cast_shadow
+			return copy)
+	return items
+
+
+## 목록을 카메라 바로 앞에 아주 작게 그린다. per_frame = 한 프레임에 더할 개수(0 = 한꺼번에).
+## 다 더한 뒤 몇 프레임 그려 두었다가 재질을 붙잡고(_keep_materials) 지운다.
+## loading = 로딩 화면 막대를 채운다. 도중에 장면이 바뀌면(홈에서 시작을 누름) 거기서 멈춘다
+func _warm_run(items: Array, per_frame: int, loading: bool) -> void:
+	var root := Node3D.new()
+	root.transform = Transform3D(Basis.from_scale(Vector3.ONE * WARM_SCALE), Vector3(0, 0, -WARM_DIST))
+	cam.add_child(root)
+	for i in items.size():
+		var n: Node = items[i].call()
+		if n != null:
+			root.add_child(n)
+		if per_frame > 0 and (i + 1) % per_frame == 0:
+			if loading:
+				_show_loading(float(i + 1) / float(items.size()))
+			await get_tree().process_frame
+			if not is_instance_valid(root) or not root.is_inside_tree():
+				return
+			if (i + 1) % (per_frame * WARM_KEEP_EVERY) == 0:
+				_keep_materials()   # 홈에서 도중에 시작을 눌러도 여기까지 번역한 것은 남게
 	for k in 3:
 		await get_tree().process_frame
+		if not is_instance_valid(root) or not root.is_inside_tree():
+			return
 	_keep_materials()
 	root.queue_free()
 
 
-## 이 장면이 쓰는 재질을 전부 mat_keep에 붙잡아 둔다 (지난 장면 것은 놓는다). 장면을 다시 읽어도(월드 바꾸기·다시 하기)
+## 홈 화면에 있는 동안 판에 쓸 것을 조금씩 미리 그린다 (v0.81). 다 하면 warm_done = true라 판은 로딩 화면 없이 바로 시작한다.
+## 홈에는 적·코인 묶음과 왕이 없으니 여기서 만든다 (왕은 카메라 앞 미리 그리기 자리에 옮겨 같이 그려진다)
+func _warm_in_menu() -> void:
+	if warm_done:
+		return
+	for k in 2:   # 홈 화면이 먼저 뜨게
+		await get_tree().process_frame
+	_build_shared_resources()
+	_build_king()
+	var items := _warm_list(true)
+	items.push_front(func() -> Node:
+		king.get_parent().remove_child(king)
+		king.position = Vector3.ZERO
+		return king)
+	await _warm_run(items, WARM_PER_FRAME, false)
+	if is_inside_tree():
+		warm_done = true
+
+
+## 판 시작: 아직 다 번역 안 했으면(홈에서 바로 시작) 로딩 화면을 띄우고 조금씩 그린 뒤 판을 연다 (v0.81)
+func _warm_with_loading() -> void:
+	playing = false
+	var intro: String = lbl_center.text   # 판 시작 안내 글: 로딩 화면에 가리니 끝난 뒤 다시 띄운다
+	_show_loading(0.0)
+	# 판 장면도 처음 그릴 때 이 PC에서 약 9초 번역한다. 한꺼번에 그리면 홈 화면이 멈춘 채로 보이므로,
+	# 3D를 전부 숨겨 첫 프레임엔 로딩 화면만 그리고, 조금씩 다시 보이게 하며 막대를 채운다
+	var items: Array = []
+	for c in get_children():
+		var n3 := c as Node3D
+		if n3 != null and n3 != cam and n3 != sun and n3.visible:
+			n3.visible = false
+			items.append(func() -> Node:
+				n3.visible = true
+				return null)
+	items.append_array(_warm_list(true))
+	await _warm_run(items, WARM_LOADING_PER_FRAME, true)
+	if not is_inside_tree():
+		return
+	warm_done = true
+	_hide_loading()
+	playing = true
+	if intro != "":
+		_show_notice(intro, 3.0)
+
+
+## 이 장면이 쓰는 재질을 종류마다 하나씩 mat_keep에 붙잡아 둔다 (놓지 않는다). 장면을 다시 읽어도(월드 바꾸기·다시 하기)
 ## 같은 종류의 재질이 살아 있으면 엔진이 번역해 둔 셰이더를 그대로 쓴다 (v0.80)
 func _keep_materials() -> void:
 	var seen := {}
@@ -957,8 +1044,9 @@ func _keep_materials() -> void:
 			for s in mesh.get_surface_count():
 				list.append(mesh.surface_get_material(s))
 		for m in list:
-			if m != null and not seen.has(m):
+			if m != null and not seen.has(m) and not mat_checked.has(m):
 				seen[m] = true
+				mat_checked[m] = true
 				var key := _material_kind(m)
 				if not mat_keep.has(key):
 					mat_keep[key] = m

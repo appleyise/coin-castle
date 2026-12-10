@@ -1169,3 +1169,41 @@ func _apply_frame_limit() -> void:
 	OS.low_processor_usage_mode = show_menu
 
 
+
+
+# ───────────── 로딩 화면 (v0.81) ─────────────
+## 판 시작 때 아직 미리 그리기를 다 못 했으면(홈에서 바로 시작) 남은 만큼 막대로 보여준다. frac = 0~1
+func _show_loading(frac: float) -> void:
+	if loading_layer == null:
+		loading_layer = CanvasLayer.new()
+		loading_layer.layer = 20
+		add_child(loading_layer)
+		var bg := ColorRect.new()
+		bg.color = Color(0.07, 0.08, 0.09)   # 불투명: 뒤에서 판이 조금씩 나타나는 것과 판 시작 안내 글을 가린다
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading_layer.add_child(bg)
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading_layer.add_child(center)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 22)
+		center.add_child(box)
+		box.add_child(_centered_label("불러오는 중", 44, Color(1, 1, 1)))
+		var bar := PanelContainer.new()   # 막대 틀
+		bar.add_theme_stylebox_override("panel", _round_box(Color(0.2, 0.2, 0.22), 14, 6))
+		bar.custom_minimum_size = LOADING_BAR_SIZE
+		box.add_child(bar)
+		var track := Control.new()
+		bar.add_child(track)
+		loading_fill = ColorRect.new()
+		loading_fill.color = Color(1.0, 0.82, 0.25)
+		loading_fill.size = Vector2(0, LOADING_BAR_SIZE.y - 12)
+		track.add_child(loading_fill)
+		box.add_child(_centered_label("처음 한 번만 기다려요", 24, Color(0.75, 0.75, 0.75)))
+	loading_fill.size.x = (LOADING_BAR_SIZE.x - 12) * clampf(frac, 0.0, 1.0)
+
+
+func _hide_loading() -> void:
+	if loading_layer != null:
+		loading_layer.queue_free()
+		loading_layer = null
