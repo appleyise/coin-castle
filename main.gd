@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.82 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.83 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -583,8 +583,12 @@ func _parse_test_args() -> void:
 			test_upgrades = int(arg.substr(11))
 		elif arg.begins_with("--page="):
 			menu_page = arg.substr(7)
+		elif arg.begins_with("--shotat="):
+			test_shot_at = float(arg.substr(9))
 		elif arg.begins_with("--shot="):
-			_take_screenshot_later(arg.substr(7))
+			test_shot_path = arg.substr(7)
+			if not Array(OS.get_cmdline_user_args()).any(func(a): return str(a).begins_with("--shotat=")):
+				_take_screenshot_later(test_shot_path)
 		elif arg.begins_with("--rule="):
 			var rv := arg.substr(7).split(":")
 			test_rule_overrides[rv[0]] = rv[1] if (rv[1] == "-" or not rv[1].is_valid_float()) else float(rv[1])
@@ -855,6 +859,9 @@ func _process(delta: float) -> void:
 		return
 	var perf_t0 := Time.get_ticks_usec()   # --perf: 이 프레임 게임 코드 시작 시각
 	elapsed += delta
+	if test_shot_at >= 0.0 and elapsed >= test_shot_at:
+		test_shot_at = -1.0
+		_shot_now()
 	coin_snd_cd -= delta
 	boom_snd_cd -= delta
 	tick_snd_cd -= delta
@@ -1026,3 +1033,11 @@ func _total_tower_levels() -> int:
 ## 장면을 떠날 때(판 시작·홈 이동·월드 바꾸기) 음악 위치를 적어 둔다. 다음 장면이 같은 곡이면 이어서 튼다 (v0.52)
 func _exit_tree() -> void:
 	music_at = music.get_playback_position() if music != null and music.playing else 0.0
+
+
+## --shotat: 이 프레임이 다 그려진 뒤 찍고 끝낸다 (v0.83)
+func _shot_now() -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(test_shot_path)
+	print("SHOT saved ", test_shot_path)
+	get_tree().quit()

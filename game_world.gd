@@ -405,9 +405,15 @@ func _build_world() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC   # 밝은 색이 하얗게 날아가지 않게 눌러준다
 	env.tonemap_white = 2.2
 	# v0.67 분위기 보정 (research-kenney-swap.md "분위기 보정"): 약한 글로우(밝은 곳이 살짝 번짐), 먼 곳이 하늘색으로 옅어지는 안개
-	if ENV_TONEMAP == "aces":
-		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_white = ENV_ACES_WHITE
+	match ENV_TONEMAP:   # v0.83: 광고 색 맞추기에서 넷을 비교 (research-ad-art.md "v0.83 색 맞추기")
+		"aces":
+			env.tonemap_mode = Environment.TONE_MAPPER_ACES
+			env.tonemap_white = ENV_ACES_WHITE
+		"agx":
+			env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		"linear":
+			env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = ENV_EXPOSURE
 	env.glow_enabled = ENV_GLOW > 0.0 and not power_save   # 절전이면 끈다 (v0.73, 폰에서 화면 전체를 한 번 더 그리는 일이라)
 	env.glow_intensity = ENV_GLOW
 	env.glow_strength = 1.0
@@ -424,7 +430,7 @@ func _build_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-65, -35, 0)   # v0.59: -55→-65, 그림자를 짧게
 	sun.light_energy = SUN_ENERGY
-	sun.light_color = Color(1.0, 0.95, 0.85)   # 살짝 따뜻한 햇빛
+	sun.light_color = SUN_COLOR
 	sun.shadow_enabled = shadows_on                # 모형 아래 그림자 (미니어처 느낌의 절반은 그림자)
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)

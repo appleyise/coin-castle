@@ -102,6 +102,8 @@ static var test_rule_overrides := {}  # --rule=hp:2.0 처럼 어려움 판 조�
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
+static var test_shot_at := -1.0   # --shotat=초: 판 시간(elapsed)이 이만큼 되면 화면을 찍고 끝낸다 (--shot= 경로와 같이, v0.83 색 맞추기. --fixed-fps 60이면 같은 장면)
+static var test_shot_path := ""
 static var test_end_at := 0.0      # --end=win:3 / --end=lose:3 : 3초 뒤 이기거나 진 것으로 판을 끝낸다 (결과 화면 찍기용)
 static var test_end_won := false
 static var test_art := ""           # --art=skeleton : 쫄몹 아트 테스트 (art_test/art_swap.gd, git에 안 올림)
@@ -227,7 +229,7 @@ const ARROW_EDGE := 56.0           # 아이템 화살표가 화면 가장자리�
 
 # ───────────── 한꺼번에 그리기용 ─────────────
 # 코인 모양 (v0.59: 광고처럼 주황빛 금색에 두툼하게. 전엔 노란 0.3m·두께 0.09라 노란 점으로 보였다)
-const COIN_GOLD := Color(0.95, 0.70, 0.10)   # v0.82: 노란 금빛 (전 0.88, 0.47, 0.06은 톤매핑을 거치면 주황색으로 보였다, 준기님)
+const COIN_GOLD := Color(0.90, 0.44, 0.12)   # v0.83: 광고(#D6902D)와 v0.82 노랑 사이 금색, 화면에서 #E59F29. 노랑으로 되돌리려면 (0.95, 0.64, 0.14) → 화면 #EBCE32
 const COIN_RADIUS := 0.34        # v0.64: 0.4→0.34 (후반에 코인이 화면을 덮었다)
 const COIN_THICK := 0.13
 const PILE_CELL := 0.8             # 코인 무더기: 바닥을 이 크기 칸으로 나눠 같은 칸의 코인을 위로 쌓는다
@@ -292,7 +294,7 @@ const DECOR_MODELS := [   # v0.66: Kenney Nature Kit (재질 색을 꼭짓점 �
 # Kenney Nature 재질 색 바꾸기 (v0.66): 원래 잎이 민트색(#70e6d6)·바위가 살구색이라 우리 풀밭(#44A670)과 따로 논다.
 # 재질 이름 -> 색(sRGB). 없는 재질은 원래 색. 여기에 월드 색(WORLD_THEMES decor)이 다시 곱해진다
 const DECOR_RECOLOR := {
-	"leafsGreen": Color(0.36, 0.66, 0.36), "woodBark": Color(0.55, 0.40, 0.28),
+	"leafsGreen": Color(0.45, 0.60, 0.55), "woodBark": Color(0.55, 0.40, 0.28),
 	"grass": Color(0.40, 0.68, 0.42), "dirt": Color(0.66, 0.64, 0.62),
 }
 # 장식 배치 (v0.59, 광고 비교 7번)
@@ -359,11 +361,13 @@ const CAM_LOOK := Vector3(0, 0, -3)         # 왕 기준 바라보는 곳 (적�
 const CAM_FOV_PORTRAIT := 52.0
 const CAM_FOV_LANDSCAPE := 40.0
 # 조명 (v0.58: 전에는 햇빛 1.1 + 흰 주변광 0.45라 모든 색이 하얗게 떴다)
-const SUN_ENERGY := 0.9
-const AMBIENT_COLOR := Color(0.55, 0.75, 0.85)   # 하늘빛 청록 주변광 = 그림자 색
-const AMBIENT_ENERGY := 0.3
-const ENV_TONEMAP := "aces"        # v0.67: "filmic"(v0.66까지) / "aces"
+const SUN_ENERGY := 0.55           # v0.83: 0.9→0.55, 광고처럼 그림자를 밝게 하려고 주변광과 나눠 가짐 (research-ad-art.md "v0.83 색 맞추기")
+const SUN_COLOR := Color(1.0, 0.95, 0.85)   # 살짝 따뜻한 햇빛
+const AMBIENT_COLOR := Color(0.55, 0.75, 0.9)   # 하늘빛 청록 주변광 = 그림자 색
+const AMBIENT_ENERGY := 1.05        # v0.83: 0.3→1.05 (그림자가 거의 검정이던 것을 광고의 청록 그림자 #12624B 쪽으로)
+const ENV_TONEMAP := "filmic"      # v0.83: "aces"→"filmic". 넷(aces·filmic·agx·linear)을 같은 장면에서 재보니 filmic이 광고 색에 가장 가까웠다
 const ENV_ACES_WHITE := 6.0
+const ENV_EXPOSURE := 0.85         # v0.83: 화면 전체 밝기 배수 (톤매핑 앞)
 const ENV_GLOW := 0.35             # 글로우 세기 (0 = 끔)
 const ENV_GLOW_THRESHOLD := 0.9    # 이보다 밝은 곳만 번진다
 const ENV_FOG := 0.0               # 안개 짙기 (0 = 끔). v0.67: 0.0015만 줘도 카메라가 멀어(약 50m) 화면 전체가 뿌옇게 떠서 끔
