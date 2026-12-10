@@ -81,6 +81,7 @@ static var test_parsed := false
 static var test_mode := false
 static var test_bot := false
 static var test_quit := false
+static var test_branch := 0       # --branch=N: 봇이 고를 강화 갈래 (v0.76 시험)
 static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_rule_overrides := {}  # --rule=hp:2.0 처럼 어려움 판 조건 하나를 바꿔서 돌려볼 때 (값 - 는 빼기)
@@ -569,6 +570,7 @@ var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 �
 var endless_boss_at := 0.0        # 끝없는 판: 스테이지에 적힌 보스가 다 나온 뒤 다음 보스가 나올 시각
 var hard_stars := {}              # 어려움 판 별: 스테이지 번호(0부터) -> 1~3 (없으면 안 깸). 저장 파일 [hard]
 var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
+var branch_drop: Array = []       # v0.76 시험: 갈래를 막 고른 탑들. 다음 칸 처리 때 남은 갈래 칸을 없앤다
 var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다: 다음 칸 처리 때 남은 건설 칸을 닫는다
 
 # HUD

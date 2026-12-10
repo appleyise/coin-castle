@@ -43,6 +43,8 @@ func _bot_goal() -> Vector3:
 			continue   # armed가 false = 방금 지은 탑 위에 서 있어서 아직 결제가 안 되는 강화 칸
 		if p.kind == "house" and (coins < int(p.left) + 150 or hall_hp < hall_max * 0.8):
 			continue   # 봇은 코인이 남아돌고 회관이 멀쩡할 때만 집을 짓는다
+		if p.kind == "branch" and int(p.branch) != test_branch:
+			continue   # 갈래는 --branch로 정한 쪽만
 		if best_plot == -1 or int(p.left) < int(plots[best_plot].left):
 			best_plot = i
 	if best_plot != -1:
@@ -949,6 +951,12 @@ func _update_plots(delta: float) -> void:
 	if close_builds:
 		close_builds = false
 		_close_build_plots()
+	for t in branch_drop:   # 갈래를 고른 탑의 남은 갈래 칸
+		for j in range(plots.size() - 1, -1, -1):
+			if plots[j].kind == "branch" and is_same(plots[j].tower, t):
+				plots[j].node.queue_free()
+				plots.remove_at(j)
+	branch_drop.clear()
 	for i in range(plots.size() - 1, -1, -1):
 		var p: Dictionary = plots[i]
 		var on_plot: bool = Vector2(king.position.x - p.pos.x, king.position.z - p.pos.z).length() < PLOT_RADIUS
@@ -1009,10 +1017,7 @@ func _update_plots(delta: float) -> void:
 			_upgrade_tower(tower)
 		if p.kind == "branch":
 			_apply_branch(tower, int(p.branch))
-			for j in range(plots.size() - 1, -1, -1):   # 같은 탑의 다른 갈래 칸은 없앤다
-				if plots[j].kind == "branch" and is_same(plots[j].tower, tower):
-					plots[j].node.queue_free()
-					plots.remove_at(j)
+			branch_drop.append(tower)   # 같은 탑의 다른 갈래 칸은 이 반복이 끝난 뒤 없앤다 (도는 중에 지우면 번호가 밀려 범위를 벗어난다)
 		if tower.level < TOWER_MAX_LEVEL:
 			var next_cost: int = tower.base_cost * (2 if tower.level == 1 else 4)
 			if tower.level == TOWER_MAX_LEVEL - 1 and tower.info.has("branches"):
