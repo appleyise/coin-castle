@@ -84,6 +84,7 @@ static var test_quit := false
 ## 셰이더 묶음 (v0.79): 같은 코드의 셰이더는 하나만 만들어 계속 쓴다. 판·홈을 다시 읽어도(static) 남아서
 ## 그래픽 카드가 셰이더를 다시 번역(컴파일)하지 않는다. 전에는 탑 종류·단계마다 새로 만들어 탑이 처음 보일 때 끊겼다
 static var shader_cache := {}
+static var finish_mats := {}   # v0.85: 원래 재질 -> 공통 마감 재질 (_finish_model). 판을 다시 읽어도 같은 재질이라 셰이더를 다시 번역하지 않는다
 static var mat_keep := {}   # 재질 종류(셰이더를 가르는 설정) -> 재질 하나. 장면을 다시 읽어도 붙잡아 둔다 (v0.80: 놓으면 셰이더를 다시 번역해 월드 전환이 3~6초 걸렸다)
 const WARM_SCALE := 0.02   # 미리 그리기(_warm_up): 카메라 앞 WARM_DIST m에 이 크기로 (거의 안 보인다)
 const WARM_DIST := 4.0
@@ -382,18 +383,45 @@ const FLASH_SECONDS := 0.18        # 섬광이 커지며 사라지는 시간
 const FX_NONE := Color(0, 0, 0, 0) # 적 한 마리의 표시 상태 (셰이더로 넘어간다): 평소
 const FX_FLASH := Color(1, 0, 0, 0)   # 방금 맞음 (하얗게)
 const FX_ICE := Color(0, 1, 0, 0)     # 얼음·모래시계 (하늘색)
+# v0.85 공통 마감 (A안): 모형이 땅에 붙어 보이고 풀밭에서 떨어져 보이게, 여러 셰이더가 같이 쓰는 조각.
+#  ① 땅 쪽일수록 어둡게: 월드 높이 0에서 FIN_LOW(0.65)배, fin_h(m) 높이에서 원래 밝기
+#  ② 가장자리 빛: 비스듬히 보이는 면(실루엣 근처)에 따뜻한 흰빛을 살짝 (EMISSION)
+#  ③ 해 반대쪽 면을 청록으로 살짝 (v0.83 하늘빛 주변광과 같은 방향). fin_sun = 해 쪽 방향, SUN_ROT(-65, -35)의 +z
+# 함수에서는 varying을 못 읽어서 값으로 넘긴다. 숫자를 바꾸면 이 조각을 쓰는 셰이더가 모두 바뀐다
+const FINISH_HEAD := "
+uniform float fin_h = 1.0;
+const vec3 FIN_SUN = vec3(-0.2424, 0.9063, 0.3462);
+varying float fin_y;
+varying vec3 fin_n;
+vec3 fin_albedo(vec3 c, float y, vec3 wn) {
+	float ground = mix(0.65, 1.0, smoothstep(0.0, fin_h, y));
+	float away = smoothstep(0.15, -0.35, dot(normalize(wn), FIN_SUN));
+	return c * ground * mix(vec3(1.0), vec3(0.80, 0.97, 1.02), away * 0.6);
+}
+vec3 fin_rim(vec3 n, vec3 v, vec3 c) {
+	float f = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+	return (vec3(1.0, 0.95, 0.85) * 0.5 + c * 0.5) * f * 0.22;
+}
+"
+const FINISH_VERTEX := "
+	fin_y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	fin_n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+"
 # 셰이더 = 그래픽카드에서 도는 작은 프로그램. 적 모형의 꼭짓점 색을 그대로 칠하되, 위 상태에 따라 하얗게/하늘색으로 바꾼다.
 const UNIT_SHADER := "
 shader_type spatial;
 uniform vec3 ice : source_color = vec3(0.55, 0.8, 1.0);
 varying vec2 fx;
+" + FINISH_HEAD + "
 void vertex() {
 	fx = INSTANCE_CUSTOM.xy;
+" + FINISH_VERTEX + "
 }
 void fragment() {
 	float white = step(0.5, fx.x);
-	ALBEDO = mix(COLOR.rgb, ice, step(0.5, fx.y)) * (1.0 - white);
-	EMISSION = vec3(white);
+	vec3 c = fin_albedo(COLOR.rgb, fin_y, fin_n);
+	ALBEDO = mix(c, ice, step(0.5, fx.y)) * (1.0 - white);
+	EMISSION = vec3(white) + fin_rim(NORMAL, VIEW, c) * (1.0 - white);
 	ROUGHNESS = 1.0;
 }
 "
@@ -404,6 +432,10 @@ shader_type spatial;
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec3 accent : source_color = vec3(1.0, 0.4, 0.25);
 uniform vec3 stone : source_color = vec3(1.0);
+" + FINISH_HEAD + "
+void vertex() {
+" + FINISH_VERTEX + "
+}
 void fragment() {
 	vec3 c = texture(tex, UV).rgb;
 	vec2 cell = floor(UV * vec2(16.0, 4.0));
@@ -411,7 +443,9 @@ void fragment() {
 	float lum = dot(c, vec3(0.3, 0.59, 0.11));
 	c = mix(c, accent * (0.55 + lum), band);
 	c = mix(c, c * stone, float(cell == vec2(13.0, 3.0)));
+	c = fin_albedo(c, fin_y, fin_n);
 	ALBEDO = c;
+	EMISSION = fin_rim(NORMAL, VIEW, c);
 	ROUGHNESS = 1.0;
 }
 "
@@ -421,13 +455,36 @@ shader_type spatial;
 uniform sampler2D tex : source_color, filter_linear_mipmap, hint_default_white;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float gray = 0.0;   // v0.66: Kenney Nature는 원래 색이 차분해 채도를 안 뺀다 (KayKit 땐 0.35)
+" + FINISH_HEAD + "
+void vertex() {
+" + FINISH_VERTEX + "
+}
 void fragment() {
 	vec3 c = texture(tex, UV).rgb * COLOR.rgb;   // v0.66: 텍스처 없는 모형(Kenney Nature)은 재질 색을 꼭짓점 색으로 구워 둔다
 	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), gray);
-	ALBEDO = c * tint;
+	c = fin_albedo(c * tint, fin_y, fin_n);
+	ALBEDO = c;
+	EMISSION = fin_rim(NORMAL, VIEW, c);
 	ROUGHNESS = 1.0;
 }
 "
+# v0.85: 회관·병영·집(glb 안의 StandardMaterial3D, 텍스처 + 색)을 공통 마감이 붙은 이 셰이더로 바꿔 그린다 (_finish_model)
+const MODEL_SHADER := "
+shader_type spatial;
+uniform sampler2D tex : source_color, filter_linear_mipmap, hint_default_white;
+uniform vec4 albedo : source_color = vec4(1.0);
+" + FINISH_HEAD + "
+void vertex() {
+" + FINISH_VERTEX + "
+}
+void fragment() {
+	vec3 c = fin_albedo(texture(tex, UV).rgb * albedo.rgb, fin_y, fin_n);
+	ALBEDO = c;
+	EMISSION = fin_rim(NORMAL, VIEW, c);
+	ROUGHNESS = 1.0;
+}
+"
+const ENEMY_FIN_H := 0.6           # v0.85: 적은 키가 작아 아래 어둡기를 0.6m까지만
 const KING_XRAY_COLOR := Color(0.35, 0.55, 1.0, 0.6)   # v0.71: 탑·회관에 가려진 왕을 이 색으로 (반투명 파랑)
 # 코인: 눕혀 만든 원통을 세워서(x축 90도) y축으로 빙글 돌린다. 도는 각도 spin은 매 프레임 한 번만 넘긴다.
 const COIN_SHADER := "

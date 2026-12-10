@@ -338,6 +338,7 @@ func _build_shared_resources() -> void:
 	# 투구는 몸통 색을 어둡게 한 것 (위에서 내려다보면 투구가 제일 크게 보이므로 부대 색이 살아야 한다)
 	var unit_mat := ShaderMaterial.new()
 	unit_mat.shader = _shader(UNIT_SHADER)
+	unit_mat.set_shader_parameter("fin_h", ENEMY_FIN_H)
 	for kind in Data.UNITS:
 		var u: Dictionary = Data.UNITS[kind]
 		var body: Color = u.color
@@ -897,8 +898,13 @@ func _warm_list(all: bool) -> Array:
 		var info: Dictionary = Data.TOWERS[type]
 		if info.has("building") and not files.has(info.building):
 			files.append(info.building)
+	var fence_files := FENCE_STYLES.map(func(s): return s.model)
 	for file in files:
-		items.append(func() -> Node: return _art_instance(str(file)))
+		items.append(func() -> Node:
+			var n := _art_instance(str(file))
+			if not fence_files.has(file):
+				_finish_model(n)   # v0.85: 판에서는 공통 마감 재질로 그린다 (_village_model)
+			return n)
 	# v0.80: PC에서 창을 띄워 재 보니 아래가 처음 나올 때도 0.3~1.1초 멈췄다 (1-3 봇: 첫 적 파편 6초, 보스 45초, 보스 아이템 79초)
 	items.append(func() -> Node:   # 보스: 뼈대로 움직이는 모형 + 머리 위 큰 숫자
 		var boss := _boss_model()
@@ -1099,6 +1105,7 @@ func _village_model(file: String, width: float) -> Node3D:
 		var b := _mesh_bounds((mi as MeshInstance3D).mesh, _local_xf(mi, model))
 		box = b if first else box.merge(b)
 		first = false
+	_finish_model(model)
 	var s := width / maxf(box.size.x, box.size.z)
 	model.scale = Vector3.ONE * s
 	model.position = -Vector3(box.get_center().x, box.position.y, box.get_center().z) * s
@@ -1303,3 +1310,21 @@ func _keep_materials_soon() -> void:
 	for k in 2:
 		await get_tree().process_frame
 	_keep_materials()
+
+
+## v0.85 공통 마감: 모형 안의 보통 재질(텍스처 + 색)을 MODEL_SHADER 재질로 바꾼다. 같은 원래 재질은 같은 새 재질 하나를 쓴다(finish_mats)
+func _finish_model(model: Node3D) -> void:
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for k in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(k) as StandardMaterial3D
+			if src == null or src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			if not finish_mats.has(src):
+				var m := ShaderMaterial.new()
+				m.shader = _shader(MODEL_SHADER)
+				if src.albedo_texture:
+					m.set_shader_parameter("tex", src.albedo_texture)
+				m.set_shader_parameter("albedo", src.albedo_color)
+				finish_mats[src] = m
+			mi.set_surface_override_material(k, finish_mats[src])
