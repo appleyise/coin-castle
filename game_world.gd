@@ -210,11 +210,12 @@ func _compose(parts: Array) -> ArrayMesh:
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
 	for part in parts:
-		var prim: PrimitiveMesh = part[0]
 		var xf := Transform3D(Basis(), part[1])
 		if part.size() > 3:
 			xf = xf.scaled_local(part[3])
-		var arr := prim.get_mesh_arrays()
+		var baked := part[0] is ArrayMesh   # v0.86: 미리 구운 모형(꼭짓점 색 있음)은 그 밝기를 살려 part[2] 색으로 다시 칠한다
+		var arr: Array = (part[0] as ArrayMesh).surface_get_arrays(0) if baked else (part[0] as PrimitiveMesh).get_mesh_arrays()
+		var pc: PackedColorArray = arr[Mesh.ARRAY_COLOR] if baked else PackedColorArray()
 		var pv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var pn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		var pi: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
@@ -222,7 +223,7 @@ func _compose(parts: Array) -> ArrayMesh:
 		for k in pv.size():
 			verts.append(xf * pv[k])
 			norms.append((xf.basis * pn[k]).normalized())
-			cols.append(part[2])
+			cols.append(_recolor(pc[k], part[2]) if baked else part[2])
 		for k in pi.size():
 			idx.append(start + pi[k])
 	var arrays := []
@@ -263,7 +264,7 @@ func _ball(r: float, seg: int = 10) -> SphereMesh:
 
 
 ## 졸병 모형 (말판 위의 체스 말 같은 모양). 높이 약 0.7, 앞이 +z.
-func _pawn_parts(body: Color, helmet: Color, extra: String) -> Array:
+func _pawn_parts(body: Color, helmet: Color, extra: String, model: Mesh = null) -> Array:
 	var skin := Color(0.93, 0.78, 0.62)
 	var parts := [
 		[_cyl(0.26, 0.28, 0.06, 12), Vector3(0, -0.32, 0), Color(0.30, 0.25, 0.20)],   # 받침
@@ -271,6 +272,8 @@ func _pawn_parts(body: Color, helmet: Color, extra: String) -> Array:
 		[_ball(0.14, 8), Vector3(0, 0.20, 0), skin],                                   # 머리
 		[_cyl(0.10, 0.16, 0.12, 8), Vector3(0, 0.30, 0), helmet],                     # 투구
 	]
+	if model:   # v0.86: 몸은 미리 구운 KayKit 모형 하나 (ENEMY_MODEL), 무기·방패·말은 아래 그대로
+		parts = [[model, Vector3.ZERO, body]]
 	if extra == "shield":
 		parts.append([_box(0.40, 0.42, 0.06), Vector3(0, -0.08, 0.24), Color(0.55, 0.42, 0.25)])
 		parts.append([_ball(0.06, 6), Vector3(0, -0.08, 0.28), Color(0.75, 0.70, 0.60)])
@@ -298,10 +301,10 @@ func _pawn_mesh(body: Color, helmet: Color, extra: String) -> ArrayMesh:
 
 ## 작은 졸병 여럿을 한 덩어리로 묶은 모형 (병영의 병사 한 "명"이 작은 부대처럼 보이게. 보이는 것만 바뀐다).
 ## offsets = 한 명씩 설 자리, size = 한 명의 크기 배수
-func _squad_mesh(body: Color, helmet: Color, extra: String, offsets: Array, size: float) -> ArrayMesh:
+func _squad_mesh(body: Color, helmet: Color, extra: String, offsets: Array, size: float, model: Mesh = null) -> ArrayMesh:
 	var all := []
 	for off in offsets:
-		for part in _pawn_parts(body, helmet, extra):
+		for part in _pawn_parts(body, helmet, extra, model):
 			var at: Vector3 = part[1]
 			all.append([part[0], off + at * size, part[2], Vector3.ONE * size])
 	return _compose(all)
@@ -343,7 +346,7 @@ func _build_shared_resources() -> void:
 		var u: Dictionary = Data.UNITS[kind]
 		var body: Color = u.color
 		var art := 1.0 if u.get("big", false) else ENEMY_ART_SCALE   # v0.69: 작은 적만 보기로 키운다 (거인은 이미 크다)
-		unit_meshes[kind] = _squad_mesh(body, u.get("helmet", body.darkened(0.35)), str(u.get("extra", "")), [Vector3(0, 0.35 * (art - 1.0), 0)], art)
+		unit_meshes[kind] = _squad_mesh(body, u.get("helmet", body.darkened(0.35)), str(u.get("extra", "")), [Vector3(0, 0.35 * (art - 1.0), 0)], art, null if u.get("big", false) or ENEMY_MODEL == "" else load(ENEMY_MODEL))
 		unit_kinds.append(kind)
 		unit_mm.append(_make_multimesh(unit_meshes[kind], MAX_ENEMIES + DYING_SLOTS, unit_mat, true, false))
 	unit_alive.resize(unit_kinds.size())
@@ -1328,3 +1331,11 @@ func _finish_model(model: Node3D) -> void:
 				m.set_shader_parameter("albedo", src.albedo_color)
 				finish_mats[src] = m
 			mi.set_surface_override_material(k, finish_mats[src])
+
+
+## v0.86: 구운 모형의 원래 색(src)을 종류 색(body)으로 다시 칠한다. 아주 어두운 곳(눈·구멍)은 그대로 두고, 나머지는 원래 밝기를 살린다
+func _recolor(src: Color, body: Color) -> Color:
+	var lum := src.get_luminance()
+	if lum < ENEMY_RECOLOR_DARK:
+		return src
+	return body * (ENEMY_RECOLOR_BASE + ENEMY_RECOLOR_LUM * lum)
