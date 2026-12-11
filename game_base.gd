@@ -322,14 +322,15 @@ const ICON_PX := 128                   # 아이콘 그림 한 변(px)
 const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.6배
 const PLOT_ROW_GAP := 1.6            # v0.89: 칸 아이콘 줄이 코인·값 줄보다 이만큼(m) 위 (카메라가 내려다봐서 화면에선 짧아 보인다)
 const PLOT_ROW_SPACE := 0.08         # 코인 아이콘과 값 사이(m)
-# v0.89 빈 땅 칸: 아이콘·값을 바닥 사각형 안에 눕혀 그린다 (안쪽 한 변 약 2.16m)
+# v0.89 빈 땅 칸: 아이콘·값을 바닥 사각형 안에 눕혀 그린다 (안쪽 한 변 약 2.86m)
 const PLOT_FLAT_Y := 0.11            # 칸 바닥 판(윗면 0.09) 바로 위
-const PLOT_FLAT_ICON := 1.05         # 눕힌 칸 아이콘 한 변(m)
-const PLOT_FLAT_ICON_Z := 0.42       # 아이콘 가운데가 칸 가운데보다 화면 위(-z)로 이만큼
-const PLOT_FLAT_ROW_Z := 0.58        # 코인·값 줄이 칸 가운데보다 화면 아래(+z)로 이만큼
-const PLOT_FLAT_TEXT := 0.0115       # 눕힌 값 글자 크기(글자 1px = m). 줄이 칸 안쪽보다 넓으면 _center_plot_row가 줄인다
+const PLOT_FLAT_ICON := 1.3         # 눕힌 칸 아이콘 한 변(m)
+const PLOT_FLAT_ICON_Z := 0.55       # 아이콘 가운데가 칸 가운데보다 화면 위(-z)로 이만큼
+const PLOT_FLAT_ROW_Z := 0.72        # 코인·값 줄이 칸 가운데보다 화면 아래(+z)로 이만큼
+const PLOT_FLAT_TEXT := 0.014       # 눕힌 값 글자 크기(글자 1px = m). 줄이 칸 안쪽보다 넓으면 _center_plot_row가 줄인다
 const PLOT_FLAT_STRETCH := 1.3       # 눕힌 것은 비스듬히 보여 납작해지므로 화면 세로 방향으로 이만큼 늘린다
-const PLOT_SIZE := 2.6                # 칸 바닥 한 변(m)
+const PLOT_SIZE := 2.6                # 칸 한 변(m). 갈래 칸 자리 찾기 등 배치 계산용
+const PLOT_DRAW_SIZE := 3.3           # v0.89: 칸 바닥을 그리는 한 변(m). 아이콘·값이 안에 들어가게 키움 (보기만, 배치·결제 거리는 그대로)
 const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
 const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게

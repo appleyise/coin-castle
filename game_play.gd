@@ -984,9 +984,9 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	# 칸 바닥 (v0.59): 풀보다 어두운 판 + 밝은 테두리. 전엔 풀보다 밝은 반투명 사각형이라 안개처럼 떠 보였다.
 	# 테두리는 칸 종류 색을 밝게 한 것, 안쪽은 땅색을 어둡게 하고 종류 색을 조금 섞은 것
 	var rim := Color(tile_color.r, tile_color.g, tile_color.b).lerp(Color(1.0, 0.96, 0.86), PLOT_RIM_WHITE)
-	root.add_child(_plot_slab(PLOT_SIZE, 0.06, rim, 0.04))
+	root.add_child(_plot_slab(PLOT_DRAW_SIZE, 0.06, rim, 0.04))
 	var inner := (_theme().ground as Color).darkened(PLOT_INNER_DARK).lerp(Color(tile_color.r, tile_color.g, tile_color.b), PLOT_INNER_TINT)
-	root.add_child(_plot_slab(PLOT_SIZE - 2.0 * PLOT_RIM, 0.08, inner, 0.05))
+	root.add_child(_plot_slab(PLOT_DRAW_SIZE - 2.0 * PLOT_RIM, 0.08, inner, 0.05))
 	# v0.89 (준기님): 윗줄 = 무엇을 하는 칸인지 아이콘, 아랫줄 = 코인 아이콘 + 남은 값. 둘 다 가운데 맞춤.
 	# 빈 땅 칸은 바닥 사각형 안에 눕혀 그린다(사각형과 정렬이 맞게). 강화 칸은 탑이 서 있어 탑 위에 띄운다(카메라를 본다).
 	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x, 화면 위쪽 = 월드 -z (눕힌 것) / +y (띄운 것)
@@ -1031,7 +1031,7 @@ func _center_plot_row(coin_icon: Sprite3D, label: Label3D) -> void:
 	var fit := 1.0
 	if label.billboard == BaseMaterial3D.BILLBOARD_DISABLED:   # 눕힌 칸: 사각형 안쪽을 넘으면 줄 전체를 줄인다
 		var full := float(base[1]) * ICON_PX + PLOT_ROW_SPACE + text_w * float(base[0])
-		fit = minf(1.0, (PLOT_SIZE - 2.0 * PLOT_RIM - 0.2) / full)
+		fit = minf(1.0, (PLOT_DRAW_SIZE - 2.0 * PLOT_RIM - 0.25) / full)
 	label.pixel_size = float(base[0]) * fit
 	coin_icon.pixel_size = float(base[1]) * fit
 	var w := text_w * label.pixel_size
@@ -1173,7 +1173,7 @@ func _make_branch_plots(tower: Dictionary, cost: int) -> void:
 		name_lbl.modulate = Color(0.6, 0.9, 1.0)
 		name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		name_lbl.no_depth_test = true
-		name_lbl.position = Vector3(0, 0.3, PLOT_SIZE * 0.5 + 0.6)   # 칸 아래쪽(화면에서 칸 밑). 위쪽은 아이콘·값 줄
+		name_lbl.position = Vector3(0, 0.3, PLOT_DRAW_SIZE * 0.5 + 0.6)   # 칸 아래쪽(화면에서 칸 밑). 위쪽은 아이콘·값 줄
 		p.node.add_child(name_lbl)
 
 
