@@ -17,7 +17,7 @@ if [ ! -f build/coin-castle.apk ]; then
 fi
 ls -la build/coin-castle.apk
 
-VER=$(grep -o 'const VERSION := "v[0-9.]*"' main.gd | grep -o 'v[0-9.]*')
+VER=$(grep -o 'const VERSION := "v[0-9.]*' main.gd | grep -o 'v[0-9.]*')
 if [ -d "$(dirname "$APK_DIR")" ]; then
   mkdir -p "$APK_DIR"
   cp build/coin-castle.apk "$APK_DIR/coin-castle-$VER.apk"
