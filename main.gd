@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.89 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.90 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -320,6 +320,18 @@ func _draw_icon(n: Node2D, key: String) -> void:
 			n.draw_rect(wall, Color(0.96, 0.88, 0.70))
 			n.draw_colored_polygon(roof, Color(0.85, 0.3, 0.2))
 			n.draw_rect(Rect2(c + Vector2(-0.08, 0.14) * s, Vector2(0.16, 0.22) * s), Color(0.5, 0.3, 0.15))
+		"crown":   # 왕관 (v0.90 왕 꾸미기): 뾰족 셋 + 띠, 끝에 작은 구슬
+			var top := PackedVector2Array([c + Vector2(-0.36, 0.22) * s, c + Vector2(-0.38, -0.22) * s, c + Vector2(-0.18, 0.0) * s,
+					c + Vector2(0, -0.32) * s, c + Vector2(0.18, 0.0) * s, c + Vector2(0.38, -0.22) * s, c + Vector2(0.36, 0.22) * s])
+			var band := Rect2(c + Vector2(-0.36, 0.16) * s, Vector2(0.72, 0.16) * s)
+			n.draw_colored_polygon(_grow(top, c, s * 0.05), ink)
+			n.draw_rect(band.grow(s * 0.045), ink)
+			for p in [Vector2(-0.38, -0.22), Vector2(0, -0.32), Vector2(0.38, -0.22)]:
+				n.draw_circle(c + p * s, 0.09 * s, ink)
+			n.draw_colored_polygon(top, Color(1.0, 0.80, 0.2))
+			n.draw_rect(band, Color(0.92, 0.62, 0.12))
+			for p in [Vector2(-0.38, -0.22), Vector2(0, -0.32), Vector2(0.38, -0.22)]:
+				n.draw_circle(c + p * s, 0.055 * s, Color(1.0, 0.92, 0.55))
 		"pip":   # 강화 단계 점: 흰 동그라미 (bbcode color로 금색·흐린 색을 입힌다)
 			n.draw_circle(c, s * 0.42, ink)
 			n.draw_circle(c, s * 0.30, Color(1, 1, 1))
@@ -538,6 +550,16 @@ func _build_gallery() -> void:
 	if "--villagecam" in OS.get_cmdline_user_args():   # v0.66: 집·울타리를 가까이
 		cam.position = o + Vector3(13, 8, 21)
 		cam.look_at(o + Vector3(13, 0.8, 13), Vector3.UP)
+	if "--kinglooks" in OS.get_cmdline_user_args():   # v0.90: 왕 겉모습 전부를 한 줄로 (어려움 3단계 보상 확인용)
+		for i in KING_LOOKS.size():
+			var km := _king_model(i)
+			km.position = o + Vector3(3.0 - 3.0 * (i % 3), 0, -9.0 + 2.6 * (i / 3))   # 세 개씩 두 줄 (진열장 앞 빈 풀밭)
+			km.rotation.y = 0.9   # 등을 비스듬히 보여 망토와 관이 같이 보이게
+			add_child(km)
+			_play_anim(km, "Idle")
+		king.position = o + Vector3(-12, 0, 0)   # 판의 왕은 비킨다
+		cam.position = o + Vector3(0, 6.0, -15.0)
+		cam.look_at(o + Vector3(0, 0.9, -7.6), Vector3.UP)
 	if "--kingcam" in OS.get_cmdline_user_args():   # v0.65: 왕·기사를 가까이 (왕 다듬기 확인용)
 		cam.position = king.position + Vector3(2.0, 4.5, 6.5)
 		cam.look_at(king.position + Vector3(2.0, 1.0, 0), Vector3.UP)
@@ -618,6 +640,8 @@ func _parse_test_args() -> void:
 			hard = true
 		elif arg.begins_with("--tier="):
 			hard_tier = clampi(int(arg.substr(7)), 1, 3)
+		elif arg.begins_with("--kinglook="):
+			king_look = clampi(int(arg.substr(11)), 0, KING_LOOKS.size() - 1)
 		elif arg == "--perf":
 			test_perf = true
 		elif arg == "--validate":
@@ -761,6 +785,8 @@ func _load_progress() -> void:
 	# v0.44: 음악·효과음 크기. 옛 저장 파일에는 없으므로 가장 큰 값(1)으로 둔다 (옮길 것 없음)
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 1.0)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 1.0)), 0.0, 1.0)
+	# v0.90 왕 겉모습 (옛 파일에는 없다 = 0, 기본 푸른 망토). 열렸는지는 아래 어려움 별을 읽은 뒤에 본다
+	king_look = clampi(int(cfg.get_value("settings", "king_look", 0)), 0, KING_LOOKS.size() - 1)
 	for i in Data.STAGES.size():
 		var best := int(cfg.get_value("endless", str(i), 0))
 		if best > 0:
@@ -773,6 +799,8 @@ func _load_progress() -> void:
 			var ts := clampi(int(cfg.get_value("hard_t%d" % t, str(i), 0)), 0, 3)
 			if ts > 0:
 				hard_tier_stars[t][i] = ts
+	if not _king_look_open(king_look):   # v0.90: 안 열린 겉모습이면 기본으로
+		king_look = 0
 	for i in Data.STAGES.size():
 		var st := clampi(int(cfg.get_value("stars", str(i), 0)), 0, 3)
 		if st == 0 and i < cleared:
@@ -804,6 +832,7 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "power_save", power_save)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
+	cfg.set_value("settings", "king_look", king_look)
 	for i in endless_best:
 		cfg.set_value("endless", str(i), endless_best[i])
 	for i in stars:
@@ -985,7 +1014,9 @@ func _end_game(won: bool) -> void:
 		r.stats = "%s %d     %s %d" % [_img("kills", 34), kills, _img("hall", 36), hall_hp]
 		r.notes.append("어려움 x%s" % _fmt_amount(_hard_gem_mult()))
 		if hard_tier == 3 and not world_was_done and _tier3_world_done(current_stage / Data.STAGES_PER_WORLD):
-			r.news = "월드 %d 도전 3단계를 모두 깼습니다! (보상은 준비 중)" % (current_stage / Data.STAGES_PER_WORLD + 1)   # 3단계 전용 보상 자리
+			var look := _king_look_of_world(current_stage / Data.STAGES_PER_WORLD)   # v0.90: 3단계 보상 = 왕 겉모습
+			if look >= 0:
+				r.news = "새 왕 겉모습: %s (홈 화면 \"왕\"에서 고르기)" % KING_LOOKS[look].name
 		if first_clear:
 			r.notes.append("첫 클리어 x2")
 		if star_gems > 0:

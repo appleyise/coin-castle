@@ -1203,26 +1203,44 @@ func _decor_mesh(file: String, height: float) -> ArrayMesh:
 	return st.commit()
 
 
+## v0.90 왕 모형 하나 (겉모습 look = KING_LOOKS 번호). 판의 왕과 진열장(--gallery --kinglooks)이 같이 쓴다
+## 왕 모형: KayKit 기사(망토, 오른손 칼, 투구) + 투구 위 작은 관. 앞이 +z (이동 방향을 본다)
+## v0.65 (research-king.md B+투구): 단색 금 갑옷·남색 다리, 은 투구를 보이게(민머리 가림), 관은 작게·보석 없이
+func _king_model(look: int) -> Node3D:
+	var m := _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand"], KING_ART_SCALE)
+	_apply_king_look(m, KING_LOOKS[clampi(look, 0, KING_LOOKS.size() - 1)])
+	return m
+
+
+## 왕 겉모습을 입힌다: 몸 색(KING_TINT)에서 망토 색만 바꿔 칠하고, 머리 뼈에 관(KING_CROWNS 모양)을 단다.
+## 겉모습을 칠하는 곳은 여기 하나뿐이다. 블록 모형 왕(PR #5, claude/block-art)으로 바꾸면 여기만 고친다:
+## 망토 재질(tint)의 색을 look.cape로, 관 부품을 KING_CROWNS[look.crown] 모양으로 바꿔 끼운다
+func _apply_king_look(model: Node3D, look: Dictionary) -> void:
+	var tint: Dictionary = KING_TINT.duplicate()
+	tint["Knight_Cape"] = look.cape
+	_tint_character(model, tint, KING_CAPE_SCALE, KING_PLAIN)
+	var style: Dictionary = KING_CROWNS[look.crown]
+	var col: Color = style.color
+	var r: float = KING_CROWN_R * float(style.scale)
+	var spikes := int(style.spikes)
+	var crown_parts := [[_cyl(r, r * 0.94, r * 0.5, 16), Vector3(0, r * 0.25, 0), col]]
+	for k in spikes:
+		var a := TAU * k / float(spikes) + PI * 0.5
+		crown_parts.append([_cyl(0.0, r * 0.22, r * 0.45, 6), Vector3(cos(a) * r * 0.85, r * 0.72, sin(a) * r * 0.85), col])
+	var crown := MeshInstance3D.new()
+	crown.name = "crown"
+	crown.mesh = _compose(crown_parts)
+	crown.material_override = mat_vcol
+	crown.position = KING_CROWN_AT
+	var head := model.find_child("head", true, false)
+	(head if head != null else model).add_child(crown)   # 머리 뼈에 붙여 달릴 때 같이 흔들린다
+
+
 func _build_king() -> void:
 	king = Node3D.new()
 	king.position = _king_start(stage)
 	add_child(king)
-	# 왕 모형: KayKit 기사(망토, 오른손 칼, 투구) + 투구 위 작은 금관. 앞이 +z (이동 방향을 본다)
-	# v0.65 (research-king.md B+투구): 단색 금 갑옷·남색 다리, 은 투구를 보이게(민머리 가림), 금관은 작게·보석 없이
-	var gold := Color(1.0, 0.80, 0.15)
-	king_model = _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand"], KING_ART_SCALE)
-	_tint_character(king_model, KING_TINT, KING_CAPE_SCALE, KING_PLAIN)
-	var r := KING_CROWN_R
-	var crown_parts := [[_cyl(r, r * 0.94, r * 0.5, 16), Vector3(0, r * 0.25, 0), gold]]
-	for k in 5:
-		var a := TAU * k / 5.0 + PI * 0.5
-		crown_parts.append([_cyl(0.0, r * 0.22, r * 0.45, 6), Vector3(cos(a) * r * 0.85, r * 0.72, sin(a) * r * 0.85), gold])
-	var crown := MeshInstance3D.new()
-	crown.mesh = _compose(crown_parts)
-	crown.material_override = mat_vcol
-	crown.position = KING_CROWN_AT
-	var head := king_model.find_child("head", true, false)
-	(head if head != null else king_model).add_child(crown)   # 머리 뼈에 붙여 달릴 때 같이 흔들린다
+	king_model = _king_model(king_look)   # v0.90: 망토 색·관은 고른 겉모습대로
 	king.add_child(king_model)
 	_play_anim(king_model, "Idle")
 	# v0.71: 탑·회관 뒤에 가려도 왕이 보이게, 가려진 부분만 파란 그림자로 그린다 (엔진의 스텐실 X-Ray, 판정과 무관).

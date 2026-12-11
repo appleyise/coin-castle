@@ -54,6 +54,7 @@ static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
 static var hard_tier := 1        # v0.89: 어려움 판의 도전 단계 1~3 (stages.gd HARD_TIERS). 홈 어려움 탭에서 고른다. 테스트: --tier=2
+static var king_look := 0        # v0.90: 고른 왕 겉모습 (KING_LOOKS 번호). 저장 [settings] king_look. 테스트: --kinglook=3
 static var test_cam_at := Vector3.ZERO   # --camat=x:z : 카메라가 왕 대신 이 자리를 비춘다 (화면 찍기용)
 static var test_cam_on := false
 
@@ -72,6 +73,7 @@ static var test_cam_on := false
 #                 로직을 안 바꾸는 정리·최적화를 한 뒤에는 고치기 전후의 RESULT 줄을 diff로 비교한다
 #   --hard        어려움 판으로 (--endless와 같이 쓰지 않는다)
 #   --tier=N      (--hard와 같이) 어려움 도전 단계 2·3 (v0.89). RESULT 줄 끝에 tier=N
+#   --kinglook=N  왕 겉모습 N번으로 (v0.90, KING_LOOKS). --gallery --kinglooks는 겉모습 전부를 한 줄로 늘어놓는다
 #   --end=win:3   3초 뒤 이긴 것으로 판을 끝낸다 (lose면 진 것으로). 결과 화면을 --shot으로 찍을 때
 #   --art=skeleton 아트 테스트: 쫄몹만 KayKit 해골로 (art_test/art_swap.gd, git에 없음. 인수인계.md)
 #   --perf        판이 끝날 때 PERF 한 줄: 프레임당 게임 코드 시간(script_ms)·최대(script_max)·엔진까지 합친 프레임 시간(frame_ms)
@@ -211,6 +213,22 @@ const KING_TINT := {   # 왕 모형 부위 -> 색. v0.65: 텍스처 곱하기 �
 }
 const KING_PLAIN := ["Knight_Body", "Knight_ArmLeft", "Knight_ArmRight", "Knight_LegLeft", "Knight_LegRight", "Knight_Cape"]
 const KING_CAPE_SCALE := 1.4   # v0.65: 1.3→1.4 (앞에서도 망토 끝이 보이게)
+# v0.90 왕 겉모습 (어려움 3단계 보상, 2026-12-11 준기님 결정): 월드 하나의 어려움 3단계 다섯 판을 다 깨면 하나씩 열린다.
+# 홈 화면 "왕" 버튼에서 고른다. 보기만 바뀌고 판정·밸런스는 그대로. world = 여는 월드(0부터, -1 = 처음부터 있음)
+# crown은 KING_CROWNS의 키. 새 겉모습은 여기에 한 줄 더하면 된다 (_apply_king_look이 칠한다)
+const KING_LOOKS := [
+	{"name": "푸른 망토", "cape": Color(0.16, 0.30, 0.85), "crown": "small_gold", "world": -1},   # 기본 (v0.65 그대로)
+	{"name": "붉은 망토", "cape": Color(0.80, 0.12, 0.12), "crown": "small_gold", "world": 0},
+	{"name": "숲빛 망토", "cape": Color(0.13, 0.55, 0.22), "crown": "small_gold", "world": 1},
+	{"name": "보랏빛 망토 + 은관", "cape": Color(0.46, 0.18, 0.72), "crown": "silver", "world": 2},
+	{"name": "얼음 망토", "cape": Color(0.40, 0.86, 0.95), "crown": "small_gold", "world": 3},
+	{"name": "검은 망토 + 큰 금관", "cape": Color(0.09, 0.09, 0.11), "crown": "big_gold", "world": 4},
+]
+const KING_CROWNS := {   # 관 모양: 색, 크기 배수(KING_CROWN_R에 곱한다), 뾰족한 끝 개수
+	"small_gold": {"color": Color(1.0, 0.80, 0.15), "scale": 1.0, "spikes": 5},
+	"silver": {"color": Color(0.80, 0.84, 0.92), "scale": 1.15, "spikes": 6},
+	"big_gold": {"color": Color(1.0, 0.76, 0.10), "scale": 1.5, "spikes": 7},
+}
 const KNIGHT_TINT := {"Knight_Cape": Color(0.16, 0.30, 0.85)}   # 기사: 파란 망토만 (v0.63)
 const BOSS_ART_SCALE := 0.42        # 보스 노드 크기(3~5.5배)에 곱해진다
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
@@ -356,7 +374,7 @@ const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
 const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게
 const PLOT_INNER_TINT := 0.15         # 칸 안쪽에 섞는 칸 종류 색
-const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet"]   # 코드로 그리는 아이콘 (_draw_icon)
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown"]   # 코드로 그리는 아이콘 (_draw_icon)
 # 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
 const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
 const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
@@ -741,12 +759,26 @@ func _tier_rules(i: int, tier: int) -> Dictionary:
 	return r
 
 
-## 월드 w(0부터)의 어려움 3단계를 다 깼나. 3단계 전용 보상은 아직 정하지 않았다(준기님이 정할 것) — 보상을 붙일 자리
+## 월드 w(0부터)의 어려움 3단계를 다 깼나. 깨면 왕 겉모습 하나가 열린다 (v0.90, KING_LOOKS)
 func _tier3_world_done(w: int) -> bool:
 	for k in Data.STAGES_PER_WORLD:
 		if int(hard_tier_stars[3].get(w * Data.STAGES_PER_WORLD + k, 0)) == 0:
 			return false
 	return true
+
+
+## v0.90 왕 겉모습 i가 열렸나: 처음부터 있는 것이거나 그 월드의 어려움 3단계를 다 깼다
+func _king_look_open(i: int) -> bool:
+	var w := int(KING_LOOKS[i].world)
+	return w < 0 or _tier3_world_done(w)
+
+
+## 월드 w의 어려움 3단계를 다 깨면 열리는 겉모습 번호 (없으면 -1)
+func _king_look_of_world(w: int) -> int:
+	for i in KING_LOOKS.size():
+		if int(KING_LOOKS[i].world) == w:
+			return i
+	return -1
 
 
 ## "어려움 2단계" (결과 화면 제목·판 시작 안내)

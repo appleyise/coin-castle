@@ -266,6 +266,8 @@ func _build_menu() -> void:
 		_build_upgrade_page(box)
 	elif menu_page == "settings":
 		_build_settings_page(box, _leave_settings_home)
+	elif menu_page == "king":
+		_build_king_page(box)
 	else:
 		_build_stage_page(box)
 	# 화면 맨 아래 가운데: 스튜디오 로고(v0.54) + 버전 표기. 뒤 마을(회관 지붕 등)과 섞이지 않게 반투명 어두운 알약 바탕
@@ -381,6 +383,7 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 48)
 	bottom.add_child(_round_icon_button("gem", "강화", _show_menu_page.bind("upgrades", menu_world)))
+	bottom.add_child(_round_icon_button("crown", "왕", _show_menu_page.bind("king", menu_world)))   # v0.90 왕 꾸미기
 	bottom.add_child(_round_icon_button("gear", "설정", _show_menu_page.bind("settings", menu_world)))
 	box.add_child(bottom)
 	if cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
@@ -1250,3 +1253,36 @@ func _tier_row(i: int) -> HBoxContainer:
 		_button_rich(b, label, 24, UI_TEXT)
 		row.add_child(b)
 	return row
+
+
+## v0.90 왕 꾸미기: 겉모습 한 줄 = [망토 색 네모 + 관 이름 + 이름] / 고르기. 안 열린 것은 자물쇠 + 여는 법
+## 겉모습은 어려움 3단계를 월드 하나 다 깨면 열린다 (KING_LOOKS). 보기만 바뀐다
+func _build_king_page(box: VBoxContainer) -> void:
+	box.add_child(_centered_label("왕 꾸미기", 56, Color(1.0, 0.86, 0.25)))
+	box.add_child(_centered_label("어려움 3단계를 월드마다 모두 깨면 하나씩 열려요", 24, Color(1, 1, 1, 0.85)))
+	box.add_child(_gap(6))
+	for i in KING_LOOKS.size():
+		var look: Dictionary = KING_LOOKS[i]
+		var open := _king_look_open(i)
+		var b := _make_button("", _pick_king_look.bind(i), not open)
+		b.custom_minimum_size = Vector2(600, 92)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_style_button(b, i == king_look)
+		var swatch := "[img=40x40 color=#%s]%s[/img]" % [Color(look.cape).to_html(false), _icon("pip").resource_path]   # 망토 색 동그라미
+		var label: String
+		if open:
+			label = "%s  %s%s" % [swatch, look.name, "  (입는 중)" if i == king_look else ""]
+		else:
+			label = "%s %s  [color=#ffffffaa]월드 %d 어려움 3단계 모두 깨기[/color]" % [_img("lock", 30), look.name, int(look.world) + 1]
+		_button_rich(b, label, 28, UI_TEXT)
+		box.add_child(b)
+	box.add_child(_gap(8))
+	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
+
+
+func _pick_king_look(i: int) -> void:
+	if not _king_look_open(i):
+		return
+	king_look = i
+	_save_progress()
+	_show_menu_page("king", menu_world)
