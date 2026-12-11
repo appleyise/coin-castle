@@ -266,8 +266,13 @@ const GROUND_BITS := [["block/grass_tuft.glb", 0.45, 260], ["block/flowers.glb",
 const GROUND_BITS_CLEAR := 1.6     # 길 가장자리에서 이만큼(m) 더 떨어져야 풀을 둔다
 const GROUND_CHECKER := 2.0        # 풀밭 바둑판 칸 크기(m). 블록 느낌
 const GROUND_CHECKER_DIM := 0.94   # 바둑판 어두운 칸 = 풀 색 x 이 값
-const PATH_STONE := "block/path_stone.glb"
-const PATH_STONE_GAP := 1.7        # 흙길 디딤돌 간격(m)
+const PATH_CURB := "block/curb.glb"   # v0.89 (준기님 "디딤돌 대신 연석"): 흙길 양옆 가장자리 돌
+const PATH_CURB_GAP := 0.56        # 연석 하나 길이(m)
+const LANE_ARROW_GAP := 1.6        # 적 길 안내 화살표 간격(m)
+const LANE_ARROW_SPEED := 24.0     # 화살표 불빛이 길을 따라 달려가는 빠르기(m/s)
+const LANE_ARROW_TRAIL := 9.0      # 불빛 꼬리 길이(m)
+const LANE_ARROW_PASSES := 2       # 길을 몇 번 훑고 사라지나
+const LANE_ARROW_COLOR := Color(1.0, 0.42, 0.18)
 # Kenney Nature 재질 색 바꾸기 (v0.66): 원래 잎이 민트색(#70e6d6)·바위가 살구색이라 우리 풀밭(#44A670)과 따로 논다.
 # 재질 이름 -> 색(sRGB). 없는 재질은 원래 색. 여기에 월드 색(WORLD_THEMES decor)이 다시 곱해진다
 const DECOR_RECOLOR := {
@@ -314,7 +319,8 @@ const BUS_SFX := "SFX"       # 효과음·징글 통로
 const ICON_DIR := "res://art/icons/"   # UI 아이콘 그림 (v0.48, main.gd --make-icons로 만든다. v0.49부터 전부 코드로 그림, tower_<종류>는 TOWERS의 icon 기호)
 const STUDIO_LOGO := "res://art/branding/ames_room_wide.png"   # 홈 화면 맨 아래 버전 글자 옆 스튜디오 로고 (v0.54. 부팅 그림은 project.godot의 boot_splash, 원본 SVG는 docs/branding/ames-room/)
 const ICON_PX := 128                   # 아이콘 그림 한 변(px)
-const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.65배
+const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.6배
+const PLOT_ROW_GAP := 1.15           # v0.89: 칸 아이콘 줄이 코인·값 줄보다 이만큼(m) 위
 const PLOT_SIZE := 2.6                # 칸 바닥 한 변(m)
 const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
@@ -552,6 +558,7 @@ var flash_mm: MultiMesh
 var flashes: Array = []            # 섬광 {pos, r, color, flat, t}
 var plots: Array = []      # {pos, left, cost, node, label, stand, acc, armed, kind, type, tower}
 static var icon_tex := {}    # 아이콘 그림 캐시: 이름 -> Texture2D (_icon, v0.48)
+var lane_arrows: Array = []   # v0.89 적 길 안내 화살표 [{node, marks: [[MeshInstance3D, 길 위 거리]], len, t}]
 var decor_spots: Array = []  # 나무·바위 자리 [Vector2, 반지름] (v0.76 시험: 강화 갈래 칸이 나무 위에 깔리지 않게)
 var towers: Array = []     # {type, info, pos, cd, node, top, base, level, base_cost}
 var patches: Array = []    # 불바닥 {pos, radius, left, tick, dmg, node, mat}

@@ -678,11 +678,13 @@ func _bit_free(p: Vector2, blocked: Array) -> bool:
 	return true
 
 
-## 흙길 위에 납작한 디딤돌을 PATH_STONE_GAP m마다 조금씩 어긋나게 깐다 (v0.88, 블록 느낌. 보기만)
+## 흙길 양옆 가장자리에 연석을 PATH_CURB_GAP m마다 놓는다 (v0.89, 준기님 "디딤돌 대신 연석"). 꺾이는 점은 둥글게 두르고,
+## 다른 길 위로 들어가는 조각(갈림길·꺾인 안쪽)은 뺀다. 보기만, 판정 없음
 func _lay_path_stones() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2000 + current_stage
-	var mesh := _decor_mesh(PATH_STONE, 0.06)
+	var mesh := _decor_mesh(PATH_CURB, 0.14)
+	var edge := PATH_WIDTH * 0.5 + 0.12
 	var list: Array = []
 	for lane in lanes:
 		var pts: PackedVector3Array = lane.pts
@@ -691,20 +693,42 @@ func _lay_path_stones() -> void:
 			var b := pts[i]
 			var dir := (b - a).normalized()
 			var side := Vector3(-dir.z, 0, dir.x)
-			var n := int(a.distance_to(b) / PATH_STONE_GAP)
+			var yaw := atan2(dir.x, dir.z)
+			var n := maxi(1, int(a.distance_to(b) / PATH_CURB_GAP))
 			for k in n:
-				var at := a.lerp(b, (k + 0.5) / maxf(n, 1)) + side * rng.randf_range(-0.3, 0.3) * PATH_WIDTH
-				var size := rng.randf_range(0.8, 1.25)
-				list.append(Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.z) + rng.randf_range(-0.3, 0.3)).scaled(Vector3(size, 1, size)), at + Vector3(0, 0.02, 0)))
+				var at := a.lerp(b, (k + 0.5) / n)
+				for sgn in [-1.0, 1.0]:
+					_add_curb(list, at + side * edge * sgn, yaw, rng)
+		for p in pts:   # 꺾이는 점: 둘레를 돌아가며
+			var steps := int(TAU * edge / PATH_CURB_GAP)
+			for k in steps:
+				var ang := TAU * k / steps
+				_add_curb(list, p + Vector3(sin(ang), 0, cos(ang)) * edge, ang + PI * 0.5, rng)
 	if list.is_empty():
 		return
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader(DECOR_SHADER)
-	mat.set_shader_parameter("tint", _theme().dirt.lerp(Color(1, 1, 1), 0.6))   # 흙빛이 도는 밝은 돌
+	mat.set_shader_parameter("tint", Color(0.95, 0.93, 0.90))
 	var mm := _make_multimesh(mesh, list.size(), mat, false, false, false)
 	for j in list.size():
 		mm.set_instance_transform(j, list[j])
 	mm.visible_instance_count = list.size()
+
+
+## 연석 하나를 넣는다. 어느 길이든 흙 위(가장자리 안쪽)에 들어가면 넣지 않는다. 이미 바로 옆에 있으면 넣지 않는다
+func _add_curb(list: Array, at: Vector3, yaw: float, rng: RandomNumberGenerator) -> void:
+	var p := Vector2(at.x, at.z)
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in range(1, pts.size()):
+			var q := Geometry2D.get_closest_point_to_segment(p, Vector2(pts[i - 1].x, pts[i - 1].z), Vector2(pts[i].x, pts[i].z))
+			if q.distance_to(p) < PATH_WIDTH * 0.5 + 0.05:
+				return
+	for t in list:
+		if Vector2(t.origin.x, t.origin.z).distance_to(p) < PATH_CURB_GAP * 0.55:
+			return
+	var h := rng.randf_range(0.85, 1.15)
+	list.append(Transform3D(Basis(Vector3.UP, yaw + rng.randf_range(-0.06, 0.06)).scaled(Vector3(1, h, 1)), at))
 
 
 ## 장식을 이 자리에 놓아도 되나: 막힌 곳(칸·회관·이미 놓인 장식)과 길에서 떨어져 있어야 한다

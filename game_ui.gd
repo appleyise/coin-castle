@@ -107,7 +107,8 @@ func _build_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
 
-	# 왼쪽 위: 반투명 어두운 알약 안에 큰 줄(스테이지·회관·시간) + 작은 줄(탑·공속·처치·적 체력). 어두운 맵에서도 읽히게 (v0.33, v0.50 알약)
+	# 왼쪽 위: 반투명 어두운 알약 안에 큰 줄(스테이지·회관·시간) + 작은 줄(적 체력, 산 것만 공격력·공속). 어두운 맵에서도 읽히게 (v0.33, v0.50 알약)
+	# v0.89 (준기님 "숫자가 너무 많다"): 글자를 키우고(30→40, 20→28), 처치 수는 뺐다(결과 화면에 있다). 공격력·공속은 0이면 안 보인다
 	var info_box := PanelContainer.new()
 	info_box.add_theme_stylebox_override("panel", _round_box(HUD_PILL, 26, 18))
 	info_box.position = Vector2(16, 16)
@@ -116,9 +117,9 @@ func _build_hud() -> void:
 	var info_col := VBoxContainer.new()
 	info_col.add_theme_constant_override("separation", 0)
 	info_box.add_child(info_col)
-	lbl_info = _make_rich(30, Color(1, 1, 1))
+	lbl_info = _make_rich(40, Color(1, 1, 1))
 	info_col.add_child(lbl_info)
-	lbl_info_sub = _make_rich(20, Color(0.85, 0.85, 0.85))
+	lbl_info_sub = _make_rich(28, Color(0.85, 0.85, 0.85))
 	info_col.add_child(lbl_info_sub)
 
 	# 오른쪽 위: 코인 수 (화면에서 가장 큰 글자, 홈 화면 보석 알약과 같은 받침)
@@ -905,11 +906,15 @@ func _update_hud() -> void:
 		lbl_info.add_theme_color_override("default_color", Color(1.0, 0.5, 0.4) if warn else Color(1, 1, 1))
 	hud_last = now
 	if hud_img.is_empty():   # 아이콘 글은 한 번만 만든다
-		for k in [["coin", 44], ["hall", 40], ["time", 28], ["attack", 22], ["rate", 22], ["kills", 22], ["enemy_hp", 22], [HUD_TOWER_ICON, 22]]:
+		for k in [["coin", 44], ["hall", 50], ["time", 36], ["attack", 30], ["rate", 30], ["enemy_hp", 30], [HUD_TOWER_ICON, 30]]:
 			hud_img[k[0]] = _img(str(k[0]), int(k[1]))
 	lbl_coins.text = "[right]%s %d[/right]" % [hud_img.coin, coins]
 	lbl_info.text = "%s%s   %s %d   %s %d" % ["어려움 " if hard else "", _stage_id(current_stage), hud_img.hall, hall_hp, hud_img.time, secs]
-	var sub := "%s +%d   %s +%d%%   %s %d   %s %d" % [hud_img.attack, tower_bonus, hud_img.rate, now[4], hud_img.kills, kills, hud_img.enemy_hp, now[6]]
+	var sub := "%s %d" % [hud_img.enemy_hp, now[6]]
+	if tower_bonus > 0:
+		sub += "   %s +%d" % [hud_img.attack, tower_bonus]
+	if int(now[4]) > 0:
+		sub += "   %s +%d%%" % [hud_img.rate, now[4]]
 	if rules.has("max_towers"):
 		sub = "%s %d/%d   " % [hud_img[HUD_TOWER_ICON], towers.size(), int(rules.max_towers)] + sub
 	lbl_info_sub.text = sub

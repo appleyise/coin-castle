@@ -139,6 +139,7 @@ func _build_spawn_rules() -> void:
 
 
 func _spawn_enemies(delta: float) -> void:
+	_update_lane_arrows(delta)
 	# 분열병이 쓰러진 자리에서 한 줄 (적 배열을 도는 중에 늘리지 않으려고 한 프레임 미룬다)
 	for sp in pending_splits:
 		for slot in ROW_SLOTS:
@@ -153,8 +154,7 @@ func _spawn_enemies(delta: float) -> void:
 		open_lanes.append(lane)
 		if not lane.announced:
 			lane.announced = true
-			if lane.open_at > 0.0:
-				_show_notice("새 길에서 적이 옵니다!", 2.5)
+			_show_lane_arrows(lane)   # v0.89: 판 처음·새 길이 열릴 때 글 알림 대신 길 위 화살표로 (준기님)
 		lane.timer -= delta
 		while lane.timer <= 0.0:
 			lane.timer += interval * lane.mult
@@ -881,6 +881,76 @@ func _gain_coins(n: int, with_sound: bool) -> void:
 	snd_coin.play()
 
 
+# ───────────── 적 길 안내 화살표 (v0.89) ─────────────
+## 적이 나오는 곳에서 회관까지 길 위에 화살표를 깔고, 불빛이 길을 따라 LANE_ARROW_PASSES번 달려간 뒤 사라진다. 보기만
+func _show_lane_arrows(lane: Dictionary) -> void:
+	var node := Node3D.new()
+	add_child(node)
+	var mat := _unshaded(LANE_ARROW_COLOR)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var marks: Array = []
+	var pts: PackedVector3Array = lane.pts
+	var walked := 0.0
+	var next := LANE_ARROW_GAP * 0.5
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]
+		var b := pts[i]
+		var seg := a.distance_to(b)
+		var dir := (b - a) / maxf(seg, 0.001)
+		while next <= walked + seg:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _arrow_mark_mesh()
+			mi.material_override = mat.duplicate()   # 화살표마다 투명도가 달라 재질을 따로 (Compatibility 렌더러는 노드 transparency를 안 먹는다)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.position = a + dir * (next - walked) + Vector3(0, 0.1, 0)
+			mi.rotation.y = atan2(dir.x, dir.z)
+			mi.visible = false
+			node.add_child(mi)
+			marks.append([mi, next])
+			next += LANE_ARROW_GAP
+		walked += seg
+	lane_arrows.append({"node": node, "marks": marks, "len": walked, "t": 0.0})
+
+
+## 납작한 갈매기(^) 모양 화살표 하나, 앞이 +z. 한 번만 만든다
+var arrow_mark_mesh: ArrayMesh
+func _arrow_mark_mesh() -> ArrayMesh:
+	if arrow_mark_mesh:
+		return arrow_mark_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var tip := Vector3(0, 0, 0.55)
+	var notch := Vector3(0, 0, 0.05)
+	var l_out := Vector3(-0.7, 0, -0.35)
+	var l_in := Vector3(-0.7, 0, -0.75)
+	var r_out := Vector3(0.7, 0, -0.35)
+	var r_in := Vector3(0.7, 0, -0.75)
+	for v in [tip, l_out, l_in, tip, l_in, notch, tip, notch, r_in, tip, r_in, r_out]:
+		st.add_vertex(v)
+	arrow_mark_mesh = st.commit()
+	return arrow_mark_mesh
+
+
+func _update_lane_arrows(delta: float) -> void:
+	for k in range(lane_arrows.size() - 1, -1, -1):
+		var fx: Dictionary = lane_arrows[k]
+		fx.t += delta
+		var span: float = fx.len + LANE_ARROW_TRAIL
+		if fx.t * LANE_ARROW_SPEED >= span * LANE_ARROW_PASSES:
+			(fx.node as Node3D).queue_free()
+			lane_arrows.remove_at(k)
+			continue
+		var head := fmod(fx.t * LANE_ARROW_SPEED, span)
+		for m in fx.marks:
+			var behind: float = head - float(m[1])
+			var glow := 0.0 if behind < 0.0 else clampf(1.0 - behind / LANE_ARROW_TRAIL, 0.0, 1.0)
+			var mi := m[0] as MeshInstance3D
+			mi.visible = glow > 0.0
+			if glow > 0.0:
+				(mi.material_override as StandardMaterial3D).albedo_color.a = glow
+
+
 # ───────────── 칸 ─────────────
 ## kind: "build" = type 종류의 새 탑 / "upgrade" = tower를 강화 / "star" = 모든 탑 공격력 +1 / "rate" = 모든 탑 공격속도 +10%
 func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Variant) -> void:
@@ -917,9 +987,10 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	root.add_child(_plot_slab(PLOT_SIZE, 0.06, rim, 0.04))
 	var inner := (_theme().ground as Color).darkened(PLOT_INNER_DARK).lerp(Color(tile_color.r, tile_color.g, tile_color.b), PLOT_INNER_TINT)
 	root.add_child(_plot_slab(PLOT_SIZE - 2.0 * PLOT_RIM, 0.08, inner, 0.05))
-	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x. 아이콘 둘과 숫자를 x로 나란히 놓는다
-	root.add_child(_plot_icon(icon_key, PLOT_ICON_SIZE, Vector3(-1.05, label_y, 0)))
-	root.add_child(_plot_icon("coin", PLOT_ICON_SIZE * 0.65, Vector3(-0.12, label_y, 0)))
+	# v0.89 (준기님 "한 줄이라 너무 길다"): 윗줄 = 무엇을 하는 칸인지 아이콘 하나, 아랫줄 = 코인 아이콘 + 남은 값.
+	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x, 화면 세로 = 월드 y
+	root.add_child(_plot_icon(icon_key, PLOT_ICON_SIZE, Vector3(0, label_y + PLOT_ROW_GAP, 0)))
+	root.add_child(_plot_icon("coin", PLOT_ICON_SIZE * 0.6, Vector3(-0.62, label_y, 0)))
 	var label := Label3D.new()
 	label.text = str(cost)
 	label.font = font
@@ -930,7 +1001,7 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.position = Vector3(0.36, label_y, 0)
+	label.position = Vector3(-0.22, label_y, 0)
 	root.add_child(label)
 	plots.append({
 		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,

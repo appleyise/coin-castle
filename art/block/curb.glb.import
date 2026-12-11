@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://djx6nme5et4h1"
-path="res://.godot/imported/path_stone.glb-66e95a6f6e3840fdfaaefef5949314df.scn"
+uid="uid://dpoo1vf8iv3bl"
+path="res://.godot/imported/curb.glb-edeed6afb660390fcb2a19012ee4a798.scn"
 
 [deps]
 
-source_file="res://art/block/path_stone.glb"
-dest_files=["res://.godot/imported/path_stone.glb-66e95a6f6e3840fdfaaefef5949314df.scn"]
+source_file="res://art/block/curb.glb"
+dest_files=["res://.godot/imported/curb.glb-edeed6afb660390fcb2a19012ee4a798.scn"]
 
 [params]
 

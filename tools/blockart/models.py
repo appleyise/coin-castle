@@ -731,14 +731,14 @@ def mushroom():
     return m
 
 
-def path_stone():
-    """흙길 위 납작한 디딤돌 (가로 0.5)"""
-    m = Model("path_stone")
-    m.box((0.50, 0.44, 0.06), (0, 0, 0.03), "wall", bevel=0.025)
+def curb():
+    """흙길 가장자리 연석 하나 (길이 0.56, 길 방향 = -Y/+Y)"""
+    m = Model("curb")
+    m.box((0.24, 0.52, 0.14), (0, 0, 0.07), "stone_lt", bevel=0.03)
     return m
 
 
-ALL = {"grass_tuft": grass_tuft, "flowers": flowers, "mushroom": mushroom, "path_stone": path_stone,
+ALL = {"grass_tuft": grass_tuft, "flowers": flowers, "mushroom": mushroom, "curb": curb,
     
     "king": king, "knight": knight, "boss": boss, "minion": minion, "soldier": soldier,
     "tower_arrow": tower_arrow, "tower_cannon": tower_cannon, "tower_fire": tower_fire, "tower_frost": tower_frost,
