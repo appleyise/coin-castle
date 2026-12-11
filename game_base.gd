@@ -321,12 +321,12 @@ const STUDIO_LOGO := "res://art/branding/ames_room_wide.png"   # 홈 화면 맨 
 const ICON_PX := 128                   # 아이콘 그림 한 변(px)
 const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.6배
 const PLOT_ROW_GAP := 1.6            # v0.89: 칸 아이콘 줄이 코인·값 줄보다 이만큼(m) 위 (카메라가 내려다봐서 화면에선 짧아 보인다)
-const PLOT_ROW_SPACE := 0.08         # 코인 아이콘과 값 사이(m)
+const PLOT_ROW_SPACE := 0.26         # 코인 아이콘과 값 사이(m). 글자 검은 테두리가 아이콘에 닿지 않게
 # v0.89 빈 땅 칸: 아이콘·값을 바닥 사각형 안에 눕혀 그린다 (안쪽 한 변 약 2.86m)
 const PLOT_FLAT_Y := 0.11            # 칸 바닥 판(윗면 0.09) 바로 위
-const PLOT_FLAT_ICON := 1.3         # 눕힌 칸 아이콘 한 변(m)
-const PLOT_FLAT_ICON_Z := 0.55       # 아이콘 가운데가 칸 가운데보다 화면 위(-z)로 이만큼
-const PLOT_FLAT_ROW_Z := 0.72        # 코인·값 줄이 칸 가운데보다 화면 아래(+z)로 이만큼
+const PLOT_FLAT_ICON := 1.2         # 눕힌 칸 아이콘 한 변(m)
+const PLOT_FLAT_ICON_Z := 0.62       # 아이콘 가운데가 칸 가운데보다 화면 위(-z)로 이만큼
+const PLOT_FLAT_ROW_Z := 0.78        # 코인·값 줄이 칸 가운데보다 화면 아래(+z)로 이만큼
 const PLOT_FLAT_TEXT := 0.014       # 눕힌 값 글자 크기(글자 1px = m). 줄이 칸 안쪽보다 넓으면 _center_plot_row가 줄인다
 const PLOT_FLAT_STRETCH := 1.3       # 눕힌 것은 비스듬히 보여 납작해지므로 화면 세로 방향으로 이만큼 늘린다
 const PLOT_SIZE := 2.6                # 칸 한 변(m). 갈래 칸 자리 찾기 등 배치 계산용
