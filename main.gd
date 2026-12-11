@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.87 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.88 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -46,7 +46,7 @@ func _ready() -> void:
 	for key in test_overrides:
 		stage[key] = test_overrides[key]
 	if hard:
-		rules = Data.HARD[current_stage].duplicate()
+		rules = _tier_rules(current_stage, hard_tier)   # v0.88: 도전 단계만큼 조건을 더한다 (1단계 = HARD 그대로)
 		for key in test_rule_overrides:   # --rule=키:값 (어려움 배율 맞출 때만)
 			if str(test_rule_overrides[key]) == "-":
 				rules.erase(key)
@@ -92,7 +92,7 @@ func _ready() -> void:
 	else:
 		_show_notice(intro + "\n\n화면을 누르고 끌어서 이동", 3.0)
 	if hard:
-		_show_notice("%s  %s  (어려움)\n%s" % [_stage_id(current_stage), stage.name, _rules_text(rules)], 3.5)
+		_show_notice("%s  %s  (%s)\n%s" % [_stage_id(current_stage), stage.name, _hard_label(), _rules_text(rules)], 3.5)
 	if endless:
 		_show_notice("%s  %s\n끝없는 판: 회관이 무너질 때까지" % [_stage_id(current_stage), stage.name], 3.0)
 		var last_boss := 0.0
@@ -616,6 +616,8 @@ func _parse_test_args() -> void:
 			test_art = arg.substr(6)
 		elif arg == "--hard":
 			hard = true
+		elif arg.begins_with("--tier="):
+			hard_tier = clampi(int(arg.substr(7)), 1, 3)
 		elif arg == "--perf":
 			test_perf = true
 		elif arg == "--validate":
@@ -722,6 +724,23 @@ func _validate_stages() -> void:
 		if r.has("max_towers") and int(r.max_towers) >= types.size():
 			print("  %s: 어려움 탑 개수 제한 %d가 칸 수 %d보다 작지 않다" % [_stage_id(si), r.max_towers, types.size()])
 			problems += 1
+	# v0.88 어려움 사다리: 개수, 단계마다 조건 2개, 조건 이름, 두 번째 금지 탑 없음
+	if Data.HARD_TIERS.size() != Data.STAGES.size():
+		print("  HARD_TIERS가 %d개, STAGES가 %d개다" % [Data.HARD_TIERS.size(), Data.STAGES.size()])
+		problems += 1
+	for si in mini(Data.HARD_TIERS.size(), Data.HARD.size()):
+		var tiers: Array = Data.HARD_TIERS[si]
+		if tiers.size() != 2:
+			print("  %s: HARD_TIERS는 [2단계, 3단계] 두 개여야 한다" % _stage_id(si))
+			problems += 1
+		for add in tiers:
+			for key in add:
+				if not Data.HARD_RULES.has(key):
+					print("  %s: 단계 조건 \"%s\"가 HARD_RULES에 없다" % [_stage_id(si), key])
+					problems += 1
+				if key == "ban" and Data.HARD[si].has("ban"):
+					print("  %s: 금지 탑은 판마다 하나만 (HARD에 이미 있다)" % _stage_id(si))
+					problems += 1
 	print("VALIDATE %d stages, %d problems" % [Data.STAGES.size(), problems])
 
 # ───────────── 저장 ─────────────
@@ -750,6 +769,10 @@ func _load_progress() -> void:
 		var hs := clampi(int(cfg.get_value("hard", str(i), 0)), 0, 3)   # v0.31부터. 옛 파일에는 없다 (= 안 깸)
 		if hs > 0:
 			hard_stars[i] = hs
+		for t in [2, 3]:   # v0.88: 어려움 2·3단계 (옛 파일에는 없다 = 안 깸)
+			var ts := clampi(int(cfg.get_value("hard_t%d" % t, str(i), 0)), 0, 3)
+			if ts > 0:
+				hard_tier_stars[t][i] = ts
 	for i in Data.STAGES.size():
 		var st := clampi(int(cfg.get_value("stars", str(i), 0)), 0, 3)
 		if st == 0 and i < cleared:
@@ -788,6 +811,9 @@ func _save_progress() -> void:
 			cfg.set_value("stars", str(i), stars[i])
 	for i in hard_stars:
 		cfg.set_value("hard", str(i), hard_stars[i])
+	for t in [2, 3]:
+		for i in hard_tier_stars[t]:
+			cfg.set_value("hard_t%d" % t, str(i), hard_tier_stars[t][i])
 	for key in upgrades:
 		cfg.set_value("upgrades", key, upgrades[key])
 	cfg.save(SAVE_PATH)
@@ -945,17 +971,21 @@ func _end_game(won: bool) -> void:
 	var r := {"won": won, "stars": -1, "notes": [], "news": "", "hint": ""}
 	var earned := 0
 	if won and hard:
-		var had := int(hard_stars.get(current_stage, 0))
+		var tier_stars := _hard_stars_for(hard_tier)   # v0.88: 단계마다 별을 따로 센다
+		var had := int(tier_stars.get(current_stage, 0))
 		var first_clear := had == 0
 		var got := _star_count()
-		earned = int(_gem_reward(current_stage, first_clear) * Data.HARD_GEM_MULT)
+		var world_was_done := _tier3_world_done(current_stage / Data.STAGES_PER_WORLD)
+		earned = int(_gem_reward(current_stage, first_clear) * _hard_gem_mult())
 		var star_gems := maxi(0, got - had) * Data.GEM_PER_STAR
-		hard_stars[current_stage] = maxi(got, had)
+		tier_stars[current_stage] = maxi(got, had)
 		earned += star_gems
-		r.title = "어려움 클리어!"
+		r.title = "%s 클리어!" % _hard_label()
 		r.stars = got
 		r.stats = "%s %d     %s %d" % [_img("kills", 34), kills, _img("hall", 36), hall_hp]
-		r.notes.append("어려움 x2")
+		r.notes.append("어려움 x%s" % _fmt_amount(_hard_gem_mult()))
+		if hard_tier == 3 and not world_was_done and _tier3_world_done(current_stage / Data.STAGES_PER_WORLD):
+			r.news = "월드 %d 도전 3단계를 모두 깼습니다! (보상은 준비 중)" % (current_stage / Data.STAGES_PER_WORLD + 1)   # 3단계 전용 보상 자리
 		if first_clear:
 			r.notes.append("첫 클리어 x2")
 		if star_gems > 0:
@@ -994,7 +1024,7 @@ func _end_game(won: bool) -> void:
 		else:
 			r.news = "최고 기록 %d초" % best
 	else:
-		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (Data.HARD_GEM_MULT if hard else 1.0))
+		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (_hard_gem_mult() if hard else 1.0))
 		r.title = "마을 회관이 무너졌습니다"
 		r.stats = "%s %d초     %s %d" % [_img("time", 32), int(elapsed), _img("kills", 34), kills]
 	if houses_built > 0:
@@ -1009,7 +1039,7 @@ func _end_game(won: bool) -> void:
 	if test_mode:
 		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else ""))
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else "") + ((" tier=%d" % hard_tier) if hard and hard_tier > 1 else ""))
 		if test_perf and perf.frames > 0:
 			print("PERF %s frames=%d script_ms=%.3f script_max=%.2f frame_ms=%.3f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
 					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms, perf.frame_sum / maxi(1, perf.frame_n),
@@ -1020,7 +1050,7 @@ func _end_game(won: bool) -> void:
 	if music != null:
 		music.stop()   # 징글이 잘 들리게 음악을 끈다
 	(snd_win if won else snd_lose).play()
-	_build_end_overlay(r, won and has_next and not endless and (not hard or _hard_open(current_stage + 1)))
+	_build_end_overlay(r, won and has_next and not endless and (not hard or _hard_tier_open(current_stage + 1, hard_tier)))
 
 
 func _total_tower_levels() -> int:

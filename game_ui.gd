@@ -366,9 +366,11 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	var first := menu_world * Data.STAGES_PER_WORLD
 	if menu_pick < first or menu_pick >= first + Data.STAGES_PER_WORLD or not _stage_playable(menu_pick):
 		menu_pick = _default_pick()
+	if hard and not _hard_tier_open(menu_pick, hard_tier):
+		hard_tier = _default_tier(menu_pick)   # v0.88: 고른 단계가 이 판에서 아직 안 열렸으면
 	box.add_child(_stage_map(first))
 	box.add_child(_stage_card(menu_pick))
-	var go := _make_button("시작", _start_stage.bind(menu_pick), not _stage_playable(menu_pick))
+	var go := _make_button("시작", _start_stage.bind(menu_pick), not _stage_playable(menu_pick) or (hard and not _hard_tier_open(menu_pick, hard_tier)))
 	_style_button(go, true)
 	go.custom_minimum_size = Vector2(520, 112)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -459,6 +461,8 @@ func _default_pick() -> int:
 
 func _pick_stage(i: int) -> void:
 	menu_pick = i
+	if hard:
+		hard_tier = _default_tier(i)
 	_show_menu_page("stages", menu_world)
 
 
@@ -501,7 +505,7 @@ func _stage_map(first: int) -> Control:
 		if ok and not endless:
 			var st := _make_rich(20, Color(1, 1, 1))
 			st.fit_content = false
-			st.text = "[center]%s[/center]" % _star_icons(int((hard_stars if hard else stars).get(i, 0)), 28)
+			st.text = "[center]%s[/center]" % (_pips(_tiers_cleared(i), 3, 24) if hard else _star_icons(int(stars.get(i, 0)), 28))   # v0.88: 어려움은 깬 단계 점 3개
 			st.position = pts[k] + Vector2(-60, 50)
 			st.size = Vector2(120, 36)
 			map.add_child(st)
@@ -534,7 +538,8 @@ func _stage_card(i: int) -> Control:
 	if not _stage_playable(i):
 		line = "%s 보통 판으로 먼저 깨기" % _img("lock", 28) if (endless or (hard and i >= cleared)) else "%s 앞 판을 깨면 열림" % _img("lock", 28)
 	elif hard:
-		line = "%s %s" % [_img("kills", 28), _rules_text(Data.HARD[i])]
+		col.add_child(_tier_row(i))   # v0.88: 도전 1·2·3단계 고르기
+		line = "%s %s" % [_img("kills", 28), _rules_text(_tier_rules(i, hard_tier))]
 	elif endless:
 		var best := int(endless_best.get(i, 0))
 		line = "%s 최고 %d초" % [_img("time", 28), best] if best > 0 else "%s 기록 없음" % _img("time", 28)
@@ -908,7 +913,7 @@ func _update_hud() -> void:
 		for k in [["coin", 44], ["hall", 40], ["time", 28], ["attack", 22], ["rate", 22], ["kills", 22], ["enemy_hp", 22], [HUD_TOWER_ICON, 22]]:
 			hud_img[k[0]] = _img(str(k[0]), int(k[1]))
 	lbl_coins.text = "[right]%s %d[/right]" % [hud_img.coin, coins]
-	lbl_info.text = "%s%s   %s %d   %s %d" % ["어려움 " if hard else "", _stage_id(current_stage), hud_img.hall, hall_hp, hud_img.time, secs]
+	lbl_info.text = "%s%s   %s %d   %s %d" % [("어려움%d " % hard_tier) if hard else "", _stage_id(current_stage), hud_img.hall, hall_hp, hud_img.time, secs]
 	var sub := "%s +%d   %s +%d%%   %s %d   %s %d" % [hud_img.attack, tower_bonus, hud_img.rate, now[4], hud_img.kills, kills, hud_img.enemy_hp, now[6]]
 	if rules.has("max_towers"):
 		sub = "%s %d/%d   " % [hud_img[HUD_TOWER_ICON], towers.size(), int(rules.max_towers)] + sub
@@ -1207,3 +1212,41 @@ func _hide_loading() -> void:
 	if loading_layer != null:
 		loading_layer.queue_free()
 		loading_layer = null
+
+
+## v0.88 어려움 사다리: 판 i에서 깬 단계 수 (1·2·3단계 중 별이 있는 것)
+func _tiers_cleared(i: int) -> int:
+	var n := 0
+	for t in [1, 2, 3]:
+		if int(_hard_stars_for(t).get(i, 0)) > 0:
+			n += 1
+	return n
+
+
+## 판 i를 고를 때 처음 보여줄 단계: 열린 단계 중 아직 안 깬 첫 단계, 다 깼으면 3단계
+func _default_tier(i: int) -> int:
+	for t in [1, 2, 3]:
+		if _hard_tier_open(i, t) and int(_hard_stars_for(t).get(i, 0)) == 0:
+			return t
+	return 3 if _hard_tier_open(i, 3) else 1
+
+
+func _pick_tier(t: int) -> void:
+	hard_tier = t
+	_show_menu_page("stages", menu_world)
+
+
+## 판 설명 카드 안의 단계 버튼 3개: [1 ★★★] [2 ★☆☆] [🔒 3]. 고른 단계는 금색, 안 열린 단계는 자물쇠
+func _tier_row(i: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	for t in [1, 2, 3]:
+		var open := _hard_tier_open(i, t)
+		var b := _make_button("", _pick_tier.bind(t), not open)
+		_style_button(b, t == hard_tier and open)
+		b.custom_minimum_size = Vector2(180, 64)
+		var label := "%d단계  %s" % [t, _star_icons(int(_hard_stars_for(t).get(i, 0)), 22)] if open else "%s %d단계" % [_img("lock", 26), t]
+		_button_rich(b, label, 24, UI_TEXT)
+		row.add_child(b)
+	return row
