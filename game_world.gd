@@ -213,7 +213,7 @@ func _compose(parts: Array) -> ArrayMesh:
 		var xf := Transform3D(Basis(), part[1])
 		if part.size() > 3:
 			xf = xf.scaled_local(part[3])
-		var baked := part[0] is ArrayMesh   # v0.86: 미리 구운 모형(꼭짓점 색 있음)은 그 밝기를 살려 part[2] 색으로 다시 칠한다
+		var baked := part[0] is ArrayMesh   # v0.88: 미리 구운 블록 모형(꼭짓점 색 있음, _bake_block)은 그 색 그대로
 		var arr: Array = (part[0] as ArrayMesh).surface_get_arrays(0) if baked else (part[0] as PrimitiveMesh).get_mesh_arrays()
 		var pc: PackedColorArray = arr[Mesh.ARRAY_COLOR] if baked else PackedColorArray()
 		var pv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -223,7 +223,7 @@ func _compose(parts: Array) -> ArrayMesh:
 		for k in pv.size():
 			verts.append(xf * pv[k])
 			norms.append((xf.basis * pn[k]).normalized())
-			cols.append(_recolor(pc[k], part[2]) if baked else part[2])
+			cols.append(pc[k] if baked else part[2])
 		for k in pi.size():
 			idx.append(start + pi[k])
 	var arrays := []
@@ -272,27 +272,26 @@ func _pawn_parts(body: Color, helmet: Color, extra: String, model: Mesh = null) 
 		[_ball(0.14, 8), Vector3(0, 0.20, 0), skin],                                   # 머리
 		[_cyl(0.10, 0.16, 0.12, 8), Vector3(0, 0.30, 0), helmet],                     # 투구
 	]
-	if model:   # v0.86: 몸은 미리 구운 KayKit 모형 하나 (ENEMY_MODEL), 무기·방패·말은 아래 그대로
-		# v0.87: 뼈는 원래 상아색, 천·가죽만 종류 색(_recolor). 멀리서도 "적 = 빨강"이 읽히게 종류 색 투구를 씌운다
-		parts = [[model, Vector3.ZERO, body], [_cyl(ENEMY_HELMET.x, ENEMY_HELMET.y, ENEMY_HELMET.z, 10), Vector3(0, ENEMY_HELMET_Y, 0), body * ENEMY_HELMET_DIM]]
+	if model:   # v0.88: 몸은 미리 구운 블록 모형 하나 (투구·옷은 이미 종류 색, _bake_block), 무기·방패·말은 아래 그대로
+		parts = [[model, Vector3(0, PAWN_FOOT_Y, 0), Color(1, 1, 1), Vector3.ONE * PAWN_MODEL_SCALE]]
 	if extra == "shield":
 		parts.append([_box(0.40, 0.42, 0.06), Vector3(0, -0.08, 0.24), Color(0.55, 0.42, 0.25)])
-		parts.append([_ball(0.06, 6), Vector3(0, -0.08, 0.28), Color(0.75, 0.70, 0.60)])
+		parts.append([_box(0.12, 0.12, 0.06), Vector3(0, -0.08, 0.28), Color(0.75, 0.70, 0.60)])
 	elif extra == "cavalry":
 		parts.append([_box(0.30, 0.18, 0.50), Vector3(0, -0.18, 0.0), Color(0.45, 0.30, 0.18)])   # 말 몸
 		parts.append([_box(0.14, 0.20, 0.14), Vector3(0, -0.02, 0.28), Color(0.40, 0.26, 0.15)])  # 말 머리
 	elif extra == "club":
-		parts.append([_cyl(0.05, 0.09, 0.60, 6), Vector3(0.26, 0.05, 0.08), Color(0.45, 0.30, 0.18)])
-		parts.append([_ball(0.10, 6), Vector3(0.26, 0.38, 0.08), Color(0.40, 0.27, 0.16)])
+		parts.append([_box(0.10, 0.60, 0.10), Vector3(0.26, 0.05, 0.08), Color(0.45, 0.30, 0.18)])
+		parts.append([_box(0.20, 0.22, 0.20), Vector3(0.26, 0.38, 0.08), Color(0.40, 0.27, 0.16)])
 	elif extra == "staff":
 		parts.append([_box(0.04, 0.80, 0.04), Vector3(0.24, 0.05, 0.05), Color(0.55, 0.42, 0.28)])
-		parts.append([_ball(0.09, 6), Vector3(0.24, 0.48, 0.05), Color(0.45, 1.0, 0.55)])
+		parts.append([_box(0.15, 0.15, 0.15), Vector3(0.24, 0.48, 0.05), Color(0.45, 1.0, 0.55)])
 	elif extra == "spear":
 		parts.append([_box(0.04, 0.80, 0.04), Vector3(0.22, 0.05, 0.05), Color(0.55, 0.42, 0.28)])
-		parts.append([_cyl(0.0, 0.05, 0.12, 6), Vector3(0.22, 0.50, 0.05), Color(0.80, 0.82, 0.85)])
+		parts.append([_box(0.08, 0.14, 0.08), Vector3(0.22, 0.50, 0.05), Color(0.80, 0.82, 0.85)])
 	elif extra == "horns":
-		parts.append([_cyl(0.0, 0.05, 0.18, 6), Vector3(-0.12, 0.40, 0), Color(0.95, 0.90, 0.80)])
-		parts.append([_cyl(0.0, 0.05, 0.18, 6), Vector3(0.12, 0.40, 0), Color(0.95, 0.90, 0.80)])
+		parts.append([_box(0.08, 0.18, 0.08), Vector3(-0.12, 0.44, 0), Color(0.95, 0.90, 0.80)])
+		parts.append([_box(0.08, 0.18, 0.08), Vector3(0.12, 0.44, 0), Color(0.95, 0.90, 0.80)])
 	return parts
 
 
@@ -307,7 +306,8 @@ func _squad_mesh(body: Color, helmet: Color, extra: String, offsets: Array, size
 	for off in offsets:
 		for part in _pawn_parts(body, helmet, extra, model):
 			var at: Vector3 = part[1]
-			all.append([part[0], off + at * size, part[2], Vector3.ONE * size])
+			var own: Vector3 = part[3] if part.size() > 3 else Vector3.ONE   # v0.88: 블록 모형은 제 크기 배수(PAWN_MODEL_SCALE)를 갖고 온다
+			all.append([part[0], off + at * size, part[2], own * size])
 	return _compose(all)
 
 
@@ -328,8 +328,10 @@ func _build_shared_resources() -> void:
 	mesh_ball.radial_segments = 16
 	mesh_ball.rings = 8
 	# 병사: 작은 창병 셋이 한 조 (세모꼴). 병영 하나에 최대 9조 = 27명이 둘러선다
-	mesh_soldier = _squad_mesh(Color(0.25, 0.45, 0.95), Color(0.78, 0.80, 0.85), "spear",
-			[Vector3(0, -0.1, 0.30), Vector3(-0.28, -0.1, -0.18), Vector3(0.28, -0.1, -0.18)], 0.7)
+	var blue := Color(0.25, 0.45, 0.95)
+	mesh_soldier = _squad_mesh(blue, Color(0.78, 0.80, 0.85), "spear",
+			[Vector3(0, -0.1, 0.30), Vector3(-0.28, -0.1, -0.18), Vector3(0.28, -0.1, -0.18)], 0.7,
+			_bake_block(SOLDIER_MODEL, Transform3D.IDENTITY, {"tint": blue, "tint_dk": blue * 0.75}, false))
 	mat_white = _unshaded(Color(1, 1, 1))
 	mat_ice = _mat(Color(0.55, 0.8, 1.0))
 	mesh_arrow = BoxMesh.new()
@@ -347,7 +349,8 @@ func _build_shared_resources() -> void:
 		var u: Dictionary = Data.UNITS[kind]
 		var body: Color = u.color
 		var art := 1.0 if u.get("big", false) else ENEMY_ART_SCALE   # v0.69: 작은 적만 보기로 키운다 (거인은 이미 크다)
-		unit_meshes[kind] = _squad_mesh(body, u.get("helmet", body.darkened(0.35)), str(u.get("extra", "")), [Vector3(0, 0.35 * (art - 1.0), 0)], art, null if u.get("big", false) or ENEMY_MODEL == "" else load(ENEMY_MODEL))
+		var model := _bake_block(ENEMY_MODEL, Transform3D.IDENTITY, {"tint": body, "tint_dk": body * ENEMY_TINT_DK}, false)   # v0.88: 거인도 같은 블록 몸
+		unit_meshes[kind] = _squad_mesh(body, u.get("helmet", body.darkened(0.35)), str(u.get("extra", "")), [Vector3(0, 0.35 * (art - 1.0), 0)], art, model)
 		unit_kinds.append(kind)
 		unit_mm.append(_make_multimesh(unit_meshes[kind], MAX_ENEMIES + DYING_SLOTS, unit_mat, true, false))
 	unit_alive.resize(unit_kinds.size())
@@ -445,7 +448,12 @@ func _build_world() -> void:
 	var gm := PlaneMesh.new()
 	gm.size = Vector2(bounds_max.x - bounds_min.x + 80.0, bounds_max.z - bounds_min.z + 80.0)
 	ground.mesh = gm
-	ground.material_override = _mat(_theme().ground)
+	var gmat := ShaderMaterial.new()   # v0.88: 옅은 바둑판 풀밭 (GROUND_SHADER)
+	gmat.shader = _shader(GROUND_SHADER)
+	gmat.set_shader_parameter("albedo", _theme().ground)
+	gmat.set_shader_parameter("cell", GROUND_CHECKER)
+	gmat.set_shader_parameter("dim", GROUND_CHECKER_DIM)
+	ground.material_override = gmat
 	ground.position = (bounds_min + bounds_max) * 0.5
 	add_child(ground)
 
@@ -473,6 +481,8 @@ func _build_world() -> void:
 			joint.material_override = dirt
 			joint.position = p + Vector3(0, 0.02, 0)
 			add_child(joint)
+
+	_lay_path_stones()
 
 	# 마을 회관 (길의 끝, 길보다 조금 아래쪽): KayKit 성 (v0.37)
 	var first: PackedVector3Array = lanes[0].pts
@@ -630,6 +640,71 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 		for j in list.size():
 			mm.set_instance_transform(j, list[j])
 		mm.visible_instance_count = list.size()
+	_scatter_ground_bits(rng, blocked, lo, hi, tinted)
+
+
+## 땅에 작은 풀·꽃·버섯을 흩뿌린다 (v0.88, 준기님 "휑하다"). 길·칸·회관·나무 자리는 비운다. 보기만, 그림자 없음
+func _scatter_ground_bits(rng: RandomNumberGenerator, blocked: Array, lo: Vector3, hi: Vector3, mat: Material) -> void:
+	for def in GROUND_BITS:
+		var mesh := _decor_mesh(str(def[0]), float(def[1]))
+		var list: Array = []
+		for attempt in int(def[2]) * 3:
+			if list.size() >= int(def[2]):
+				break
+			var p := Vector2(rng.randf_range(lo.x, hi.x), rng.randf_range(lo.z, hi.z))
+			if not _bit_free(p, blocked):
+				continue
+			var size := rng.randf_range(0.8, 1.3)
+			list.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * size), Vector3(p.x, 0, p.y)))
+		if list.is_empty():
+			continue
+		var mm := _make_multimesh(mesh, list.size(), mat, false, false, false)
+		for j in list.size():
+			mm.set_instance_transform(j, list[j])
+		mm.visible_instance_count = list.size()
+
+
+## 작은 장식 자리: 길 가장자리에서 GROUND_BITS_CLEAR m, 막힌 곳(칸·회관·나무)의 절반 반지름 밖
+func _bit_free(p: Vector2, blocked: Array) -> bool:
+	for b in blocked:
+		if p.distance_to(b[0]) < float(b[1]) * 0.6:
+			return false
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in range(1, pts.size()):
+			var q := Geometry2D.get_closest_point_to_segment(p, Vector2(pts[i - 1].x, pts[i - 1].z), Vector2(pts[i].x, pts[i].z))
+			if q.distance_to(p) < PATH_WIDTH * 0.5 + GROUND_BITS_CLEAR:
+				return false
+	return true
+
+
+## 흙길 위에 납작한 디딤돌을 PATH_STONE_GAP m마다 조금씩 어긋나게 깐다 (v0.88, 블록 느낌. 보기만)
+func _lay_path_stones() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2000 + current_stage
+	var mesh := _decor_mesh(PATH_STONE, 0.06)
+	var list: Array = []
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in range(1, pts.size()):
+			var a := pts[i - 1]
+			var b := pts[i]
+			var dir := (b - a).normalized()
+			var side := Vector3(-dir.z, 0, dir.x)
+			var n := int(a.distance_to(b) / PATH_STONE_GAP)
+			for k in n:
+				var at := a.lerp(b, (k + 0.5) / maxf(n, 1)) + side * rng.randf_range(-0.3, 0.3) * PATH_WIDTH
+				var size := rng.randf_range(0.8, 1.25)
+				list.append(Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.z) + rng.randf_range(-0.3, 0.3)).scaled(Vector3(size, 1, size)), at + Vector3(0, 0.02, 0)))
+	if list.is_empty():
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = _shader(DECOR_SHADER)
+	mat.set_shader_parameter("tint", _theme().dirt.lerp(Color(1, 1, 1), 0.6))   # 흙빛이 도는 밝은 돌
+	var mm := _make_multimesh(mesh, list.size(), mat, false, false, false)
+	for j in list.size():
+		mm.set_instance_transform(j, list[j])
+	mm.visible_instance_count = list.size()
 
 
 ## 장식을 이 자리에 놓아도 되나: 막힌 곳(칸·회관·이미 놓인 장식)과 길에서 떨어져 있어야 한다
@@ -646,56 +721,66 @@ func _decor_free(p: Vector2, blocked: Array) -> bool:
 	return true
 
 
-# ───────────── 바깥 모형: Kenney 탑, KayKit 캐릭터 (v0.36, 출처 docs/credits.md) ─────────────
-const ART_KNIGHT := "res://art/kaykit/Knight.glb"
-const ART_SKELETON := "res://art/kaykit/Skeleton_Warrior.glb"
+# ───────────── 블록 모형 (v0.88, art/block/, tools/blockart/models.py) ─────────────
 
-## Kenney 탑 모형: stages.gd TOWERS의 body·crown대로 조각을 아래부터 쌓아 한 덩어리(그리기 1번)로 합친다.
-## v0.63(research-ad-art 모양 1번): 층을 쌓지 않고 받침 + 꼭대기 + 큰 무기만. 몸통은 낮고 넓게(TOWER_BODY_SCALE),
-## 무기 조각(crown의 마지막)은 크게(TOWER_WEAPON_SCALE, 단계마다 조금 더). 단계는 돌 색·넓이(_tower_grow)·무기 크기로 보인다.
-## 종류+단계마다 한 번만 만든다
+## 블록 모형 하나를 한 덩어리 메시로 굽는다. 재질 이름이 곧 색 이름이고 그 색(albedo)을 꼭짓점 색으로 넣는다.
+## recolor = 재질 이름 -> 바꿀 색 ("tint"·"tint_dk" = 종류 색 자리), stone_mul = 이름이 stone으로 시작하는 재질에 곱할 색.
+## linear = true면 선형 색으로 넣는다(DECOR_SHADER 등 COLOR를 선형으로 읽는 셰이더), false면 _compose처럼 sRGB 값 그대로
+func _bake_block(file: String, xf: Transform3D, recolor: Dictionary = {}, linear: bool = true, stone_mul: Color = Color(1, 1, 1)) -> ArrayMesh:
+	var inst: Node3D = (load(file if file.begins_with("res://") else _art_path(file)) as PackedScene).instantiate()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for node in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var m := mi.mesh
+		var mxf := xf * _local_xf(mi, inst)
+		for k in m.get_surface_count():
+			var arrays := m.surface_get_arrays(k)
+			var mat := m.surface_get_material(k)
+			var col := Color(1, 1, 1)
+			var mname := ""
+			if mat is BaseMaterial3D:
+				col = (mat as BaseMaterial3D).albedo_color
+				mname = mat.resource_name
+			if recolor.has(mname):
+				col = recolor[mname]
+			if mname.begins_with("stone"):
+				col *= stone_mul
+			if linear:
+				col = col.srgb_to_linear()
+			var cols := PackedColorArray()
+			cols.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+			cols.fill(col)
+			arrays[Mesh.ARRAY_COLOR] = cols
+			var one := ArrayMesh.new()
+			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			st.append_from(one, 0, mxf)
+	inst.free()
+	return st.commit()
+
+
+## 탑 모형 (v0.88): stages.gd TOWERS의 body(블록 모형 파일) 하나를 굽는다. 깃발·지붕("tint")은 탑 종류 색,
+## 돌은 단계 색(TOWER_STONE). 단계는 돌 색과 넓이(_tower_grow)로 보인다. 종류+단계마다 한 번만 만든다
 func _tower_mesh(type: String, level: int) -> ArrayMesh:
 	var key := "%s%d" % [type, level]
 	if tower_meshes.has(key):
 		return tower_meshes[key]
 	var info: Dictionary = Data.TOWERS[type]
-	var body := str(info.body)
-	var parts := ["tower-%s-bottom-a" % body]
-	parts.append_array(info.crown)
-	var weapon := parts.size() - 1 if parts.size() > 2 else -1   # 지붕만 있는 탑(무기 없음)은 키우지 않는다
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var y := 0.0
-	for k in parts.size():
-		var inst: Node3D = (load("res://art/kenney/%s.glb" % parts[k]) as PackedScene).instantiate()
-		var size := TOWER_BODY_SCALE * TOWER_ART_SCALE
-		if k == weapon:
-			size = Vector3.ONE * TOWER_ART_SCALE * (TOWER_WEAPON_SCALE + TOWER_WEAPON_STEP * (level - 1))
-		var height := 0.0
-		for mi in inst.find_children("*", "MeshInstance3D", true, false):
-			var m := (mi as MeshInstance3D).mesh
-			var xf := Transform3D(Basis.from_scale(size), Vector3(0, y, 0)) * _local_xf(mi, inst)
-			for s in m.get_surface_count():
-				st.append_from(m, s, xf)
-			height = maxf(height, m.get_aabb().end.y)
-		y += height * size.y
-		inst.free()
-	var mesh := st.commit()
+	var c: Color = info.color
+	var mesh := _bake_block(str(info.body), Transform3D(Basis.from_scale(Vector3.ONE * TOWER_BLOCK_SCALE), Vector3.ZERO),
+			{"tint": c, "tint_dk": c.darkened(0.3)}, true, TOWER_STONE[mini(level, TOWER_STONE.size()) - 1])
 	tower_meshes[key] = mesh
 	return mesh
 
 
-## Kenney 탑 재질: 띠 칸은 탑 종류 색, 돌 칸은 단계 색 (TOWER_SHADER)
-func _tower_mat(type: String, level: int) -> ShaderMaterial:
-	var key := "%s%d" % [type, level]
-	if tower_mats.has(key):
-		return tower_mats[key]
+## 탑 재질: 꼭짓점 색 + 공통 마감 (DECOR_SHADER, 색 그대로). 모든 탑이 하나를 같이 쓴다
+func _tower_mat(_type: String, _level: int) -> ShaderMaterial:
+	if tower_mats.has("all"):
+		return tower_mats["all"]
 	var mat := ShaderMaterial.new()
-	mat.shader = _shader(TOWER_SHADER)
-	mat.set_shader_parameter("tex", load("res://art/kenney/Textures/colormap.png"))
-	mat.set_shader_parameter("accent", Data.TOWERS[type].color)
-	mat.set_shader_parameter("stone", TOWER_STONE[mini(level, TOWER_STONE.size()) - 1])
-	tower_mats[key] = mat
+	mat.shader = _shader(DECOR_SHADER)
+	mat.set_shader_parameter("tint", Color(1, 1, 1))
+	tower_mats["all"] = mat
 	return mat
 
 
@@ -710,33 +795,69 @@ func _local_xf(node: Node, root: Node) -> Transform3D:
 	return xf
 
 
-## KayKit 캐릭터 하나를 만든다. hide = 숨길 부품(무기·방패·투구) 이름. 발이 원점, 앞이 +z
-func _character(path: String, hide: Array, size: float) -> Node3D:
+## 블록 캐릭터 하나 (왕·기사·보스, v0.88). 발이 원점, 앞이 +z. 모형은 부위 노드(hips·head·arm_l·arm_r·leg_l·leg_r)로 나뉘어 있고,
+## 그 노드를 돌리는 동작을 여기서 만들어 AnimationPlayer에 넣는다. 동작 이름은 예전 KayKit 이름 그대로(_play_anim이 부른다)
+func _block_character(path: String, size: float) -> Node3D:
 	var model: Node3D = (load(path) as PackedScene).instantiate()
 	model.scale = Vector3.ONE * size
-	for part in hide:
-		var n := model.find_child(part, true, false)
+	var p := {}
+	for part in ["hips", "head", "arm_l", "arm_r", "leg_l", "leg_r"]:
+		var n := model.find_child(part, true, false) as Node3D
 		if n:
-			(n as Node3D).visible = false
+			p[part] = [NodePath(str(model.get_path_to(n))), n.position]
+	var lib := AnimationLibrary.new()
+	lib.add_animation("Idle", _limb_anim(p, 1.2, 0.0, 8.0, 0.02))
+	lib.add_animation("Walking_A", _limb_anim(p, 0.8, 30.0, 25.0, 0.03))
+	lib.add_animation("Running_A", _limb_anim(p, 0.42, 45.0, 45.0, 0.05))
+	lib.add_animation("1H_Melee_Attack_Chop", _chop_anim(p))
+	var ap := AnimationPlayer.new()
+	ap.name = "AnimationPlayer"
+	model.add_child(ap)   # 기준 노드(root_node 기본 "..") = model
+	ap.add_animation_library("", lib)
 	return model
 
 
-## KayKit 캐릭터 부위마다 색을 곱해 칠한다 (tint = 부위 -> 색). 망토는 무늬를 지우고 그 색 하나로, cape_scale배로 키운다.
-## 왕(v0.60): 금빛 갑옷·파란 망토. 기사(v0.63): 파란 망토 (파랑 = 우리 편, 회색 기사가 해골 적처럼 보이지 않게)
-## plain = 텍스처를 지우고 색 하나로만 칠할 부위 (v0.65 왕: 단색 금 갑옷·남색 다리)
-func _tint_character(model: Node3D, tint: Dictionary, cape_scale: float, plain: Array = ["Knight_Cape"]) -> void:
-	for part in tint:
-		var mi := model.find_child(part, true, false) as MeshInstance3D
-		if mi == null:
+## 걷기·달리기·서 있기: 다리 legs도, 팔 arms도 만큼 앞뒤로 흔들고(왼쪽·오른쪽 반대), 몸(hips)은 한 걸음마다 bob m 튄다.
+## 앞으로 흔들기 = x축 음의 회전 (+z가 앞)
+func _limb_anim(p: Dictionary, period: float, legs: float, arms: float, bob: float) -> Animation:
+	var anim := Animation.new()
+	anim.length = period
+	var swing := [0.0, 1.0, 0.0, -1.0, 0.0]
+	for part in ["leg_l", "leg_r", "arm_l", "arm_r"]:
+		if not p.has(part):
 			continue
-		var m := (mi.get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-		m.albedo_color = tint[part]
-		if part in plain:
-			m.albedo_texture = null
-		mi.material_override = m
-	var cape := model.find_child("Knight_Cape", true, false) as Node3D
-	if cape:
-		cape.scale = Vector3.ONE * cape_scale
+		var amp := deg_to_rad(legs if part.begins_with("leg") else arms)
+		var sgn := 1.0 if part in ["leg_l", "arm_r"] else -1.0
+		var t := anim.add_track(Animation.TYPE_VALUE)
+		anim.track_set_path(t, NodePath(str(p[part][0]) + ":rotation"))
+		anim.track_set_interpolation_type(t, Animation.INTERPOLATION_CUBIC)
+		for k in 5:
+			anim.track_insert_key(t, period * k / 4.0, Vector3(-amp * sgn * swing[k], 0, 0))
+	if p.has("hips"):
+		var base: Vector3 = p.hips[1]
+		var t := anim.add_track(Animation.TYPE_VALUE)
+		anim.track_set_path(t, NodePath(str(p.hips[0]) + ":position"))
+		anim.track_set_interpolation_type(t, Animation.INTERPOLATION_CUBIC)
+		for k in 5:
+			anim.track_insert_key(t, period * k / 4.0, base + Vector3(0, bob * float(k % 2), 0))
+	return anim
+
+
+## 한손 베기: 오른팔을 앞 위로 들었다가 내려친다. 몸은 살짝 숙인다
+func _chop_anim(p: Dictionary) -> Animation:
+	var anim := Animation.new()
+	anim.length = 0.6
+	if p.has("arm_r"):
+		var t := anim.add_track(Animation.TYPE_VALUE)
+		anim.track_set_path(t, NodePath(str(p.arm_r[0]) + ":rotation"))
+		for key in [[0.0, 0.0], [0.18, -2.5], [0.32, 0.6], [0.6, 0.0]]:
+			anim.track_insert_key(t, key[0], Vector3(key[1], 0, 0))
+	if p.has("hips"):
+		var t := anim.add_track(Animation.TYPE_VALUE)
+		anim.track_set_path(t, NodePath(str(p.hips[0]) + ":rotation"))
+		for key in [[0.0, 0.0], [0.18, -0.15], [0.32, 0.25], [0.6, 0.0]]:
+			anim.track_insert_key(t, key[0], Vector3(key[1], 0, 0))
+	return anim
 
 
 ## 캐릭터 동작 바꾸기 (같은 동작이면 그대로 둔다). 반복 동작은 loop = true
@@ -751,21 +872,20 @@ func _play_anim(model: Node3D, anim: String, loop: bool = true, speed: float = 1
 		ap.queue("Idle")
 
 
-## 기사(보석 강화): 왕과 같은 KayKit 기사, 투구·둥근 방패·한손 칼. 망토는 왕만.
+## 기사(보석 강화): 은 갑옷·파란 겉옷의 블록 기사, 한손 칼 (v0.88).
 ## 노드는 예전 말 모형처럼 땅에서 0.8 위에 두고(적을 고르는 거리 계산이 그대로이게) 모형만 그만큼 내린다
 func _knight_model() -> Node3D:
 	var node := Node3D.new()
-	var model := _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand"], KNIGHT_ART_SCALE)   # v0.63: 칼 하나만, 방패 없음 (실루엣 단순하게)
-	_tint_character(model, KNIGHT_TINT, 1.0)
+	var model := _block_character(ART_KNIGHT, KNIGHT_ART_SCALE)
 	model.position.y = -0.8
 	node.add_child(model)
 	return node
 
 
-## 보스: KayKit 해골 전사. 노드 = 자리·크기(체력에 따라 줄어든다), 그 안의 모형은 발이 노드 중심보다 아래에 오게 내린다
+## 보스: 블록 도깨비 대장 (v0.88). 노드 = 자리·크기(체력에 따라 줄어든다), 그 안의 모형은 발이 노드 중심보다 아래에 오게 내린다
 func _boss_model() -> Node3D:
 	var node := Node3D.new()
-	var model := _character(ART_SKELETON, [], BOSS_ART_SCALE)
+	var model := _block_character(ART_BOSS, BOSS_ART_SCALE)
 	model.position.y = -0.35   # 적 노드의 중심은 땅에서 0.35 위 (_move_enemies)
 	model.name = "model"
 	node.add_child(model)
@@ -778,12 +898,12 @@ func _overlay(model: Node3D, mat: Material) -> void:
 		(mi as MeshInstance3D).material_override = mat
 
 
-## ───── KayKit Medieval Hexagon 마을 모형 (v0.37): 회관·병영·집·울타리 ─────
+## ───── 마을 모형: 회관·병영·집·울타리 (v0.88 블록, art/block/) ─────
 const VILLAGE := "res://art/kaykit/village/%s.gltf"
 
-## 코인 모형 (v0.66): Kenney Platformer Kit coin-gold를 눕혀(앞면이 위) 지름 2 x COIN_RADIUS로 맞춘다.
+## 코인 모형 (v0.88): 블록 금화(둥근 네모)를 눕혀(앞면이 위) 폭 2 x COIN_RADIUS로 맞춘다.
 ## 예전 원통처럼 누운 모양이라 코인 셰이더(COIN_SHADER)가 세워서 돌리고, 코인 무더기는 그대로 쌓인다
-const COIN_MODEL := "res://art/kenney/platformer/coin-gold.glb"
+const COIN_MODEL := "res://art/block/coin.glb"
 func _coin_mesh() -> Mesh:
 	var inst: Node3D = (load(COIN_MODEL) as PackedScene).instantiate()
 	var mi := inst.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
@@ -855,7 +975,7 @@ func _arc_mesh(r_in: float, r_out: float, angle: float, steps: int) -> ArrayMesh
 ## 판 중에 처음 쓰는 모형을 판 시작 때 미리 읽고 합쳐 둔다 (판 중 처음 쓸 때 한 프레임이 60ms쯤 끊기던 것, v0.39)
 ## 보스 모형, 이 판에 나오는 탑 종류의 1~3단계 모형, 집, 울타리 조각
 func _preload_art() -> void:
-	_keep(ART_SKELETON)
+	_keep(ART_BOSS)
 	for def in stage.plots:
 		var type := str(def[3])
 		var info: Dictionary = Data.TOWERS[type]
@@ -1155,10 +1275,11 @@ func _fence_mesh(style: Dictionary, length: float) -> ArrayMesh:
 	for k in n:
 		var xf := Transform3D(Basis.from_scale(size), Vector3(0, 0, -length * 0.5 + (k + 0.5) * piece * stretch)) * base
 		for s in m.get_surface_count():
-			st.append_from(m, s, xf)
+			st.append_from(_baked_colors(m, s), 0, xf)   # v0.88: 블록 조각은 색마다 면이 따로라 꼭짓점 색으로 합친다
 	if not fence_mats.has(style.model + str(style.tint)):
-		var mat := (m.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-		mat.albedo_color = mat.albedo_color * (style.tint as Color)   # v0.66: 곱하기 (Kenney 조각은 재질 색이 흰색이 아닐 수 있다)
+		var mat := ShaderMaterial.new()
+		mat.shader = _shader(DECOR_SHADER)
+		mat.set_shader_parameter("tint", style.tint)
 		fence_mats[style.model + str(style.tint)] = mat
 	st.set_material(fence_mats[style.model + str(style.tint)])
 	return st.commit()
@@ -1207,37 +1328,22 @@ func _build_king() -> void:
 	king = Node3D.new()
 	king.position = _king_start(stage)
 	add_child(king)
-	# 왕 모형: KayKit 기사(망토, 오른손 칼, 투구) + 투구 위 작은 금관. 앞이 +z (이동 방향을 본다)
-	# v0.65 (research-king.md B+투구): 단색 금 갑옷·남색 다리, 은 투구를 보이게(민머리 가림), 금관은 작게·보석 없이
-	var gold := Color(1.0, 0.80, 0.15)
-	king_model = _character(ART_KNIGHT, ["2H_Sword", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "1H_Sword_Offhand"], KING_ART_SCALE)
-	_tint_character(king_model, KING_TINT, KING_CAPE_SCALE, KING_PLAIN)
-	var r := KING_CROWN_R
-	var crown_parts := [[_cyl(r, r * 0.94, r * 0.5, 16), Vector3(0, r * 0.25, 0), gold]]
-	for k in 5:
-		var a := TAU * k / 5.0 + PI * 0.5
-		crown_parts.append([_cyl(0.0, r * 0.22, r * 0.45, 6), Vector3(cos(a) * r * 0.85, r * 0.72, sin(a) * r * 0.85), gold])
-	var crown := MeshInstance3D.new()
-	crown.mesh = _compose(crown_parts)
-	crown.material_override = mat_vcol
-	crown.position = KING_CROWN_AT
-	var head := king_model.find_child("head", true, false)
-	(head if head != null else king_model).add_child(crown)   # 머리 뼈에 붙여 달릴 때 같이 흔들린다
+	# 왕 모형 (v0.88): 블록 왕(파란 옷, 보라 망토, 큰 금관, 금 홀). 앞이 +z (이동 방향을 본다)
+	king_model = _block_character(ART_KING, KING_ART_SCALE)
 	king.add_child(king_model)
 	_play_anim(king_model, "Idle")
 	# v0.71: 탑·회관 뒤에 가려도 왕이 보이게, 가려진 부분만 파란 그림자로 그린다 (엔진의 스텐실 X-Ray, 판정과 무관).
 	# 왕 자신의 부위끼리 가린 곳(투구 속 머리 등)은 스텐실이 막아서 안 그린다
 	for mi in king_model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
-		if not m.is_visible_in_tree():
-			continue
-		var src := m.material_override if m.material_override != null else m.get_active_material(0)
-		if not (src is StandardMaterial3D):
-			continue
-		var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-		mat.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
-		mat.stencil_color = KING_XRAY_COLOR
-		m.material_override = mat
+		for k in m.mesh.get_surface_count():   # v0.88: 블록 모형은 색마다 면이 따로라 면마다 바꾼다
+			var src := m.get_active_material(k)
+			if not (src is StandardMaterial3D):
+				continue
+			var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+			mat.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
+			mat.stencil_color = KING_XRAY_COLOR
+			m.set_surface_override_material(k, mat)
 	# 발밑 고리 = 코인이 끌려오는 범위 (이 안에 들어온 코인만 줍는다)
 	king_ring = MeshInstance3D.new()
 	var tor := TorusMesh.new()
@@ -1332,13 +1438,3 @@ func _finish_model(model: Node3D) -> void:
 				m.set_shader_parameter("albedo", src.albedo_color)
 				finish_mats[src] = m
 			mi.set_surface_override_material(k, finish_mats[src])
-
-
-## v0.86: 구운 모형의 원래 색(src)을 종류 색(body)으로 다시 칠한다. 아주 어두운 곳(눈·구멍)은 그대로 두고, 나머지는 원래 밝기를 살린다
-func _recolor(src: Color, body: Color) -> Color:
-	var lum := src.get_luminance()
-	if lum < ENEMY_RECOLOR_DARK:
-		return src
-	if lum >= ENEMY_BONE_LUM:   # v0.87: 뼈는 종류 색으로 칠하지 않고 조금 어둡고 덜 노랗게
-		return src.lerp(Color(lum, lum, lum), ENEMY_BONE_GRAY) * ENEMY_BONE_DIM
-	return body * (ENEMY_RECOLOR_BASE + ENEMY_RECOLOR_LUM * lum)

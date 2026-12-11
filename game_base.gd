@@ -177,40 +177,27 @@ const PLOT_PAY_RATE := 30.0        # 칸에 처음 올라섰을 때 초당 빠�
 const PLOT_PAY_ACCEL := 3.0        # 서 있는 1초마다 속도가 300%씩 더해진다
 const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 시작된다 (지나가다 코인이 새지 않게)
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
-const TOWER_STONE := [Color(0.88, 0.76, 0.64), Color(1.0, 1.0, 1.0), Color(1.0, 0.93, 0.70)]   # Kenney 탑의 돌 색에 곱하는 단계별 색 (나무빛, 돌, 금빛)
-const TOWER_ART_SCALE := 1.7       # Kenney 탑 조각 크기 배수 (조각 하나가 폭 1m)
-const TOWER_BODY_SCALE := Vector3(1.3, 0.65, 1.3)   # 탑 받침·꼭대기 조각 배율 (v0.63: 낮고 넓게, research-ad-art 모양 1번)
-const TOWER_WEAPON_SCALE := 1.7    # 꼭대기 무기 조각 배율 (탑의 정체는 무기 모양이 말한다)
-const TOWER_WEAPON_STEP := 0.2     # 단계마다 무기가 이만큼 더 커진다
+const TOWER_STONE := [Color(0.96, 0.90, 0.82), Color(1.0, 1.0, 1.0), Color(1.0, 0.92, 0.66)]   # 탑의 돌("stone*" 재질) 색에 곱하는 단계별 색 (나무빛, 돌, 금빛)
+const TOWER_BLOCK_SCALE := 1.75    # v0.88 블록 탑 모형(폭 약 1.25m) 배수
 const TOWER_LEVEL_WIDEN := 0.12    # 단계마다 탑 전체가 이만큼 넓어진다 (v0.62까지 0.06 + 층 추가)
 const TOWER_LIFT_PART := 0.5       # 강화할 때 탑 높이의 이만큼이 땅 밑에서 다시 밀려 올라온다
 const TOWER_RISE_SECONDS := 0.55   # 탑을 지을 때 땅에서 솟아오르는 시간 (v0.41, 보기만. 탑은 바로 쏜다)
 const TOWER_LIFT_SECONDS := 0.35   # 강화할 때 새 층이 아래에서 밀려 올라오는 시간
 const TOWER_DUST := Color(0.78, 0.68, 0.52, 0.75)   # 지을 때 밑동에서 이는 흙먼지 색
-const KING_ART_SCALE := 0.92        # KayKit 캐릭터 크기 (원래 키 약 2.4m). v0.62: 1.1→0.92, 크기보다 금빛 갑옷·파란 망토로 찾는다 (research-ad-art 모양 2번)
-const KING_CROWN_AT := Vector3(0, 1.12, 0)   # 금관 자리 (머리 뼈 기준, 머리 크기 약 1.1). v0.65: 투구 위에 얹으려고 0.95→1.12
-const KING_CROWN_R := 0.30                    # 금관 반지름. v0.65: 0.47→0.30 (투구 위 작은 관, research-king.md B+투구)
-const KNIGHT_ART_SCALE := 0.6
-const ENEMY_ART_SCALE := 1.3      # v0.69: 쫄몹 모형만 이만큼 크게 그린다 (판정·자리는 그대로). research-ad-art 모양 2번: 졸병이 왕의 약 0.3배라 너무 작았다 → 0.4~0.5배
-const ENEMY_MODEL := "res://art/kaykit/enemy/minion_walk.res"   # v0.86: 작은 적의 몸 = KayKit Skeleton Minion을 걷는 자세로 굳히고 면을 줄인 것 (tools/bake_enemy.gd). ""이면 예전 체스 말 모양. 거인(big)은 그대로
-const ENEMY_RECOLOR_DARK := 0.12   # 이보다 어두운 원래 색(눈)은 다시 칠하지 않는다
-const ENEMY_RECOLOR_BASE := 0.35   # 종류 색 x (BASE + LUM x 원래 밝기)
-const ENEMY_RECOLOR_LUM := 0.6 
-const ENEMY_BONE_LUM := 0.6       # v0.87: 원래 밝기가 이 이상이면 뼈 (종류 색으로 칠하지 않는다, 준기님 "해골이 싹 다 빨간색이라 보기 싫다")
-const ENEMY_BONE_GRAY := 0.25     # 뼈의 노란 기를 이만큼 뺀다
-const ENEMY_BONE_DIM := 0.85      # 뼈 밝기 배수 (눈부시지 않게)
-const ENEMY_HELMET := Vector3(0.13, 0.19, 0.12)   # 종류 색 투구 (윗반지름, 아랫반지름, 높이)
-const ENEMY_HELMET_Y := 0.36      # 투구 가운데 높이 (졸병 노드 기준, 발 = -0.35)
-const ENEMY_HELMET_DIM := 0.82    # 투구 색 = 종류 색 x 이 값 (v0.87: 그대로면 멀리서 광고 #B70B1E보다 밝은 #D70F30)
-const KING_TINT := {   # 왕 모형 부위 -> 색. v0.65: 텍스처 곱하기 대신 단색 (KING_PLAIN에 든 부위는 무늬를 지운다)
-	"Knight_Body": Color(0.82, 0.58, 0.20), "Knight_ArmLeft": Color(0.82, 0.58, 0.20), "Knight_ArmRight": Color(0.82, 0.58, 0.20),
-	"Knight_LegLeft": Color(0.14, 0.17, 0.34), "Knight_LegRight": Color(0.14, 0.17, 0.34),
-	"Knight_Cape": Color(0.16, 0.30, 0.85),
-}
-const KING_PLAIN := ["Knight_Body", "Knight_ArmLeft", "Knight_ArmRight", "Knight_LegLeft", "Knight_LegRight", "Knight_Cape"]
-const KING_CAPE_SCALE := 1.4   # v0.65: 1.3→1.4 (앞에서도 망토 끝이 보이게)
-const KNIGHT_TINT := {"Knight_Cape": Color(0.16, 0.30, 0.85)}   # 기사: 파란 망토만 (v0.63)
-const BOSS_ART_SCALE := 0.42        # 보스 노드 크기(3~5.5배)에 곱해진다
+# v0.88 블록 모형 (art/block/, tools/blockart/models.py로 Blender에서 만든 것). 캐릭터는 부위 노드(hips·head·arm_l·arm_r·leg_l·leg_r)를
+# 코드가 돌려 움직인다(_block_character). 재질 이름이 색 이름이고, "tint"·"tint_dk" 재질은 종류 색으로 바꿔 칠한다
+const ART_KING := "res://art/block/king.glb"
+const ART_KNIGHT := "res://art/block/knight.glb"
+const ART_BOSS := "res://art/block/boss.glb"
+const KING_ART_SCALE := 1.55       # 블록 왕 크기 (모형 키 약 1.36m → 약 2.1m)
+const KNIGHT_ART_SCALE := 1.05
+const BOSS_ART_SCALE := 0.75       # 보스 노드 크기(3~5.5배)에 곱해진다 (모형 키 약 1.5m)
+const ENEMY_ART_SCALE := 1.3       # v0.69: 쫄몹 모형만 이만큼 크게 그린다 (판정·자리는 그대로)
+const ENEMY_MODEL := "res://art/block/minion.glb"     # 작은 적의 몸 (발 = 원점). 거인(big)도 같은 몸을 크게
+const SOLDIER_MODEL := "res://art/block/soldier.glb"  # 병영 병사
+const PAWN_MODEL_SCALE := 0.62     # 블록 졸병·병사 모형(키 약 0.8m) 배수. 머리가 커서 예전 졸병 키보다 조금 작게 (왕 머리의 절반쯤)
+const PAWN_FOOT_Y := -0.35         # 졸병 노드의 발 높이 (노드 중심 = 땅에서 0.35 위)
+const ENEMY_TINT_DK := 0.7         # 적 투구 챙·허리띠 = 종류 색 x 이 값
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
 const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
@@ -261,47 +248,26 @@ const COIN_ABSORB_RANGE := 8.0     # 코인이 꽉 찼을 때 가장 오래된 �
 # 울타리 등급: 양쪽 탑의 단계 중 낮은 쪽을 따른다 (1단계 나무 말뚝, 2단계 돌벽, 3단계 금빛 성벽).
 # model = KayKit 조각(art/kaykit/village/), thick·height = 두께·높이(m), tint = 모형 색에 곱하는 색, post = 회관 울타리 모서리 기둥 색
 # v0.66: Kenney 조각으로 바꿈 (research-kenney-swap.md). "/"가 든 이름은 res://art/ 아래 파일 경로, 아니면 KayKit 마을 모형
-const FENCE_STYLES := [
-	{"model": "kenney/town/fence.glb", "thick": 0.16, "height": 1.1, "tint": Color(1, 1, 1), "post": Color(0.45, 0.30, 0.18)},
-	{"model": "kenney/castle/wall-half.glb", "thick": 0.6, "height": 1.4, "tint": Color(0.82, 0.83, 0.86), "post": Color(0.62, 0.63, 0.68)},
-	{"model": "kenney/castle/wall.glb", "thick": 0.7, "height": 1.7, "tint": Color(1.0, 0.85, 0.45), "post": Color(0.90, 0.68, 0.20)},
+const FENCE_STYLES := [   # v0.88: 블록 조각 (art/block/, 길이 1m 조각을 이어 붙인다)
+	{"model": "block/fence_wood.glb", "thick": 0.16, "height": 1.1, "tint": Color(1, 1, 1), "post": Color(0.45, 0.30, 0.18)},
+	{"model": "block/wall_half.glb", "thick": 0.6, "height": 1.2, "tint": Color(1, 1, 1), "post": Color(0.62, 0.63, 0.68)},
+	{"model": "block/wall_gold.glb", "thick": 0.7, "height": 1.7, "tint": Color(1, 1, 1), "post": Color(0.90, 0.68, 0.20)},
 ]
-const HOUSE_MODELS := ["house_1", "house_2", "house_3"]   # 집 1·2·3채째 모형 (KIT_MODELS 조립, v0.66)
-# 조각을 모아 만드는 모형 (v0.66): 이름 -> [[파일, 자리, y축 회전(도)], ...]. 한 칸 = 1m, 바닥 가운데가 칸 중심.
-# Kenney Fantasy Town 벽 조각은 칸의 +x 면에 붙어 있어 돌려서 쓴다: 0 = +x, -90 = 앞(+z), 90 = 뒤(-z), 180 = -x
-const KIT_MODELS := {
-	"house_1": [   # 1칸, 박공지붕 + 굴뚝
-		["kenney/town/wall-wood-door.glb", Vector3(0, 0, 0), -90], ["kenney/town/wall-wood.glb", Vector3(0, 0, 0), 90],
-		["kenney/town/wall-wood-window-shutters.glb", Vector3(0, 0, 0), 180], ["kenney/town/wall-wood-window-shutters.glb", Vector3(0, 0, 0), 0],
-		["kenney/town/roof-gable.glb", Vector3(0, 1, 0), 0], ["kenney/town/chimney.glb", Vector3(0, 1, 0), 0],
-	],
-	"house_2": [   # 2칸 옆으로, 박공지붕
-		["kenney/town/wall-wood-door.glb", Vector3(-0.5, 0, 0), -90], ["kenney/town/wall-wood-window-shutters.glb", Vector3(0.5, 0, 0), -90],
-		["kenney/town/wall-wood.glb", Vector3(-0.5, 0, 0), 90], ["kenney/town/wall-wood-window-small.glb", Vector3(0.5, 0, 0), 90],
-		["kenney/town/wall-wood-window-small.glb", Vector3(-0.5, 0, 0), 180], ["kenney/town/wall-wood.glb", Vector3(0.5, 0, 0), 0],
-		["kenney/town/roof-gable.glb", Vector3(-0.5, 1, 0), 0], ["kenney/town/roof-gable.glb", Vector3(0.5, 1, 0), 0],
-		["kenney/town/chimney.glb", Vector3(0.5, 1, 0), 0],
-	],
-	"house_3": [   # 2칸 2층, 높은 박공지붕 (여관 자리)
-		["kenney/town/wall-wood-door.glb", Vector3(-0.5, 0, 0), -90], ["kenney/town/wall-wood-window-shutters.glb", Vector3(0.5, 0, 0), -90],
-		["kenney/town/wall-wood.glb", Vector3(-0.5, 0, 0), 90], ["kenney/town/wall-wood.glb", Vector3(0.5, 0, 0), 90],
-		["kenney/town/wall-wood-window-small.glb", Vector3(-0.5, 0, 0), 180], ["kenney/town/wall-wood.glb", Vector3(0.5, 0, 0), 0],
-		["kenney/town/wall-wood-window-shutters.glb", Vector3(-0.5, 1, 0), -90], ["kenney/town/wall-wood-window-shutters.glb", Vector3(0.5, 1, 0), -90],
-		["kenney/town/wall-wood-window-small.glb", Vector3(-0.5, 1, 0), 90], ["kenney/town/wall-wood-window-small.glb", Vector3(0.5, 1, 0), 90],
-		["kenney/town/wall-wood.glb", Vector3(-0.5, 1, 0), 180], ["kenney/town/wall-wood-window-small.glb", Vector3(0.5, 1, 0), 0],
-		["kenney/town/roof-high-gable.glb", Vector3(-0.5, 2, 0), 0], ["kenney/town/roof-high-gable.glb", Vector3(0.5, 2, 0), 0],
-		["kenney/town/chimney.glb", Vector3(-0.5, 2, 0), 180],
-	],
-	"barracks": [   # 병영: Kenney Castle 네모 탑(문 있는 층 + 지붕) + 깃발. 문이 앞(+z)
-		["kenney/castle/tower-square-mid-door.glb", Vector3(0, 0, 0), -90], ["kenney/castle/tower-square-top-roof.glb", Vector3(0, 1, 0), 0],
-		["kenney/castle/flag.glb", Vector3(0.3, 2, 0.3), 0],
-	],
-}
-const HALL_MODEL := "building_castle_blue"
+const HOUSE_MODELS := ["block/house_1.glb", "block/house_2.glb", "block/house_3.glb"]   # 집 1·2·3채째 모형 (v0.88 블록)
+# 조각을 모아 만드는 모형 (v0.66): 이름 -> [[파일, 자리, y축 회전(도)], ...]. v0.88 블록 모형으로 바꾸며 지금은 비어 있다
+const KIT_MODELS := {}
+const HALL_MODEL := "block/hall.glb"
 # 맵 장식 [KayKit 모형, 높이(m)]: 나무 3종, 작은 나무 무리(예전 덤불 자리), 바위. 놓이는 비율은 _scatter_decor
-const DECOR_MODELS := [   # v0.66: Kenney Nature Kit (재질 색을 꼭짓점 색으로 구워 그린다)
-	["kenney/nature/tree_default.glb", 3.0], ["kenney/nature/tree_oak.glb", 3.0], ["kenney/nature/tree_detailed.glb", 3.4], ["kenney/nature/tree_small.glb", 1.8], ["kenney/nature/rock_largeD.glb", 0.7],
+const DECOR_MODELS := [   # v0.88: 블록 나무 3종, 덤불(작은 나무 무리 자리), 바위
+	["block/tree_round.glb", 2.6], ["block/tree_tall.glb", 3.2], ["block/pine.glb", 2.8], ["block/bush.glb", 1.3], ["block/rock.glb", 0.8],
 ]
+# 땅에 흩뿌리는 작은 장식 (v0.88, 준기님 "휑하다"): [모형, 높이(m), 개수]. 길·칸·회관 둘레는 비운다 (_scatter_ground_bits)
+const GROUND_BITS := [["block/grass_tuft.glb", 0.45, 260], ["block/flowers.glb", 0.45, 90], ["block/mushroom.glb", 0.32, 30]]
+const GROUND_BITS_CLEAR := 1.6     # 길 가장자리에서 이만큼(m) 더 떨어져야 풀을 둔다
+const GROUND_CHECKER := 2.0        # 풀밭 바둑판 칸 크기(m). 블록 느낌
+const GROUND_CHECKER_DIM := 0.94   # 바둑판 어두운 칸 = 풀 색 x 이 값
+const PATH_STONE := "block/path_stone.glb"
+const PATH_STONE_GAP := 1.7        # 흙길 디딤돌 간격(m)
 # Kenney Nature 재질 색 바꾸기 (v0.66): 원래 잎이 민트색(#70e6d6)·바위가 살구색이라 우리 풀밭(#44A670)과 따로 논다.
 # 재질 이름 -> 색(sRGB). 없는 재질은 원래 색. 여기에 월드 색(WORLD_THEMES decor)이 다시 곱해진다
 const DECOR_RECOLOR := {
@@ -435,31 +401,22 @@ void fragment() {
 	ROUGHNESS = 1.0;
 }
 "
-# Kenney 탑: 조각들이 팔레트 그림(colormap, 16x4칸) 한 장을 같이 쓴다. 띠 칸(둥근 탑 빨강, 네모 탑 보라)은 탑 종류 색으로,
-# 돌 칸은 단계 색으로 바꿔 칠한다. 칸 번호는 UV(그림 위 좌표)로 알아낸다.
-const TOWER_SHADER := "
+# v0.88 풀밭: 월드 좌표로 GROUND_CHECKER m 바둑판을 아주 옅게 칠한다 (블록 느낌, 판정과 무관)
+const GROUND_SHADER := "
 shader_type spatial;
-uniform sampler2D tex : source_color, filter_linear_mipmap;
-uniform vec3 accent : source_color = vec3(1.0, 0.4, 0.25);
-uniform vec3 stone : source_color = vec3(1.0);
-" + FINISH_HEAD + "
+uniform vec3 albedo : source_color = vec3(0.3, 0.6, 0.4);
+uniform float cell = 2.0;
+uniform float dim = 0.94;
+varying vec3 wp;
 void vertex() {
-" + FINISH_VERTEX + "
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	vec3 c = texture(tex, UV).rgb;
-	vec2 cell = floor(UV * vec2(16.0, 4.0));
-	float band = float(cell == vec2(15.0, 2.0) || cell == vec2(5.0, 1.0));
-	float lum = dot(c, vec3(0.3, 0.59, 0.11));
-	c = mix(c, accent * (0.55 + lum), band);
-	c = mix(c, c * stone, float(cell == vec2(13.0, 3.0)));
-	c = fin_albedo(c, fin_y, fin_n);
-	ALBEDO = c;
-	EMISSION = fin_rim(NORMAL, VIEW, c);
+	float c = mod(floor(wp.x / cell) + floor(wp.z / cell), 2.0);
+	ALBEDO = albedo * mix(1.0, dim, c);
 	ROUGHNESS = 1.0;
 }
 "
-# 나무·바위 (KayKit): 팔레트 그림의 초록이 너무 쨍해서 채도를 gray만큼 빼고 월드 색 tint를 곱한다
 const DECOR_SHADER := "
 shader_type spatial;
 uniform sampler2D tex : source_color, filter_linear_mipmap, hint_default_white;

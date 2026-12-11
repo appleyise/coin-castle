@@ -24,9 +24,8 @@ extends RefCounted
 # shoot_pitch 쏘는 소리 높낮이 배수 (기본 1)
 # 착탄: hit_flash 섬광 색(hit_flash_scale = blast의 몇 배, 기본 1) · hit_ring 바닥에 퍼지는 고리 색(hit_ring_scale)
 #       hit_shake 화면 흔들림 · hit_pitch 터지는 소리 높낮이 · burn = true면 불바닥을 남긴다 · slow = true면 느리게 한다
-# 겉모양 (Kenney Tower Defense Kit 조각, art/kenney/): body = "round"(둥근 탑) / "square"(네모 탑). 아래부터 bottom, (단계 - 1)개의 middle, crown 조각들을 쌓는다.
-#           crown = 맨 위에 차례로 얹는 조각 이름들(무기·지붕·수정). 조각의 띠 색(원래 빨강·보라)은 color로 칠한다.
-#           body 대신 building = KayKit 건물 하나(art/kaykit/village/, 병영). 단계가 오르면 커지기만 한다
+# 겉모양 (v0.88 블록 모형, art/block/): body = 탑 모형 파일. "tint" 재질(깃발·지붕)은 color로, 돌 재질은 단계 색으로 칠한다.
+#           body 대신 building = 건물 모형 하나(병영). 단계가 오르면 커지기만 한다
 # branches (v0.76 시험) = 2단계 → 3단계 강화를 둘 중 하나로 고른다. 탑 앞에 칸 두 개가 뜨고, 한쪽을 다 내면 다른 쪽은 사라진다.
 #           [{label 이름, icon 칸 아이콘, mult {키: 곱할 값}, add {키: 더할 값}}, ...]. 키는 위 성능 값(interval·blast·damage 등)
 # icon = 칸·HUD에 쓰는 기호 그림 이름 (main.gd _draw_symbol: arrow·bomb·flame·snow·rock·bolt·bag·shield). 동그라미 바탕은 color
@@ -37,7 +36,7 @@ const TOWERS := {
 		"blast": 1.2, "damage": 1, "boss_mult": 3,
 		"fly": 0.30, "arc": 2.2, "shot_size": 1.0,
 		"first": "boss", "shot_shape": "arrow", "hit_flash": Color(1.0, 0.55, 0.1, 0.9),
-		"body": "round", "crown": ["tower-round-top-a", "weapon-ballista"],
+		"body": "block/tower_arrow.glb",
 		"branches": [   # v0.76 시험: 3단계로 올릴 때 둘 중 하나
 			{"label": "연사", "icon": "rate", "mult": {"interval": 0.6, "interval_step": 0.6}},
 			{"label": "큰 화살", "icon": "attack", "mult": {"blast": 1.8}, "add": {"damage": 1}},
@@ -50,7 +49,7 @@ const TOWERS := {
 		"fly": 0.50, "arc": 4.0, "shot_size": 0.45,
 		"shoot_pitch": 0.6, "hit_pitch": 0.6, "hit_shake": 0.2,
 		"hit_flash": Color(1.0, 0.5, 0.1, 0.9), "hit_ring": Color(1.0, 0.9, 0.5, 0.5), "hit_ring_scale": 1.5,
-		"body": "square", "crown": ["tower-square-top-a", "weapon-cannon"],
+		"body": "block/tower_cannon.glb",
 		"branches": [
 			{"label": "빠른 장전", "icon": "rate", "mult": {"interval": 0.6, "interval_step": 0.6}},
 			{"label": "큰 폭발", "icon": "attack", "mult": {"blast": 1.5, "hit_ring_scale": 1.5}},
@@ -62,7 +61,7 @@ const TOWERS := {
 		"blast": 2.0, "damage": 1, "boss_mult": 1,
 		"fly": 0.45, "arc": 3.0, "shot_size": 0.38,
 		"burn": true, "hit_pitch": 1.3, "hit_flash": Color(1.0, 0.4, 0.05, 0.9), "hit_flash_scale": 0.8,
-		"body": "round", "crown": ["tower-round-roof-a"],
+		"body": "block/tower_fire.glb",
 	},
 	"frost": {    # 피해는 약하지만 맞은 적을 2.5초간 느리게 한다
 		"label": "얼음", "icon": "snow", "color": Color(0.45, 0.85, 1.0),
@@ -71,7 +70,7 @@ const TOWERS := {
 		"fly": 0.35, "arc": 2.0, "shot_size": 0.32,
 		"slow": true, "hit_pitch": 1.6,
 		"hit_flash": Color(0.6, 0.9, 1.0, 0.8), "hit_ring": Color(0.8, 0.95, 1.0, 0.5), "hit_ring_scale": 1.2,
-		"body": "round", "crown": ["tower-round-top-a", "tower-round-crystals"],
+		"body": "block/tower_frost.glb",
 	},
 	"catapult": { # 월드 3. 사거리가 아주 길고 크게 터진다. 거인·보스를 먼저 노린다
 		"label": "투석기", "icon": "rock", "color": Color(0.55, 0.42, 0.30),
@@ -80,28 +79,28 @@ const TOWERS := {
 		"fly": 0.90, "arc": 7.0, "shot_size": 0.70,
 		"first": "big", "shoot_pitch": 0.45, "hit_pitch": 0.45, "hit_shake": 0.3,
 		"hit_flash": Color(0.85, 0.65, 0.40, 0.9), "hit_ring": Color(0.75, 0.65, 0.55, 0.5), "hit_ring_scale": 1.4,
-		"body": "square", "crown": ["tower-square-top-a", "weapon-catapult"],
+		"body": "block/tower_catapult.glb",
 	},
 	"lightning": { # 월드 4. 탄이 없다. 사거리 안의 가까운 적 (chain + 단계 - 1)마리를 한 번에 지진다
 		"label": "번개", "icon": "bolt", "color": Color(0.70, 0.60, 1.0),
 		"reach": 9.0, "interval": 1.8, "interval_step": 0.15,
 		"blast": 0.0, "damage": 1, "boss_mult": 2, "chain": 3,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "chain",
-		"body": "square", "crown": ["tower-square-top-a", "tower-round-crystals"],
+		"body": "block/tower_lightning.glb",
 	},
 	"treasury": { # 월드 5. 쏘지 않는다. interval초마다 발밑에 코인 (coins + 단계 - 1)개를 떨군다
 		"label": "금고", "icon": "bag", "color": Color(1.0, 0.80, 0.20),
 		"reach": 0.0, "interval": 6.0, "interval_step": 0.0,
 		"blast": 0.0, "damage": 0, "boss_mult": 1, "coins": 3,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "coins",
-		"body": "square", "crown": ["tower-square-roof-a"],
+		"body": "block/tower_treasury.glb",
 	},
 	"barracks": { # 쏘지 않는다. 파란 병사가 나와서 근처 적과 직접 싸운다 (단계마다 3명)
 		"label": "병영", "icon": "shield", "color": Color(0.20, 0.45, 0.95),
 		"reach": 8.0, "interval": 0.0, "interval_step": 0.0,
 		"blast": 0.0, "damage": 1, "boss_mult": 2,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "soldiers",
-		"building": "barracks",
+		"building": "block/barracks.glb",
 	},
 }
 
