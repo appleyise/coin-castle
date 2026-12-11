@@ -35,6 +35,7 @@ Kingshot 광고 영상에 나오는 게임을 실제로 만든다. 왕이 직접
 PC를 끈 동안에는 클라우드의 Claude가 GitHub(`appleyise/coin-castle`)를 받아 코드를 고칠 수 있다. 위 표의 "일반 Claude는 코드를 안 고친다"는 이 경우에는 적용하지 않는다.
 
 - 클라우드 Claude는 **main에 바로 올리지 않고** `claude/...` 브랜치에 커밋하고 push(또는 PR)한다. 버전 올리기·커밋 메시지 규칙은 위와 같다.
+- 세션을 시작하면 `.claude/settings.json`의 SessionStart 훅이 `tools/session_start.sh`를 돌려 main에 안 합친 `claude/` 브랜치, push 안 한 커밋, inbox 새 항목 수를 먼저 보여준다(2026-12-11). 결과에 알릴 것이 있으면 첫 답에서 준기님께 알린다.
 - PC 쪽 Claude Code는 세션을 시작할 때 `git fetch`로 새 브랜치·PR이 있는지 보고, 있으면 준기님께 알린 뒤 받아서(merge) 실행·봇으로 확인한다.
 - 클라우드에서는 Godot를 못 돌릴 수 있다. 실행해보지 못했으면 커밋 메시지·PR에 "실행 안 해봄"이라고 적는다.
 - 원본 모형 팩은 `art/source/`(KayKit 3종, Kenney Tower Defense Kit)와 `art/kenney/kenney_*/`(Castle·Fantasy Town·Nature·Platformer Kit)에 있다. 모델·그림·라이선스만 올렸고, `.gdignore`로 Godot가 읽지 않게 막아 두었다. 쓸 조각은 지금처럼 `art/kenney/`·`art/kaykit/`로 복사하고 `docs/credits.md`에 적는다. 전부 CC0.
