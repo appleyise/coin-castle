@@ -987,21 +987,30 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	root.add_child(_plot_slab(PLOT_SIZE, 0.06, rim, 0.04))
 	var inner := (_theme().ground as Color).darkened(PLOT_INNER_DARK).lerp(Color(tile_color.r, tile_color.g, tile_color.b), PLOT_INNER_TINT)
 	root.add_child(_plot_slab(PLOT_SIZE - 2.0 * PLOT_RIM, 0.08, inner, 0.05))
-	# v0.89 (준기님 "한 줄이라 너무 길다"): 윗줄 = 무엇을 하는 칸인지 아이콘 하나, 아랫줄 = 코인 아이콘 + 남은 값.
-	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x, 화면 세로 = 월드 y
-	root.add_child(_plot_icon(icon_key, PLOT_ICON_SIZE, Vector3(0, label_y + PLOT_ROW_GAP, 0)))
-	root.add_child(_plot_icon("coin", PLOT_ICON_SIZE * 0.6, Vector3(-0.62, label_y, 0)))
+	# v0.89 (준기님): 윗줄 = 무엇을 하는 칸인지 아이콘, 아랫줄 = 코인 아이콘 + 남은 값. 둘 다 가운데 맞춤.
+	# 빈 땅 칸은 바닥 사각형 안에 눕혀 그린다(사각형과 정렬이 맞게). 강화 칸은 탑이 서 있어 탑 위에 띄운다(카메라를 본다).
+	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x, 화면 위쪽 = 월드 -z (눕힌 것) / +y (띄운 것)
+	var flat := kind != "upgrade"
+	var icon_at := Vector3(0, PLOT_FLAT_Y, -PLOT_FLAT_ICON_Z) if flat else Vector3(0, label_y + PLOT_ROW_GAP, 0)
+	var row_at := Vector3(0, PLOT_FLAT_Y, PLOT_FLAT_ROW_Z) if flat else Vector3(0, label_y, 0)
+	root.add_child(_plot_icon(icon_key, PLOT_FLAT_ICON if flat else PLOT_ICON_SIZE, icon_at, flat))
+	root.add_child(_plot_icon("coin", (PLOT_FLAT_ICON if flat else PLOT_ICON_SIZE) * 0.6, row_at, flat))
 	var label := Label3D.new()
 	label.text = str(cost)
 	label.font = font
 	label.font_size = 72
 	label.outline_size = 20
-	label.pixel_size = 0.012
+	label.pixel_size = PLOT_FLAT_TEXT if flat else 0.012
 	label.modulate = text_color
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.position = Vector3(0, label_y, 0)
+	label.position = row_at
+	if flat:
+		label.rotation.x = -PI * 0.5   # 바닥에 눕힌다 (글 위쪽이 화면 위 = -z)
+		label.scale = Vector3(1, PLOT_FLAT_STRETCH, 1)
+		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
 	root.add_child(label)
 	_center_plot_row(root.get_child(3) as Sprite3D, label)
 	plots.append({
@@ -1015,8 +1024,18 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 
 ## 칸 아랫줄(코인 아이콘 + 값)을 글자 폭에 맞춰 가운데로 (v0.89). 윗줄 아이콘(x = 0)과 가운데가 맞는다
 func _center_plot_row(coin_icon: Sprite3D, label: Label3D) -> void:
-	var w := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x * label.pixel_size
-	var c := PLOT_ICON_SIZE * 0.6
+	if not label.has_meta("px"):
+		label.set_meta("px", [label.pixel_size, coin_icon.pixel_size])
+	var base: Array = label.get_meta("px")
+	var text_w := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x
+	var fit := 1.0
+	if label.billboard == BaseMaterial3D.BILLBOARD_DISABLED:   # 눕힌 칸: 사각형 안쪽을 넘으면 줄 전체를 줄인다
+		var full := float(base[1]) * ICON_PX + PLOT_ROW_SPACE + text_w * float(base[0])
+		fit = minf(1.0, (PLOT_SIZE - 2.0 * PLOT_RIM - 0.2) / full)
+	label.pixel_size = float(base[0]) * fit
+	coin_icon.pixel_size = float(base[1]) * fit
+	var w := text_w * label.pixel_size
+	var c := coin_icon.pixel_size * float(ICON_PX)
 	var start := -(c + PLOT_ROW_SPACE + w) * 0.5
 	coin_icon.position.x = start + c * 0.5
 	label.position.x = start + c + PLOT_ROW_SPACE
@@ -1034,14 +1053,19 @@ func _plot_slab(size: float, height: float, color: Color, y: float) -> MeshInsta
 	return slab
 
 
-## 칸 위에 뜨는 아이콘 하나 (art/icons, 늘 카메라를 본다). size = 월드에서 한 변 길이
-func _plot_icon(key: String, size: float, at: Vector3) -> Sprite3D:
+## 칸 아이콘 하나 (art/icons). size = 월드에서 한 변 길이. flat = 바닥에 눕힘(v0.89), 아니면 늘 카메라를 본다
+func _plot_icon(key: String, size: float, at: Vector3, flat: bool = false) -> Sprite3D:
 	var sp := Sprite3D.new()
 	sp.texture = _icon(key)
 	sp.pixel_size = size / float(ICON_PX)
-	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sp.no_depth_test = true
-	sp.render_priority = 1
+	if flat:
+		sp.rotation.x = -PI * 0.5
+		sp.scale = Vector3(1, PLOT_FLAT_STRETCH, 1)
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.no_depth_test = true
+		sp.render_priority = 1
 	sp.position = at
 	return sp
 
