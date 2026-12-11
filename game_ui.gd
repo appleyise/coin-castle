@@ -367,7 +367,7 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	if menu_pick < first or menu_pick >= first + Data.STAGES_PER_WORLD or not _stage_playable(menu_pick):
 		menu_pick = _default_pick()
 	if hard and not _hard_tier_open(menu_pick, hard_tier):
-		hard_tier = _default_tier(menu_pick)   # v0.88: 고른 단계가 이 판에서 아직 안 열렸으면
+		hard_tier = _default_tier(menu_pick)   # v0.89: 고른 단계가 이 판에서 아직 안 열렸으면
 	box.add_child(_stage_map(first))
 	box.add_child(_stage_card(menu_pick))
 	var go := _make_button("시작", _start_stage.bind(menu_pick), not _stage_playable(menu_pick) or (hard and not _hard_tier_open(menu_pick, hard_tier)))
@@ -505,7 +505,7 @@ func _stage_map(first: int) -> Control:
 		if ok and not endless:
 			var st := _make_rich(20, Color(1, 1, 1))
 			st.fit_content = false
-			st.text = "[center]%s[/center]" % (_pips(_tiers_cleared(i), 3, 24) if hard else _star_icons(int(stars.get(i, 0)), 28))   # v0.88: 어려움은 깬 단계 점 3개
+			st.text = "[center]%s[/center]" % (_pips(_tiers_cleared(i), 3, 24) if hard else _star_icons(int(stars.get(i, 0)), 28))   # v0.89: 어려움은 깬 단계 점 3개
 			st.position = pts[k] + Vector2(-60, 50)
 			st.size = Vector2(120, 36)
 			map.add_child(st)
@@ -538,7 +538,7 @@ func _stage_card(i: int) -> Control:
 	if not _stage_playable(i):
 		line = "%s 보통 판으로 먼저 깨기" % _img("lock", 28) if (endless or (hard and i >= cleared)) else "%s 앞 판을 깨면 열림" % _img("lock", 28)
 	elif hard:
-		col.add_child(_tier_row(i))   # v0.88: 도전 1·2·3단계 고르기
+		col.add_child(_tier_row(i))   # v0.89: 도전 1·2·3단계 고르기
 		line = "%s %s" % [_img("kills", 28), _rules_text(_tier_rules(i, hard_tier))]
 	elif endless:
 		var best := int(endless_best.get(i, 0))
@@ -1214,7 +1214,7 @@ func _hide_loading() -> void:
 		loading_layer = null
 
 
-## v0.88 어려움 사다리: 판 i에서 깬 단계 수 (1·2·3단계 중 별이 있는 것)
+## v0.89 어려움 사다리: 판 i에서 깬 단계 수 (1·2·3단계 중 별이 있는 것)
 func _tiers_cleared(i: int) -> int:
 	var n := 0
 	for t in [1, 2, 3]:

@@ -53,7 +53,7 @@ static var menu_pick := -1       # 홈 화면에서 고른 스테이지 (-1 = �
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
-static var hard_tier := 1        # v0.88: 어려움 판의 도전 단계 1~3 (stages.gd HARD_TIERS). 홈 어려움 탭에서 고른다. 테스트: --tier=2
+static var hard_tier := 1        # v0.89: 어려움 판의 도전 단계 1~3 (stages.gd HARD_TIERS). 홈 어려움 탭에서 고른다. 테스트: --tier=2
 static var test_cam_at := Vector3.ZERO   # --camat=x:z : 카메라가 왕 대신 이 자리를 비춘다 (화면 찍기용)
 static var test_cam_on := false
 
@@ -71,7 +71,7 @@ static var test_cam_on := false
 #   --seed=N      난수 씨앗 고정. --fixed-fps 60과 같이 쓰면 같은 판이 그대로 다시 나온다 (RESULT 줄이 글자까지 같다).
 #                 로직을 안 바꾸는 정리·최적화를 한 뒤에는 고치기 전후의 RESULT 줄을 diff로 비교한다
 #   --hard        어려움 판으로 (--endless와 같이 쓰지 않는다)
-#   --tier=N      (--hard와 같이) 어려움 도전 단계 2·3 (v0.88). RESULT 줄 끝에 tier=N
+#   --tier=N      (--hard와 같이) 어려움 도전 단계 2·3 (v0.89). RESULT 줄 끝에 tier=N
 #   --end=win:3   3초 뒤 이긴 것으로 판을 끝낸다 (lose면 진 것으로). 결과 화면을 --shot으로 찍을 때
 #   --art=skeleton 아트 테스트: 쫄몹만 KayKit 해골로 (art_test/art_swap.gd, git에 없음. 인수인계.md)
 #   --perf        판이 끝날 때 PERF 한 줄: 프레임당 게임 코드 시간(script_ms)·최대(script_max)·엔진까지 합친 프레임 시간(frame_ms)
@@ -117,7 +117,7 @@ const FPS_NORMAL := 60      # 1초에 그리는 횟수 상한. 120Hz 폰도 60�
 const FPS_POWER_SAVE := 30  # 절전을 켰을 때
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
-const SAVE_VERSION := 4   # v0.88: [hard_t2]·[hard_t3] 어려움 2·3단계 별 추가 ([hard]는 그대로 1단계 별이라 옮길 것 없음). v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음). v0.44: [settings] music_volume·sfx_volume (없으면 1, 옮길 것 없음)
+const SAVE_VERSION := 4   # v0.89: [hard_t2]·[hard_t3] 어려움 2·3단계 별 추가 ([hard]는 그대로 1단계 별이라 옮길 것 없음). v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음). v0.44: [settings] music_volume·sfx_volume (없으면 1, 옮길 것 없음)
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
 const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
@@ -666,7 +666,7 @@ var power_save := false           # 절전 (v0.34): 화면을 1초에 30번만 �
 var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 번호(0부터) -> 버틴 시간(초). 저장 파일 [endless]
 var endless_boss_at := 0.0        # 끝없는 판: 스테이지에 적힌 보스가 다 나온 뒤 다음 보스가 나올 시각
 var hard_stars := {}              # 어려움 판 별: 스테이지 번호(0부터) -> 1~3 (없으면 안 깸). 저장 파일 [hard]
-var hard_tier_stars := {2: {}, 3: {}}   # v0.88: 어려움 2·3단계 별 (단계 -> {스테이지 번호 -> 1~3}). 저장 파일 [hard_t2]·[hard_t3]
+var hard_tier_stars := {2: {}, 3: {}}   # v0.89: 어려움 2·3단계 별 (단계 -> {스테이지 번호 -> 1~3}). 저장 파일 [hard_t2]·[hard_t3]
 var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
 var branch_drop: Array = []       # v0.76 시험: 갈래를 막 고른 탑들. 다음 칸 처리 때 남은 갈래 칸을 없앤다
 var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다: 다음 칸 처리 때 남은 건설 칸을 닫는다
@@ -712,7 +712,7 @@ func _hard_open(i: int) -> bool:
 	return i == 0 or int(hard_stars.get(i - 1, 0)) > 0
 
 
-## v0.88 어려움 사다리: 이 단계의 별 기록 (1단계는 예전 어려움 별 그대로)
+## v0.89 어려움 사다리: 이 단계의 별 기록 (1단계는 예전 어려움 별 그대로)
 func _hard_stars_for(tier: int) -> Dictionary:
 	return hard_stars if tier <= 1 else hard_tier_stars[tier]
 

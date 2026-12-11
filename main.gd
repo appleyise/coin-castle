@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.88 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.89 시험"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -46,7 +46,7 @@ func _ready() -> void:
 	for key in test_overrides:
 		stage[key] = test_overrides[key]
 	if hard:
-		rules = _tier_rules(current_stage, hard_tier)   # v0.88: 도전 단계만큼 조건을 더한다 (1단계 = HARD 그대로)
+		rules = _tier_rules(current_stage, hard_tier)   # v0.89: 도전 단계만큼 조건을 더한다 (1단계 = HARD 그대로)
 		for key in test_rule_overrides:   # --rule=키:값 (어려움 배율 맞출 때만)
 			if str(test_rule_overrides[key]) == "-":
 				rules.erase(key)
@@ -724,7 +724,7 @@ func _validate_stages() -> void:
 		if r.has("max_towers") and int(r.max_towers) >= types.size():
 			print("  %s: 어려움 탑 개수 제한 %d가 칸 수 %d보다 작지 않다" % [_stage_id(si), r.max_towers, types.size()])
 			problems += 1
-	# v0.88 어려움 사다리: 개수, 단계마다 조건 2개, 조건 이름, 두 번째 금지 탑 없음
+	# v0.89 어려움 사다리: 개수, 단계마다 조건 2개, 조건 이름, 두 번째 금지 탑 없음
 	if Data.HARD_TIERS.size() != Data.STAGES.size():
 		print("  HARD_TIERS가 %d개, STAGES가 %d개다" % [Data.HARD_TIERS.size(), Data.STAGES.size()])
 		problems += 1
@@ -769,7 +769,7 @@ func _load_progress() -> void:
 		var hs := clampi(int(cfg.get_value("hard", str(i), 0)), 0, 3)   # v0.31부터. 옛 파일에는 없다 (= 안 깸)
 		if hs > 0:
 			hard_stars[i] = hs
-		for t in [2, 3]:   # v0.88: 어려움 2·3단계 (옛 파일에는 없다 = 안 깸)
+		for t in [2, 3]:   # v0.89: 어려움 2·3단계 (옛 파일에는 없다 = 안 깸)
 			var ts := clampi(int(cfg.get_value("hard_t%d" % t, str(i), 0)), 0, 3)
 			if ts > 0:
 				hard_tier_stars[t][i] = ts
@@ -971,7 +971,7 @@ func _end_game(won: bool) -> void:
 	var r := {"won": won, "stars": -1, "notes": [], "news": "", "hint": ""}
 	var earned := 0
 	if won and hard:
-		var tier_stars := _hard_stars_for(hard_tier)   # v0.88: 단계마다 별을 따로 센다
+		var tier_stars := _hard_stars_for(hard_tier)   # v0.89: 단계마다 별을 따로 센다
 		var had := int(tier_stars.get(current_stage, 0))
 		var first_clear := had == 0
 		var got := _star_count()
