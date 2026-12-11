@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.91 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.92 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -1066,6 +1066,9 @@ func _end_game(won: bool) -> void:
 	gems += earned
 	if not won and not endless:
 		r.hint = _upgrade_hint()   # 받은 보석까지 더한 뒤에 고른다
+		if coins >= LOSE_COIN_TIP:   # v0.92: 코인을 못 쓰고 진 판 (준기님 5-5, 코인 10256 남김)
+			var tip := "%s %d 남음  탑을 더 짓고 올려 보세요" % [_img("coin", 28), coins]
+			r.hint = tip if r.hint == "" else r.hint + "\n" + tip
 	_save_progress()
 	if test_mode:
 		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
