@@ -172,7 +172,6 @@ const BRANCH_PLOT_GAP := 3.2        # 갈래 칸끼리·다른 칸과 이만큼 
 const BRANCH_PLOT_LANE_CLEAR := 2.4 # 길 중심에서 이만큼은 떨어뜨린다 (길 위에 칸이 깔리지 않게)
 const BRANCH_PLOT_HALL_CLEAR := 7.5 # 회관 가운데에서 이만큼 (회관 모형·울타리에 칸이 묻히지 않게)
 const BRANCH_PLOT_OFFSET := Vector3(1.8, 0, 2.3)   # 빈 자리를 못 찾았을 때: 탑 앞(카메라 쪽) 양옆
-const PLOT_RADIUS := 1.5           # 칸 위에 섰다고 치는 거리
 const PLOT_PAY_RATE := 30.0        # 칸에 처음 올라섰을 때 초당 빠져나가는 코인 수
 const PLOT_PAY_ACCEL := 3.0        # 서 있는 1초마다 속도가 300%씩 더해진다
 const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 시작된다 (지나가다 코인이 새지 않게)
@@ -330,7 +329,7 @@ const PLOT_FLAT_ROW_Z := 0.78        # 코인·값 줄이 칸 가운데보다 �
 const PLOT_FLAT_TEXT := 0.014       # 눕힌 값 글자 크기(글자 1px = m). 줄이 칸 안쪽보다 넓으면 _center_plot_row가 줄인다
 const PLOT_FLAT_STRETCH := 1.3       # 눕힌 것은 비스듬히 보여 납작해지므로 화면 세로 방향으로 이만큼 늘린다
 const PLOT_SIZE := 2.6                # 칸 한 변(m). 갈래 칸 자리 찾기 등 배치 계산용
-const PLOT_DRAW_SIZE := 3.3           # v0.89: 칸 바닥을 그리는 한 변(m). 아이콘·값이 안에 들어가게 키움 (보기만, 배치·결제 거리는 그대로)
+const PLOT_DRAW_SIZE := 3.3           # v0.89: 칸 바닥 사각형 한 변(m). 이 사각형 안에 서 있으면 결제된다 (전엔 가운데에서 1.5m 원)
 const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
 const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게

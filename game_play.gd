@@ -1082,7 +1082,8 @@ func _update_plots(delta: float) -> void:
 	branch_drop.clear()
 	for i in range(plots.size() - 1, -1, -1):
 		var p: Dictionary = plots[i]
-		var on_plot: bool = Vector2(king.position.x - p.pos.x, king.position.z - p.pos.z).length() < PLOT_RADIUS
+		# v0.89 (준기님): 그려진 바닥 사각형 안에 서 있으면 결제 (전엔 가운데에서 1.5m 원)
+		var on_plot: bool = absf(king.position.x - p.pos.x) < PLOT_DRAW_SIZE * 0.5 and absf(king.position.z - p.pos.z) < PLOT_DRAW_SIZE * 0.5
 		if not on_plot:
 			p.armed = true
 			p.stand = 0.0
