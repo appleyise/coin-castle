@@ -1001,8 +1001,9 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.position = Vector3(-0.22, label_y, 0)
+	label.position = Vector3(0, label_y, 0)
 	root.add_child(label)
+	_center_plot_row(root.get_child(3) as Sprite3D, label)
 	plots.append({
 		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,
 		"stand": 0.0,   # 왕이 이 칸에 연속으로 서 있은 시간(초)
@@ -1010,6 +1011,15 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		"armed": kind == "build",   # 강화·전체 칸은 한 번 칸 밖으로 나갔다 와야 결제가 시작된다
 		"kind": kind, "type": type, "tower": tower,
 	})
+
+
+## 칸 아랫줄(코인 아이콘 + 값)을 글자 폭에 맞춰 가운데로 (v0.89). 윗줄 아이콘(x = 0)과 가운데가 맞는다
+func _center_plot_row(coin_icon: Sprite3D, label: Label3D) -> void:
+	var w := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x * label.pixel_size
+	var c := PLOT_ICON_SIZE * 0.6
+	var start := -(c + PLOT_ROW_SPACE + w) * 0.5
+	coin_icon.position.x = start + c * 0.5
+	label.position.x = start + c + PLOT_ROW_SPACE
 
 
 ## 칸 바닥 판 하나 (빛을 받지 않는 납작한 상자, 그림자 없음)
@@ -1068,6 +1078,7 @@ func _update_plots(delta: float) -> void:
 			coins -= n
 			p.left -= n
 			p.label.text = str(p.left)
+			_center_plot_row(p.node.get_child(3) as Sprite3D, p.label)
 			if pay_fx_cd <= 0.0 and pay_fx.size() < PAY_FX_MAX:   # v0.79: 왕에게서 칸으로 코인이 튀어 들어간다 (보기만)
 				pay_fx_cd = PAY_FX_GAP
 				pay_fx.append({"from": king.position + Vector3(0, PAY_FX_FROM_Y, 0), "to": p.pos + Vector3(cos(pay_fx_n * 2.4), 0, sin(pay_fx_n * 2.4)) * PAY_FX_SPREAD + Vector3(0, 0.3, 0), "t": 0.0, "spin": pay_fx_n * 1.3})

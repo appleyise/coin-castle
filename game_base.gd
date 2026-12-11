@@ -320,7 +320,8 @@ const ICON_DIR := "res://art/icons/"   # UI 아이콘 그림 (v0.48, main.gd --m
 const STUDIO_LOGO := "res://art/branding/ames_room_wide.png"   # 홈 화면 맨 아래 버전 글자 옆 스튜디오 로고 (v0.54. 부팅 그림은 project.godot의 boot_splash, 원본 SVG는 docs/branding/ames-room/)
 const ICON_PX := 128                   # 아이콘 그림 한 변(px)
 const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.6배
-const PLOT_ROW_GAP := 1.15           # v0.89: 칸 아이콘 줄이 코인·값 줄보다 이만큼(m) 위
+const PLOT_ROW_GAP := 1.6            # v0.89: 칸 아이콘 줄이 코인·값 줄보다 이만큼(m) 위 (카메라가 내려다봐서 화면에선 짧아 보인다)
+const PLOT_ROW_SPACE := 0.08         # 코인 아이콘과 값 사이(m)
 const PLOT_SIZE := 2.6                # 칸 바닥 한 변(m)
 const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
