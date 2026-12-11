@@ -34,7 +34,7 @@ func _build_lanes() -> void:
 		lanes.append({
 			"pts": pts, "len": lens, "rights": rights, "yaws": yaws, "total": total,
 			"open_at": float(src.open_at), "mult": float(src.mult),
-			"timer": 0.0, "announced": false, "rows": 0,
+			"timer": 0.0, "announced": false, "rows": 0, "warn": null,
 		})
 	for def in stage.plots:
 		lo.x = minf(lo.x, float(def[0]))

@@ -296,6 +296,9 @@ const LANE_ARROW_SPEED := 24.0     # 화살표 불빛이 길을 따라 달려가
 const LANE_ARROW_TRAIL := 9.0      # 불빛 꼬리 길이(m)
 const LANE_ARROW_PASSES := 2       # 길을 몇 번 훑고 사라지나
 const LANE_ARROW_COLOR := Color(1.0, 0.42, 0.18)
+const LANE_WARN_LEAD := 5.0        # 새 길이 열리기 몇 초 전부터 화면 화살표로 입구를 가리키나
+const LANE_WARN_AFTER := 4.0       # 열린 뒤 몇 초 더 가리키나
+const LANE_WARN_COLOR := Color(1.0, 0.25, 0.2)
 # Kenney Nature 재질 색 바꾸기 (v0.66): 원래 잎이 민트색(#70e6d6)·바위가 살구색이라 우리 풀밭(#44A670)과 따로 논다.
 # 재질 이름 -> 색(sRGB). 없는 재질은 원래 색. 여기에 월드 색(WORLD_THEMES decor)이 다시 곱해진다
 const DECOR_RECOLOR := {

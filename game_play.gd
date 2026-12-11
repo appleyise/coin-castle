@@ -149,6 +149,7 @@ func _spawn_enemies(delta: float) -> void:
 	var interval := lerpf(float(stage.row_start), float(stage.row_end), ramp)
 	var open_lanes: Array = []
 	for lane in lanes:
+		_update_lane_warn(lane)
 		if elapsed < lane.open_at:
 			continue
 		open_lanes.append(lane)
@@ -883,6 +884,26 @@ func _gain_coins(n: int, with_sound: bool) -> void:
 
 # ───────────── 적 길 안내 화살표 (v0.89) ─────────────
 ## 적이 나오는 곳에서 회관까지 길 위에 화살표를 깔고, 불빛이 길을 따라 LANE_ARROW_PASSES번 달려간 뒤 사라진다. 보기만
+## v0.91: 새 길이 열리기 LANE_WARN_LEAD초 전부터 열린 뒤 LANE_WARN_AFTER초까지, 아이템 화살표처럼
+## 화면 가장자리(화면 안이면 그 위)에서 길 입구를 가리킨다. 다른 길에 있어도 알 수 있게 (준기님)
+func _update_lane_warn(lane: Dictionary) -> void:
+	if lane.open_at <= 0.0:   # 처음부터 열린 길은 길 위 화살표로 충분하다
+		return
+	var on: bool = elapsed >= lane.open_at - LANE_WARN_LEAD and elapsed < lane.open_at + LANE_WARN_AFTER
+	if on and lane.warn == null:
+		lane.warn = _make_pickup_arrow(LANE_WARN_COLOR)
+	if lane.warn == null:
+		return
+	var arrow: Polygon2D = lane.warn
+	if not on:
+		arrow.queue_free()
+		lane.warn = null
+		return
+	var t: float = elapsed - (lane.open_at - LANE_WARN_LEAD)
+	_place_pickup_arrow(arrow, lane.pts[0], t)
+	arrow.scale = Vector2.ONE * (1.25 + 0.2 * sin(t * 10.0))   # 아이템 화살표보다 크게, 두근두근
+
+
 func _show_lane_arrows(lane: Dictionary) -> void:
 	var node := Node3D.new()
 	add_child(node)
