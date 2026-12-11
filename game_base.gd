@@ -53,6 +53,8 @@ static var menu_pick := -1       # 홈 화면에서 고른 스테이지 (-1 = �
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
+static var hard_tier := 1        # v0.89: 어려움 판의 도전 단계 1~3 (stages.gd HARD_TIERS). 홈 어려움 탭에서 고른다. 테스트: --tier=2
+static var king_look := 0        # v0.90: 고른 왕 겉모습 (KING_LOOKS 번호). 저장 [settings] king_look. 테스트: --kinglook=3
 static var test_cam_at := Vector3.ZERO   # --camat=x:z : 카메라가 왕 대신 이 자리를 비춘다 (화면 찍기용)
 static var test_cam_on := false
 
@@ -70,6 +72,8 @@ static var test_cam_on := false
 #   --seed=N      난수 씨앗 고정. --fixed-fps 60과 같이 쓰면 같은 판이 그대로 다시 나온다 (RESULT 줄이 글자까지 같다).
 #                 로직을 안 바꾸는 정리·최적화를 한 뒤에는 고치기 전후의 RESULT 줄을 diff로 비교한다
 #   --hard        어려움 판으로 (--endless와 같이 쓰지 않는다)
+#   --tier=N      (--hard와 같이) 어려움 도전 단계 2·3 (v0.89). RESULT 줄 끝에 tier=N
+#   --kinglook=N  왕 겉모습 N번으로 (v0.90, KING_LOOKS). --gallery --kinglooks는 겉모습 전부를 한 줄로 늘어놓는다
 #   --end=win:3   3초 뒤 이긴 것으로 판을 끝낸다 (lose면 진 것으로). 결과 화면을 --shot으로 찍을 때
 #   --art=skeleton 아트 테스트: 쫄몹만 KayKit 해골로 (art_test/art_swap.gd, git에 없음. 인수인계.md)
 #   --perf        판이 끝날 때 PERF 한 줄: 프레임당 게임 코드 시간(script_ms)·최대(script_max)·엔진까지 합친 프레임 시간(frame_ms)
@@ -115,7 +119,7 @@ const FPS_NORMAL := 60      # 1초에 그리는 횟수 상한. 120Hz 폰도 60�
 const FPS_POWER_SAVE := 30  # 절전을 켰을 때
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
-const SAVE_VERSION := 3   # v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음). v0.44: [settings] music_volume·sfx_volume (없으면 1, 옮길 것 없음)
+const SAVE_VERSION := 4   # v0.89: [hard_t2]·[hard_t3] 어려움 2·3단계 별 추가 ([hard]는 그대로 1단계 별이라 옮길 것 없음). v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음). v0.44: [settings] music_volume·sfx_volume (없으면 1, 옮길 것 없음)
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
 const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
@@ -197,6 +201,26 @@ const SOLDIER_MODEL := "res://art/block/soldier.glb"  # 병영 병사
 const PAWN_MODEL_SCALE := 0.62     # 블록 졸병·병사 모형(키 약 0.8m) 배수. 머리가 커서 예전 졸병 키보다 조금 작게 (왕 머리의 절반쯤)
 const PAWN_FOOT_Y := -0.35         # 졸병 노드의 발 높이 (노드 중심 = 땅에서 0.35 위)
 const ENEMY_TINT_DK := 0.7         # 적 투구 챙·허리띠 = 종류 색 x 이 값
+# v0.90 왕 겉모습 (어려움 3단계 보상, 2026-12-11 준기님 결정): 월드 하나의 어려움 3단계 다섯 판을 다 깨면 하나씩 열린다.
+# 홈 화면 "왕" 버튼에서 고른다. 보기만 바뀌고 판정·밸런스는 그대로. world = 여는 월드(0부터, -1 = 처음부터 있음)
+# crown은 KING_CROWNS의 키. 새 겉모습은 여기에 한 줄 더하면 된다 (_apply_king_look이 블록 왕에 칠한다)
+# v0.90 Test: 블록 왕(v0.88)에 맞춤. 기본은 모형 그대로의 보라 망토 (옷이 파래서 푸른 망토는 묻힌다)
+const KING_LOOKS := [
+	{"name": "보라 망토", "cape": Color(0.50, 0.25, 0.70), "crown": "gold", "world": -1},   # 기본 = 블록 왕 그대로
+	{"name": "붉은 망토", "cape": Color(0.80, 0.12, 0.12), "crown": "gold", "world": 0},
+	{"name": "숲빛 망토", "cape": Color(0.13, 0.55, 0.22), "crown": "gold", "world": 1},
+	{"name": "금빛 망토 + 은관", "cape": Color(0.95, 0.70, 0.16), "crown": "silver", "world": 2},
+	{"name": "얼음 망토", "cape": Color(0.40, 0.86, 0.95), "crown": "gold", "world": 3},
+	{"name": "검은 망토 + 큰 금관", "cape": Color(0.09, 0.09, 0.11), "crown": "big_gold", "world": 4},
+]
+const KING_CROWNS := {   # 관: color = 머리의 금관 재질을 칠할 색(null이면 모형 그대로), spikes = 꼭대기에 더 세우는 높은 블록 뾰족 수
+	"gold": {"color": null, "spikes": 0},
+	"silver": {"color": Color(0.82, 0.86, 0.94), "spikes": 0},
+	"big_gold": {"color": Color(1.0, 0.80, 0.12), "spikes": 5},
+}
+const KING_CAPE_MAT := "purple"                 # 블록 왕 모형에서 망토 재질 이름 (tools/blockart/models.py king)
+const KING_CROWN_MATS := ["gold", "gold_dk"]    # 머리(head)에 붙은 이 재질 = 관
+const KING_CROWN_SPIKE_H := 0.26                # 큰 관 뾰족 높이 (모형 단위, 가운데가 가장 높다)
 const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
 const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
@@ -334,7 +358,7 @@ const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
 const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게
 const PLOT_INNER_TINT := 0.15         # 칸 안쪽에 섞는 칸 종류 색
-const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet"]   # 코드로 그리는 아이콘 (_draw_icon)
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown"]   # 코드로 그리는 아이콘 (_draw_icon)
 # 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
 const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
 const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
@@ -636,6 +660,7 @@ var power_save := false           # 절전 (v0.34): 화면을 1초에 30번만 �
 var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 번호(0부터) -> 버틴 시간(초). 저장 파일 [endless]
 var endless_boss_at := 0.0        # 끝없는 판: 스테이지에 적힌 보스가 다 나온 뒤 다음 보스가 나올 시각
 var hard_stars := {}              # 어려움 판 별: 스테이지 번호(0부터) -> 1~3 (없으면 안 깸). 저장 파일 [hard]
+var hard_tier_stars := {2: {}, 3: {}}   # v0.89: 어려움 2·3단계 별 (단계 -> {스테이지 번호 -> 1~3}). 저장 파일 [hard_t2]·[hard_t3]
 var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
 var branch_drop: Array = []       # v0.76 시험: 갈래를 막 고른 탑들. 다음 칸 처리 때 남은 갈래 칸을 없앤다
 var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다: 다음 칸 처리 때 남은 건설 칸을 닫는다
@@ -679,6 +704,67 @@ func _hard_open(i: int) -> bool:
 	if i >= Data.STAGES.size() or i >= cleared:
 		return false
 	return i == 0 or int(hard_stars.get(i - 1, 0)) > 0
+
+
+## v0.89 어려움 사다리: 이 단계의 별 기록 (1단계는 예전 어려움 별 그대로)
+func _hard_stars_for(tier: int) -> Dictionary:
+	return hard_stars if tier <= 1 else hard_tier_stars[tier]
+
+
+## 어려움 판 i의 tier 단계가 열렸나: 1단계는 _hard_open, 2·3단계는 같은 판의 앞 단계를 깼다
+func _hard_tier_open(i: int, tier: int) -> bool:
+	if tier <= 1:
+		return _hard_open(i)
+	return _hard_tier_open(i, tier - 1) and int(_hard_stars_for(tier - 1).get(i, 0)) > 0
+
+
+## 판 i의 tier 단계 조건 = HARD[i]에 HARD_TIERS[i]의 앞 (tier-1)개를 더한 것
+func _tier_rules(i: int, tier: int) -> Dictionary:
+	var r: Dictionary = Data.HARD[i].duplicate()
+	for t in range(1, tier):
+		var add: Dictionary = Data.HARD_TIERS[i][t - 1]
+		for key in add:
+			if not r.has(key):
+				r[key] = add[key]
+			elif key in ["max_towers", "start_coins"]:
+				r[key] = mini(int(r[key]), int(add[key]))
+			elif key in ["hp", "speed", "boss_hp", "hall", "coins"]:
+				r[key] = float(r[key]) * float(add[key])
+			else:
+				r[key] = add[key]
+	return r
+
+
+## 월드 w(0부터)의 어려움 3단계를 다 깼나. 깨면 왕 겉모습 하나가 열린다 (v0.90, KING_LOOKS)
+func _tier3_world_done(w: int) -> bool:
+	for k in Data.STAGES_PER_WORLD:
+		if int(hard_tier_stars[3].get(w * Data.STAGES_PER_WORLD + k, 0)) == 0:
+			return false
+	return true
+
+
+## v0.90 왕 겉모습 i가 열렸나: 처음부터 있는 것이거나 그 월드의 어려움 3단계를 다 깼다
+func _king_look_open(i: int) -> bool:
+	var w := int(KING_LOOKS[i].world)
+	return w < 0 or _tier3_world_done(w)
+
+
+## 월드 w의 어려움 3단계를 다 깨면 열리는 겉모습 번호 (없으면 -1)
+func _king_look_of_world(w: int) -> int:
+	for i in KING_LOOKS.size():
+		if int(KING_LOOKS[i].world) == w:
+			return i
+	return -1
+
+
+## "어려움 2단계" (결과 화면 제목·판 시작 안내)
+func _hard_label() -> String:
+	return "어려움 %d단계" % hard_tier
+
+
+## 지금 단계의 보석 배수 (stages.gd HARD_TIER_GEM_MULT, 1단계 = 예전 HARD_GEM_MULT 2배)
+func _hard_gem_mult() -> float:
+	return float(Data.HARD_TIER_GEM_MULT[clampi(hard_tier, 1, 3) - 1])
 
 
 ## 도전 조건 목록 -> "적 속도 x1.3 · 탑 5개까지" (문구는 stages.gd HARD_RULES)

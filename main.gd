@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.89 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.90 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -46,7 +46,7 @@ func _ready() -> void:
 	for key in test_overrides:
 		stage[key] = test_overrides[key]
 	if hard:
-		rules = Data.HARD[current_stage].duplicate()
+		rules = _tier_rules(current_stage, hard_tier)   # v0.89: 도전 단계만큼 조건을 더한다 (1단계 = HARD 그대로)
 		for key in test_rule_overrides:   # --rule=키:값 (어려움 배율 맞출 때만)
 			if str(test_rule_overrides[key]) == "-":
 				rules.erase(key)
@@ -92,7 +92,7 @@ func _ready() -> void:
 	else:
 		_show_notice(intro + "\n\n화면을 누르고 끌어서 이동", 3.0)
 	if hard:
-		_show_notice("%s  %s  (어려움)\n%s" % [_stage_id(current_stage), stage.name, _rules_text(rules)], 3.5)
+		_show_notice("%s  %s  (%s)\n%s" % [_stage_id(current_stage), stage.name, _hard_label(), _rules_text(rules)], 3.5)
 	if endless:
 		_show_notice("%s  %s\n끝없는 판: 회관이 무너질 때까지" % [_stage_id(current_stage), stage.name], 3.0)
 		var last_boss := 0.0
@@ -320,6 +320,18 @@ func _draw_icon(n: Node2D, key: String) -> void:
 			n.draw_rect(wall, Color(0.96, 0.88, 0.70))
 			n.draw_colored_polygon(roof, Color(0.85, 0.3, 0.2))
 			n.draw_rect(Rect2(c + Vector2(-0.08, 0.14) * s, Vector2(0.16, 0.22) * s), Color(0.5, 0.3, 0.15))
+		"crown":   # 왕관 (v0.90 왕 꾸미기): 뾰족 셋 + 띠, 끝에 작은 구슬
+			var top := PackedVector2Array([c + Vector2(-0.36, 0.22) * s, c + Vector2(-0.38, -0.22) * s, c + Vector2(-0.18, 0.0) * s,
+					c + Vector2(0, -0.32) * s, c + Vector2(0.18, 0.0) * s, c + Vector2(0.38, -0.22) * s, c + Vector2(0.36, 0.22) * s])
+			var band := Rect2(c + Vector2(-0.36, 0.16) * s, Vector2(0.72, 0.16) * s)
+			n.draw_colored_polygon(_grow(top, c, s * 0.05), ink)
+			n.draw_rect(band.grow(s * 0.045), ink)
+			for p in [Vector2(-0.38, -0.22), Vector2(0, -0.32), Vector2(0.38, -0.22)]:
+				n.draw_circle(c + p * s, 0.09 * s, ink)
+			n.draw_colored_polygon(top, Color(1.0, 0.80, 0.2))
+			n.draw_rect(band, Color(0.92, 0.62, 0.12))
+			for p in [Vector2(-0.38, -0.22), Vector2(0, -0.32), Vector2(0.38, -0.22)]:
+				n.draw_circle(c + p * s, 0.055 * s, Color(1.0, 0.92, 0.55))
 		"pip":   # 강화 단계 점: 흰 동그라미 (bbcode color로 금색·흐린 색을 입힌다)
 			n.draw_circle(c, s * 0.42, ink)
 			n.draw_circle(c, s * 0.30, Color(1, 1, 1))
@@ -538,6 +550,16 @@ func _build_gallery() -> void:
 	if "--villagecam" in OS.get_cmdline_user_args():   # v0.66: 집·울타리를 가까이
 		cam.position = o + Vector3(13, 8, 21)
 		cam.look_at(o + Vector3(13, 0.8, 13), Vector3.UP)
+	if "--kinglooks" in OS.get_cmdline_user_args():   # v0.90: 왕 겉모습 전부를 한 줄로 (어려움 3단계 보상 확인용)
+		for i in KING_LOOKS.size():
+			var km := _king_model(i)
+			km.position = o + Vector3(3.0 - 3.0 * (i % 3), 0, -9.0 + 2.6 * (i / 3))   # 세 개씩 두 줄 (진열장 앞 빈 풀밭)
+			km.rotation.y = 0.9   # 등을 비스듬히 보여 망토와 관이 같이 보이게
+			add_child(km)
+			_play_anim(km, "Idle")
+		king.position = o + Vector3(-12, 0, 0)   # 판의 왕은 비킨다
+		cam.position = o + Vector3(0, 6.0, -15.0)
+		cam.look_at(o + Vector3(0, 0.9, -7.6), Vector3.UP)
 	if "--kingcam" in OS.get_cmdline_user_args():   # v0.65: 왕·기사를 가까이 (왕 다듬기 확인용)
 		cam.position = king.position + Vector3(2.0, 4.5, 6.5)
 		cam.look_at(king.position + Vector3(2.0, 1.0, 0), Vector3.UP)
@@ -616,6 +638,10 @@ func _parse_test_args() -> void:
 			test_art = arg.substr(6)
 		elif arg == "--hard":
 			hard = true
+		elif arg.begins_with("--tier="):
+			hard_tier = clampi(int(arg.substr(7)), 1, 3)
+		elif arg.begins_with("--kinglook="):
+			king_look = clampi(int(arg.substr(11)), 0, KING_LOOKS.size() - 1)
 		elif arg == "--perf":
 			test_perf = true
 		elif arg == "--validate":
@@ -722,6 +748,23 @@ func _validate_stages() -> void:
 		if r.has("max_towers") and int(r.max_towers) >= types.size():
 			print("  %s: 어려움 탑 개수 제한 %d가 칸 수 %d보다 작지 않다" % [_stage_id(si), r.max_towers, types.size()])
 			problems += 1
+	# v0.89 어려움 사다리: 개수, 단계마다 조건 2개, 조건 이름, 두 번째 금지 탑 없음
+	if Data.HARD_TIERS.size() != Data.STAGES.size():
+		print("  HARD_TIERS가 %d개, STAGES가 %d개다" % [Data.HARD_TIERS.size(), Data.STAGES.size()])
+		problems += 1
+	for si in mini(Data.HARD_TIERS.size(), Data.HARD.size()):
+		var tiers: Array = Data.HARD_TIERS[si]
+		if tiers.size() != 2:
+			print("  %s: HARD_TIERS는 [2단계, 3단계] 두 개여야 한다" % _stage_id(si))
+			problems += 1
+		for add in tiers:
+			for key in add:
+				if not Data.HARD_RULES.has(key):
+					print("  %s: 단계 조건 \"%s\"가 HARD_RULES에 없다" % [_stage_id(si), key])
+					problems += 1
+				if key == "ban" and Data.HARD[si].has("ban"):
+					print("  %s: 금지 탑은 판마다 하나만 (HARD에 이미 있다)" % _stage_id(si))
+					problems += 1
 	print("VALIDATE %d stages, %d problems" % [Data.STAGES.size(), problems])
 
 # ───────────── 저장 ─────────────
@@ -742,6 +785,8 @@ func _load_progress() -> void:
 	# v0.44: 음악·효과음 크기. 옛 저장 파일에는 없으므로 가장 큰 값(1)으로 둔다 (옮길 것 없음)
 	music_volume = clampf(float(cfg.get_value("settings", "music_volume", 1.0)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 1.0)), 0.0, 1.0)
+	# v0.90 왕 겉모습 (옛 파일에는 없다 = 0, 기본 푸른 망토). 열렸는지는 아래 어려움 별을 읽은 뒤에 본다
+	king_look = clampi(int(cfg.get_value("settings", "king_look", 0)), 0, KING_LOOKS.size() - 1)
 	for i in Data.STAGES.size():
 		var best := int(cfg.get_value("endless", str(i), 0))
 		if best > 0:
@@ -750,6 +795,12 @@ func _load_progress() -> void:
 		var hs := clampi(int(cfg.get_value("hard", str(i), 0)), 0, 3)   # v0.31부터. 옛 파일에는 없다 (= 안 깸)
 		if hs > 0:
 			hard_stars[i] = hs
+		for t in [2, 3]:   # v0.89: 어려움 2·3단계 (옛 파일에는 없다 = 안 깸)
+			var ts := clampi(int(cfg.get_value("hard_t%d" % t, str(i), 0)), 0, 3)
+			if ts > 0:
+				hard_tier_stars[t][i] = ts
+	if not _king_look_open(king_look):   # v0.90: 안 열린 겉모습이면 기본으로
+		king_look = 0
 	for i in Data.STAGES.size():
 		var st := clampi(int(cfg.get_value("stars", str(i), 0)), 0, 3)
 		if st == 0 and i < cleared:
@@ -781,6 +832,7 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "power_save", power_save)
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
+	cfg.set_value("settings", "king_look", king_look)
 	for i in endless_best:
 		cfg.set_value("endless", str(i), endless_best[i])
 	for i in stars:
@@ -788,6 +840,9 @@ func _save_progress() -> void:
 			cfg.set_value("stars", str(i), stars[i])
 	for i in hard_stars:
 		cfg.set_value("hard", str(i), hard_stars[i])
+	for t in [2, 3]:
+		for i in hard_tier_stars[t]:
+			cfg.set_value("hard_t%d" % t, str(i), hard_tier_stars[t][i])
 	for key in upgrades:
 		cfg.set_value("upgrades", key, upgrades[key])
 	cfg.save(SAVE_PATH)
@@ -945,17 +1000,23 @@ func _end_game(won: bool) -> void:
 	var r := {"won": won, "stars": -1, "notes": [], "news": "", "hint": ""}
 	var earned := 0
 	if won and hard:
-		var had := int(hard_stars.get(current_stage, 0))
+		var tier_stars := _hard_stars_for(hard_tier)   # v0.89: 단계마다 별을 따로 센다
+		var had := int(tier_stars.get(current_stage, 0))
 		var first_clear := had == 0
 		var got := _star_count()
-		earned = int(_gem_reward(current_stage, first_clear) * Data.HARD_GEM_MULT)
+		var world_was_done := _tier3_world_done(current_stage / Data.STAGES_PER_WORLD)
+		earned = int(_gem_reward(current_stage, first_clear) * _hard_gem_mult())
 		var star_gems := maxi(0, got - had) * Data.GEM_PER_STAR
-		hard_stars[current_stage] = maxi(got, had)
+		tier_stars[current_stage] = maxi(got, had)
 		earned += star_gems
-		r.title = "어려움 클리어!"
+		r.title = "%s 클리어!" % _hard_label()
 		r.stars = got
 		r.stats = "%s %d     %s %d" % [_img("kills", 34), kills, _img("hall", 36), hall_hp]
-		r.notes.append("어려움 x2")
+		r.notes.append("어려움 x%s" % _fmt_amount(_hard_gem_mult()))
+		if hard_tier == 3 and not world_was_done and _tier3_world_done(current_stage / Data.STAGES_PER_WORLD):
+			var look := _king_look_of_world(current_stage / Data.STAGES_PER_WORLD)   # v0.90: 3단계 보상 = 왕 겉모습
+			if look >= 0:
+				r.news = "새 왕 겉모습: %s (홈 화면 \"왕\"에서 고르기)" % KING_LOOKS[look].name
 		if first_clear:
 			r.notes.append("첫 클리어 x2")
 		if star_gems > 0:
@@ -994,7 +1055,7 @@ func _end_game(won: bool) -> void:
 		else:
 			r.news = "최고 기록 %d초" % best
 	else:
-		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (Data.HARD_GEM_MULT if hard else 1.0))
+		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (_hard_gem_mult() if hard else 1.0))
 		r.title = "마을 회관이 무너졌습니다"
 		r.stats = "%s %d초     %s %d" % [_img("time", 32), int(elapsed), _img("kills", 34), kills]
 	if houses_built > 0:
@@ -1009,7 +1070,7 @@ func _end_game(won: bool) -> void:
 	if test_mode:
 		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else ""))
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else "") + ((" tier=%d" % hard_tier) if hard and hard_tier > 1 else ""))
 		if test_perf and perf.frames > 0:
 			print("PERF %s frames=%d script_ms=%.3f script_max=%.2f frame_ms=%.3f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
 					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms, perf.frame_sum / maxi(1, perf.frame_n),
@@ -1020,7 +1081,7 @@ func _end_game(won: bool) -> void:
 	if music != null:
 		music.stop()   # 징글이 잘 들리게 음악을 끈다
 	(snd_win if won else snd_lose).play()
-	_build_end_overlay(r, won and has_next and not endless and (not hard or _hard_open(current_stage + 1)))
+	_build_end_overlay(r, won and has_next and not endless and (not hard or _hard_tier_open(current_stage + 1, hard_tier)))
 
 
 func _total_tower_levels() -> int:

@@ -1348,12 +1348,70 @@ func _decor_mesh(file: String, height: float) -> ArrayMesh:
 	return st.commit()
 
 
+## v0.90 왕 모형 하나 (겉모습 look = KING_LOOKS 번호). 판의 왕과 진열장(--gallery --kinglooks)이 같이 쓴다
+## 블록 왕(v0.88, 파란 옷·큰 금관·금 홀) 위에 겉모습의 망토 색과 관을 입힌다. 앞이 +z (이동 방향을 본다)
+func _king_model(look: int) -> Node3D:
+	var m := _block_character(ART_KING, KING_ART_SCALE)
+	_apply_king_look(m, KING_LOOKS[clampi(look, 0, KING_LOOKS.size() - 1)])
+	return m
+
+
+## 왕 겉모습을 입힌다 (v0.90 블록 왕): 망토 재질(KING_CAPE_MAT)을 look.cape 색으로, 머리의 금관 재질을 관 색으로 칠하고,
+## 관 모양이 spikes를 더 달면 머리 꼭대기에 금 블록 뾰족을 그만큼 세운다. 모형 파일은 그대로 (보기만)
+func _apply_king_look(model: Node3D, look: Dictionary) -> void:
+	var style: Dictionary = KING_CROWNS[look.crown]
+	var head := model.find_child("head", true, false) as Node3D
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var on_head := head != null and (m == head or head.is_ancestor_of(m))
+		for k in m.mesh.get_surface_count():
+			var src := m.get_active_material(k)
+			if not (src is StandardMaterial3D):
+				continue
+			var col: Variant = null
+			if src.resource_name == KING_CAPE_MAT:
+				col = look.cape
+			elif on_head and src.resource_name in KING_CROWN_MATS and style.color != null:
+				col = style.color
+			if col != null:
+				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				mat.albedo_color = col
+				m.set_surface_override_material(k, mat)
+	var extra := int(style.spikes)
+	if extra <= 0 or head == null:
+		return
+	# 큰 관: 머리 위 금관 둘레에 높은 블록 뾰족을 더 세운다 (머리 모형의 맨 위를 재서 얹는다)
+	var top := 0.0
+	var mid := Vector3.ZERO
+	for mi in [head] + head.find_children("*", "MeshInstance3D", true, false):
+		if mi is MeshInstance3D:
+			var box: AABB = (mi as MeshInstance3D).get_aabb()
+			box = (head.global_transform.affine_inverse() * (mi as Node3D).global_transform) * box if mi != head else box
+			top = maxf(top, box.end.y)
+			mid = box.get_center()
+	var crown := Node3D.new()
+	crown.name = "crown"
+	head.add_child(crown)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = style.color if style.color != null else Color(1.0, 0.76, 0.18)
+	mat.roughness = 0.6
+	for i in extra:
+		var x := (float(i) - (extra - 1) / 2.0) * 0.1
+		var h := KING_CROWN_SPIKE_H * (1.0 - absf(x) * 1.6)
+		var spike := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.07, h, 0.07)
+		spike.mesh = bm
+		spike.material_override = mat
+		spike.position = Vector3(mid.x + x, top + h * 0.5 - 0.04, mid.z + 0.12)
+		crown.add_child(spike)
+
+
 func _build_king() -> void:
 	king = Node3D.new()
 	king.position = _king_start(stage)
 	add_child(king)
-	# 왕 모형 (v0.88): 블록 왕(파란 옷, 보라 망토, 큰 금관, 금 홀). 앞이 +z (이동 방향을 본다)
-	king_model = _block_character(ART_KING, KING_ART_SCALE)
+	king_model = _king_model(king_look)   # v0.90: 블록 왕에 고른 겉모습(망토 색·관)
 	king.add_child(king_model)
 	_play_anim(king_model, "Idle")
 	# v0.71: 탑·회관 뒤에 가려도 왕이 보이게, 가려진 부분만 파란 그림자로 그린다 (엔진의 스텐실 X-Ray, 판정과 무관).
