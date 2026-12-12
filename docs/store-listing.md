@@ -5,7 +5,7 @@
 
 ## 한국어
 
-**앱 이름:** 코인 캐슬: 블록 왕국 디펜스
+**앱 이름:** (미정 — 후보 줍줍킹·짤랑왕국·코인캐슬 등, 주변 의견 듣는 중) : 블록 왕국 디펜스
 
 **짧은 설명:** 왕이 직접 뛰어다니며 코인을 줍고, 탑을 세워 마을을 지키는 블록 디펜스!
 
@@ -53,11 +53,11 @@ Enemies are marching on a tiny block kingdom, and this king doesn't hide behind 
 ## 개인정보처리방침 초안 (공개 웹 주소에 올려야 함)
 
 > **Coin Castle 개인정보처리방침** (시행일: 등록일)
-> Coin Castle(개발: Ames Room)은 이용자의 개인정보를 수집하지 않습니다.
+> Coin Castle(개발: AmesRoom)은 이용자의 개인정보를 수집하지 않습니다.
 > - 게임 진행 기록은 기기 안에만 저장되며, 개발자를 포함한 누구에게도 전송되지 않습니다.
 > - 인터넷 연결, 광고, 분석 도구, 계정 기능을 쓰지 않습니다.
 > - 앱을 지우면 저장된 진행 기록도 함께 지워집니다.
-> 문의: (준기님이 공개해도 되는 연락용 이메일)
+> 문의: amesroom.games@gmail.com
 
 ## Play Console 양식 답 초안
 
@@ -80,5 +80,5 @@ Enemies are marching on a tiny block kingdom, and this king doesn't hide behind 
 
 ## 확인할 것 (준기님)
 - 앱 이름 확정 여부. 가제를 그대로 쓸지 결정
-- 개인정보처리방침에 넣을 연락용 이메일
-- 개발자 이름을 "Ames Room"으로 할지
+- ~~연락용 이메일~~ → amesroom.games@gmail.com (2026-12-12 새로 만듦, 스토어엔 점 찍은 표기)
+- ~~개발자 이름~~ → AmesRoom (붙여쓰기, R 대문자, 개인 개발자 계정)
