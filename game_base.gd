@@ -233,6 +233,8 @@ const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 �
 const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
 const HOUSE_COSTS := [150, 250, 400]   # 울타리 안 집: 한 채씩 차례로 열린다 (최대 3채)
+const PLAY_LOG_PATH := "user://playlog.txt"   # 판 기록 (v0.96, 폰 안에만. 설정에서 복사)
+const PLAY_LOG_MAX := 400                    # 이보다 많으면 오래된 줄부터 지운다
 const LOSE_COIN_TIP := 1500             # 지고 끝났을 때 코인이 이만큼 넘게 남았으면 "탑을 더 지으라"는 한 줄을 붙인다 (v0.92)
 const HUD_RULES_BG := Color(0.62, 0.22, 0.10, 0.88)   # 어려움 조건 알약 바탕 (주황 갈색)
 const HOUSE_GEM_BONUS := 0.15          # 집 한 채마다 판 끝 보석 +15% (이기든 지든)
@@ -825,6 +827,7 @@ func _fmt_amount(v: float) -> String:
 # 위 파일(game_world·game_play·game_ui)이 main.gd의 함수를 부를 수 있게 이름만 적어 둔다. 몸통은 main.gd에 있다.
 @abstract func _version() -> String
 @abstract func _show_notice(text: String, seconds: float) -> void
+@abstract func _read_play_log() -> Array
 @abstract func _end_game(won: bool) -> void
 @abstract func _start_stage(index: int) -> void
 @abstract func _go_menu() -> void

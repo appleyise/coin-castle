@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.95 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.96 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -1066,6 +1066,8 @@ func _end_game(won: bool) -> void:
 		r.notes.append("%s %d +%d" % [_img("house", 24), houses_built, house_gems])
 	r.earned = earned
 	gems += earned
+	if not test_mode:
+		_append_play_log(won, earned)
 	if not won and not endless:
 		r.hint = _upgrade_hint()   # 받은 보석까지 더한 뒤에 고른다
 		if coins >= LOSE_COIN_TIP:   # v0.92: 코인을 못 쓰고 진 판 (준기님 5-5, 코인 10256 남김)
@@ -1107,3 +1109,40 @@ func _shot_now() -> void:
 	get_viewport().get_texture().get_image().save_png(test_shot_path)
 	print("SHOT saved ", test_shot_path)
 	get_tree().quit()
+
+
+# ───────────── 판 기록 (v0.96) ─────────────
+## 판이 끝날 때마다 한 줄씩 폰 안(user://playlog.txt)에 쌓는다. 인터넷으로 보내지 않는다.
+## 설정의 "판 기록 복사"로 전부 복사해서 카톡에 붙여 넣는다 (준기님: 결과 스샷을 매번 받기 번거롭다)
+func _append_play_log(won: bool, earned: int) -> void:
+	var mode := "보통"
+	if endless:
+		mode = "끝없음"
+	elif hard:
+		mode = "어려움%d" % hard_tier
+	var result := "끝없음" if endless else ("승" if won else "패")
+	var ups: Array = []
+	for key in Data.UPGRADES:
+		ups.append(str(int(upgrades.get(key, 0))))
+	var t := Time.get_datetime_dict_from_system()
+	var line := "%02d/%02d %02d:%02d %s %s %s %s 별%d 회관%d/%d %d초 처치%d 코인%d 보석+%d 집%d 탑%d 강화%s" % [
+			t.month, t.day, t.hour, t.minute, VERSION, _stage_id(current_stage), mode, result,
+			(_star_count() if won else 0), hall_hp, hall_max, int(elapsed), kills, coins, earned, houses_built,
+			towers.size(), "·".join(ups)]
+	var lines := _read_play_log()
+	lines.append(line)
+	if lines.size() > PLAY_LOG_MAX:
+		lines = lines.slice(lines.size() - PLAY_LOG_MAX)
+	var f := FileAccess.open(PLAY_LOG_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string("\n".join(lines) + "\n")
+
+
+func _read_play_log() -> Array:
+	var out: Array = []
+	if not FileAccess.file_exists(PLAY_LOG_PATH):
+		return out
+	for l in FileAccess.get_file_as_string(PLAY_LOG_PATH).split("\n", false):
+		out.append(l)
+	return out
+

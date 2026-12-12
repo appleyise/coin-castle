@@ -1093,6 +1093,16 @@ func _build_settings_page(box: VBoxContainer, back: Callable) -> void:
 	box.add_child(_gap(8))
 	box.add_child(_settings_row())
 	box.add_child(_gap(8))
+	# v0.96: 판 기록을 통째로 복사 (테스터가 카톡에 붙여 넣어 보낸다)
+	var n := _read_play_log().size()
+	var copy_btn := _make_button("판 기록 복사 (%d판)" % n, func() -> void: pass, false)
+	copy_btn.pressed.connect(func() -> void:
+		var lines := _read_play_log()
+		var head := "[Coin Castle 판 기록] %s · %d판\n날짜 버전 스테이지 모드 결과 별 회관 시간 처치 남은코인 보석 집 탑 강화(코인·체력·베기·이동·결제·기사·자석)\n" % [_version(), lines.size()]
+		DisplayServer.clipboard_set(head + "\n".join(lines))
+		copy_btn.text = "복사했어요! 카톡에 붙여 넣으세요")
+	box.add_child(copy_btn)
+	box.add_child(_gap(8))
 	box.add_child(_make_button("돌아가기", back, false))
 
 
