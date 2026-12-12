@@ -1,8 +1,4 @@
-"""앱 아이콘 렌더: python icon.py <variant> <out.png>
-확정(v0.93, 2026-12-12 준기님): A안 + 오른쪽 뒤 화살탑 + 낮은 카메라 + 구름
-  CLOUDS=1 CAMZ=0.95 TOWER=1 TGT=0.05,0.2,0.82 LENS=50   -> 512 아이콘(icon.png, art/icon/store_icon_512.png, icon_192)
-  같은 값에 LENS=33.3                                      -> 적응형 배경(art/icon/adaptive_bg_432.png): 폰이 가운데 72/108만 보여줘서 화각을 1.5배 넓게
-"""
+"""앱 아이콘 렌더: python icon.py <variant> <out.png> [transparent]"""
 import sys, os, math
 sys.path.insert(0, "/home/user/coin-castle/tools/blockart")
 import bpy
@@ -48,6 +44,23 @@ if var == "A":   # 왕 + 옆에 세운 큰 코인 + 바닥 코인 + 뒤 왼쪽 �
     for i, (x, y, z) in enumerate([(0.5, -0.55, 0.0), (0.5, -0.55, 0.085), (0.5, -0.55, 0.17), (-0.35, -0.5, 0), (0.98, -0.5, 0), (0.05, -0.72, 0)]):
         flat((x, y, z), 0.28, i * 41)
     target = Vector(tuple(float(v) for v in os.environ.get("TGT", "-0.05,0.3,0.78").split(","))); cam_loc = (0.75, -2.9, float(os.environ.get("CAMZ", 1.5))); lens = float(os.environ.get("LENS", 40))
+elif var == "F":   # 스토어 대표 그래픽 1024x500: 왼쪽에 왕·코인, 뒤에 회관·탑, 오른쪽은 제목 자리
+    put("hall", (-2.3, 3.2, 0), 25, 0.6)
+    put("tower_arrow", (-0.2, 3.6, 0), -15, 0.8)
+    put("tower_cannon", (2.6, 3.0, 0), -25, 0.8)
+    put("king", (-1.0, 0, 0), 18, 1.0)
+    put("coin", (-0.4, -0.05, 0), -25, 0.62)
+    for i, (x, y, z) in enumerate([(-0.65, -0.55, 0.0), (-0.65, -0.55, 0.085), (-1.5, -0.5, 0), (-0.15, -0.5, 0), (-1.1, -0.75, 0), (0.3, -0.2, 0), (0.7, -0.6, 0)]):
+        flat((x, y, z), 0.28, i * 41)
+    M.PAL["cloud"] = (0.97, 0.98, 1.0)
+    for cx, cy, cz, k in [(-2.6, 9, 3.9, 1.5), (0.9, 10, 4.3, 1.2), (3.6, 9, 3.6, 1.4), (5.6, 11, 4.6, 1.0)]:
+        m = M.Model("cloud")
+        for dx, dz, w, h in [(0, 0, 1.3, 0.30), (-0.2, 0.2, 0.55, 0.3), (0.25, 0.14, 0.5, 0.28)]:
+            m.box((w * k, 0.35 * k, h * k), (cx + dx * k, cy - abs(dz) * 0.3 * k, cz + dz * k), "cloud", bevel=0.05)
+        ob = m.build()
+        for o in [ob] + list(ob.children_recursive):
+            o.visible_shadow = False
+    target = Vector((0.3, 0.6, 0.95)); cam_loc = (0.6, -3.6, 1.05); lens = 30
 else:            # 왕 얼굴 가까이 + 큰 코인을 들고
     put("king", (0, 0, 0), 12, 1.0)
     put("coin", (0.5, -0.1, 0.05), -25, 0.7)
@@ -58,6 +71,6 @@ cam = bpy.data.cameras.new("c"); cam.lens = lens
 co = bpy.data.objects.new("c", cam); co.location = cam_loc
 co.rotation_euler = (target - Vector(co.location)).to_track_quat("-Z", "Y").to_euler()
 sc.collection.objects.link(co); sc.camera = co
-sc.render.resolution_x = sc.render.resolution_y = 1024
+sc.render.resolution_x = int(os.environ.get("RX", 1024)); sc.render.resolution_y = int(os.environ.get("RY", 1024))
 sc.render.filepath = out
 bpy.ops.render.render(write_still=True)
