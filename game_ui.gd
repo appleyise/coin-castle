@@ -107,6 +107,22 @@ func _build_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	add_child(hud_layer)
 
+	# 회관이 맞으면 화면 가장자리가 빨갛게 번쩍인다 (v0.95). 맨 먼저 넣어 다른 UI 뒤에 깔린다
+	hall_vignette = ColorRect.new()
+	hall_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hall_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vm := ShaderMaterial.new()
+	vm.shader = _shader("""shader_type canvas_item;
+uniform float a = 0.0;
+void fragment() {
+	vec2 d = abs(UV - 0.5) * 2.0;
+	float e = max(d.x, d.y);
+	COLOR = vec4(0.95, 0.08, 0.05, smoothstep(0.72, 1.0, e) * 0.75 * a);
+}""")
+	hall_vignette.material = vm
+	hall_vignette.visible = false
+	hud_layer.add_child(hall_vignette)
+
 	# 왼쪽 위: 반투명 어두운 알약 안에 큰 줄(스테이지·회관·시간) + 작은 줄(적 체력, 산 것만 공격력·공속). 어두운 맵에서도 읽히게 (v0.33, v0.50 알약)
 	# v0.89 (준기님 "숫자가 너무 많다"): 글자를 키우고(30→40, 20→28), 처치 수는 뺐다(결과 화면에 있다). 공격력·공속은 0이면 안 보인다
 	var info_box := PanelContainer.new()
@@ -153,8 +169,7 @@ func _build_hud() -> void:
 	lbl_coins.pivot_offset = Vector2(220, 38)
 	hud_layer.add_child(lbl_coins)
 
-	# 코인 숫자 아래: 배속(x1/x2), 일시정지
-	btn_speed = _hud_button("x1", _toggle_speed, Vector2(-196, 108))
+	# 코인 숫자 아래: 일시정지 (v0.95 배속 버튼은 뺐다. 준기님: 자동 전투가 아니라 필요 없다)
 	var pause := _hud_button("", _pause_game, Vector2(-100, 108))
 	pause.icon = _icon("pause")
 	pause.expand_icon = true
@@ -190,11 +205,6 @@ func _hud_button(text: String, on_press: Callable, offset: Vector2) -> Button:
 	b.pressed.connect(on_press)
 	hud_layer.add_child(b)
 	return b
-
-
-func _toggle_speed() -> void:
-	Engine.time_scale = 1.0 if Engine.time_scale > 1.0 else 2.0
-	btn_speed.text = "x%d" % int(Engine.time_scale)
 
 
 func _pause_game() -> void:

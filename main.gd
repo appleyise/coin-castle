@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.94 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.95 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -12,7 +12,7 @@ func _version() -> String:
 
 func _ready() -> void:
 	randomize()
-	Engine.time_scale = 1.0   # 배속은 판마다 x1에서 시작
+	Engine.time_scale = 1.0   # 옛 배속 버튼(v0.95에 뺌)이 남긴 값이 없게
 	# 글꼴 (v0.34): 주아. ★☆◆●▶◀ 같은 기호는 주아에 없을 수 있어 기기 글꼴로 채운다 (fallbacks)
 	var sys := SystemFont.new()
 	sys.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "sans-serif"])
@@ -124,6 +124,7 @@ func _ready() -> void:
 		# 테스트용: 화면 안(왕 옆)과 화면 밖(적이 나오는 곳)에 아이템을 하나씩 떨구고, 회관 체력을 깎아둔다
 		_drop_pickup(king.position + Vector3(3, 0, -4), "hourglass")
 		_drop_pickup(lanes[0].pts[0], "torch")
+		_drop_pickup(king.position + Vector3(-2, 0, -5), "magnet")
 		hall_hp = int(hall_max * 0.6)
 		for k in house_spots.size():   # 집도 미리 다 지어둔다
 			_build_house(house_spots[k])
@@ -951,6 +952,7 @@ func _process(delta: float) -> void:
 	_update_knights(delta)
 	_update_healers(delta)
 	_update_pickups(delta)
+	_update_hall_alert(delta)
 	_update_coins(delta)
 	_update_plots(delta)
 	_update_dusk()

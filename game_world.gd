@@ -34,7 +34,7 @@ func _build_lanes() -> void:
 		lanes.append({
 			"pts": pts, "len": lens, "rights": rights, "yaws": yaws, "total": total,
 			"open_at": float(src.open_at), "mult": float(src.mult),
-			"timer": 0.0, "announced": false, "rows": 0, "warn": null,
+			"timer": 0.0, "announced": false, "rows": 0, "warn": null, "danger": null, "idx": lanes.size(),
 		})
 	for def in stage.plots:
 		lo.x = minf(lo.x, float(def[0]))
@@ -162,6 +162,7 @@ func _start_music(file: String) -> void:
 
 
 func _build_sounds() -> void:
+	snd_alarm = _make_player(_make_alarm(), -12.0, 1)
 	snd_coin = _sfx_player("coin")
 	snd_tick = _sfx_player("tick")
 	snd_boom = _sfx_player("boom")
@@ -170,6 +171,31 @@ func _build_sounds() -> void:
 	snd_shoot = _sfx_player("shoot")
 	snd_win = _sfx_player("win")
 	snd_lose = _sfx_player("lose")
+
+
+## 회관 경보음 (v0.95): '삐-삐' 두 번, 낮은 음→높은 음. 맑은 사각파라 다른 효과음 사이에서도 들린다
+func _make_alarm() -> AudioStreamWAV:
+	var rate := 22050
+	var beep := 0.11
+	var gap := 0.05
+	var n := int(rate * (beep * 2.0 + gap))
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / float(rate)
+		var s := 0.0
+		var local := t if t < beep else t - beep - gap
+		if local >= 0.0 and local < beep:
+			var freq := 740.0 if t < beep else 988.0
+			var env := minf(1.0, minf(local, beep - local) * 80.0)
+			s = (1.0 if sin(TAU * freq * local) >= 0.0 else -1.0) * env * 0.6
+		data.encode_s16(i * 2, int(s * 12000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	return wav
 
 
 # ───────────── 세상 만들기 (시작할 때 한 번) ─────────────
@@ -1070,7 +1096,7 @@ func _warm_list(all: bool) -> Array:
 		var kn := _knight_model()
 		_play_anim(kn, "Idle")
 		return kn)
-	for kind in ["hourglass", "torch"]:   # 보스 아이템
+	for kind in ["hourglass", "torch", "magnet"]:   # 보스 아이템
 		items.append(func() -> Node: return _pickup_node(kind))
 	for hidden in [torch_ring, king_slash]:   # 평소 숨겨 둔 것: 횃불 불 고리, 왕이 베는 섬광
 		items.append(func() -> Node:

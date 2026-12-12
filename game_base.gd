@@ -156,12 +156,19 @@ const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 �
 const COIN_PICKUP_RANGE := 0.8
 const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인이 사라진다
 
-# 보스가 떨구는 아이템 (둘 중 하나가 랜덤으로 나온다)
+# 보스가 떨구는 아이템 (셋 중 하나가 랜덤으로 나온다. v0.95 자석 추가)
 const PICKUP_RANGE := 1.3          # 아이템을 줍는 거리
 const HOURGLASS_SECONDS := 3.5     # 모래시계: 화면의 모든 적이 멈춰 있는 시간
 const TORCH_SECONDS := 9.0         # 횃불: 왕 주변에 불 오라가 도는 시간
 const TORCH_RADIUS := 3.2          # 불 오라 반지름
 const TORCH_TICK := 0.4            # 불 오라 피해 간격. 피해 = 지금 쫄몹 체력 (쫄몹은 한 방)
+const MAGNET_SECONDS := 4.0        # 자석: 이 시간 동안 맵의 모든 코인이 왕에게 끌려온다 (v0.95)
+const PICKUP_FLOAT := 2.2          # 아이템이 떠 있는 높이(m). 바닥에 두면 탑·나무에 가려서 공중에 띄운다 (v0.95, 준기님)
+
+# 회관 위험 알림 (v0.95, 준기님: 반대 길에서 오는 적을 놓쳐 회관이 많이 깎였다)
+const HALL_DANGER_DIST := 12.0     # 적이 회관까지 이 거리(m) 안이고 화면 밖이면 빨간 화살표로 가리킨다
+const HALL_DANGER_COLOR := Color(1.0, 0.15, 0.15)
+const HALL_ALARM_GAP := 1.0        # 회관 맞는 경보음 최소 간격(초)
 
 # 기사 (보석 강화로 늘어난다. 왕을 따라다니며 근처 적을 친다)
 const KNIGHT_INTERVAL := 1.1       # 기사 한 명의 공격 간격. 피해 = 지금 쫄몹 체력, 한 번에 한 마리
@@ -534,7 +541,12 @@ var king_ring: MeshInstance3D  # 왕 발밑의 공격 범위 표시
 var king_slash: MeshInstance3D  # 왕이 벨 때 번쩍이는 금빛 반원 (v0.59)
 var king_slash_t := -1.0         # 반원 섬광 진행(0~1), 음수 = 안 보임
 var pay_mult := 1.0            # 칸 결제 속도 배수 (강화)
-var pickups: Array = []        # 보스가 떨군 아이템 {node, age, kind} kind = "hourglass" / "torch"
+var pickups: Array = []        # 보스가 떨군 아이템 {node, age, kind} kind = "hourglass" / "torch" / "magnet"
+var magnet_left := 0.0         # 자석: 코인을 전부 끌어오는 남은 시간 (v0.95)
+var hall_flash := 0.0          # 회관이 맞으면 1, 화면 가장자리 빨간 번쩍임이 줄어든다 (v0.95)
+var hall_alarm_cd := 0.0
+var hall_vignette: ColorRect   # 화면 가장자리 빨간 테두리
+var snd_alarm: AudioStreamPlayer   # 회관 맞는 경보음 (수식으로 만든 소리)
 var freeze_left := 0.0         # 모래시계: 적이 멈춰 있는 남은 시간
 var torch_left := 0.0          # 횃불: 불 오라 남은 시간
 var torch_tick := 0.0
@@ -688,7 +700,6 @@ var tut_start := Vector3.ZERO      # 안내를 시작할 때 왕이 있던 자�
 var tut_label: Label
 var tut_arrow: Polygon2D           # 지을 칸을 가리키는 화살표 (보스 아이템 화살표와 같은 것)
 var tut_finger: Panel              # 끄는 손가락 흉내 (좌우로 움직이는 동그라미)
-var btn_speed: Button           # 판 안의 배속 버튼 (x1 / x2)
 var hud_last: Array = []          # 지난번 HUD에 쓴 숫자들 (바뀔 때만 다시 쓰려고, v0.52)
 var hud_img := {}                 # HUD 아이콘 글 ([img]...) 한 번 만들어 둔다
 var perf := {"frames": 0, "sum_ms": 0.0, "max_ms": 0.0, "frame_sum": 0.0, "frame_n": 0, "last": 0, "enemies": 0, "coins": 0, "draws": 0, "nodes": 0}   # --perf 측정값

@@ -430,8 +430,9 @@ func _kill_enemy(idx: int, hit_from: Vector3) -> void:
 		_spawn_flash(p, 5.0, Color(1.0, 0.5, 0.1, 0.9), false)
 		_spawn_debris(p, 24, mesh_debris)
 		shake = maxf(shake, 0.35)
-		var kind := "hourglass" if randf() < 0.5 else "torch"
-		_show_notice("보스 처치! %s을 주우세요" % ("모래시계" if kind == "hourglass" else "횃불"), 1.5)
+		var roll := randf()
+		var kind := "hourglass" if roll < 1.0 / 3.0 else ("torch" if roll < 2.0 / 3.0 else "magnet")
+		_show_notice("보스 처치! %s 주우세요" % {"hourglass": "모래시계를", "torch": "횃불을", "magnet": "자석을"}[kind], 1.5)
 		_drop_pickup(p, kind)
 	for k in coin_count:
 		_drop_coin(p)
@@ -457,6 +458,10 @@ func _kill_enemy(idx: int, hit_from: Vector3) -> void:
 func _hit_hall(dmg: int) -> void:
 	hall_hp -= dmg
 	shake = maxf(shake, 0.08 if dmg == 1 else 0.4)
+	hall_flash = 1.0
+	if hall_alarm_cd <= 0.0 and snd_alarm != null:
+		hall_alarm_cd = HALL_ALARM_GAP
+		snd_alarm.play()
 	if hall_hp <= 0 and playing:
 		hall_hp = 0
 		_end_game(false)
@@ -528,11 +533,11 @@ func _coin_tier(value: int) -> int:
 
 
 # ───────────── 보스 아이템 (모래시계·횃불) ─────────────
-## 보스가 죽은 자리에 아이템을 떨군다. kind = "hourglass"(적 전체 정지) / "torch"(왕 주변 불 오라)
+## 보스가 죽은 자리에 아이템을 떨군다. kind = "hourglass"(적 전체 정지) / "torch"(왕 주변 불 오라) / "magnet"(코인 전부 끌어오기)
 func _drop_pickup(pos: Vector3, kind: String) -> void:
 	var node := _pickup_node(kind)
 	add_child(node)
-	node.position = Vector3(clampf(pos.x, bounds_min.x, bounds_max.x), 1.0, clampf(pos.z, bounds_min.z, bounds_max.z))
+	node.position = Vector3(clampf(pos.x, bounds_min.x, bounds_max.x), PICKUP_FLOAT, clampf(pos.z, bounds_min.z, bounds_max.z))
 	node.scale = Vector3.ONE * 1.4
 	pickups.append({"node": node, "age": 0.0, "kind": kind, "arrow": _make_pickup_arrow(node.get_meta("glow"))})
 
@@ -554,6 +559,17 @@ func _pickup_node(kind: String) -> MeshInstance3D:
 			[_box(0.05, 0.80, 0.05), Vector3(-0.30, 0.40, 0), wood],
 		])
 		glow_color = Color(0.6, 0.85, 1.0, 0.7)
+	elif kind == "magnet":
+		var red := Color(0.90, 0.15, 0.15)
+		var tip := Color(0.92, 0.92, 0.95)
+		node.mesh = _compose([   # 자석: 빨간 말굽(아래 둥근 다리 + 두 기둥) + 흰 끝
+			[_box(0.70, 0.20, 0.22), Vector3(0, 0.10, 0), red],
+			[_box(0.20, 0.55, 0.22), Vector3(-0.25, 0.47, 0), red],
+			[_box(0.20, 0.55, 0.22), Vector3(0.25, 0.47, 0), red],
+			[_box(0.20, 0.18, 0.22), Vector3(-0.25, 0.83, 0), tip],
+			[_box(0.20, 0.18, 0.22), Vector3(0.25, 0.83, 0), tip],
+		])
+		glow_color = Color(0.85, 0.45, 1.0, 0.7)
 	else:
 		node.mesh = _compose([   # 횃불: 나무 자루 + 천 감은 머리 + 불꽃
 			[_cyl(0.06, 0.08, 0.80, 8), Vector3(0, 0.20, 0), Color(0.45, 0.30, 0.18)],
@@ -563,6 +579,28 @@ func _pickup_node(kind: String) -> MeshInstance3D:
 		])
 		glow_color = Color(1.0, 0.55, 0.15, 0.7)
 	node.set_meta("glow", glow_color)
+	# 바닥 받침(v0.95): 아이템은 공중에 뜨고, 빛 고리와 빛기둥은 바닥에 남는다. 높이는 _update_pickups가 맞춘다
+	var base := Node3D.new()
+	base.name = "Base"
+	node.add_child(base)
+	var beam := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.18
+	bm.bottom_radius = 0.30
+	bm.height = PICKUP_FLOAT / 1.4
+	bm.radial_segments = 10
+	bm.cap_top = false
+	bm.cap_bottom = false
+	beam.mesh = bm
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam_mat.albedo_color = Color(glow_color, 0.28)
+	beam.material_override = beam_mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = Vector3(0, bm.height * 0.5, 0)
+	base.add_child(beam)
 	# 바닥의 빛 고리: 멀리서도 보이게
 	var glow := MeshInstance3D.new()
 	var tor := TorusMesh.new()
@@ -574,9 +612,10 @@ func _pickup_node(kind: String) -> MeshInstance3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = glow_color
 	glow.material_override = m
-	glow.position = Vector3(0, -0.68, 0)
+	glow.position = Vector3(0, 0.03, 0)
 	glow.scale = Vector3(1, 0.08, 1)
-	node.add_child(glow)
+	base.add_child(glow)
+	base.position.y = (0.02 - PICKUP_FLOAT) / 1.4   # 장면 크기 1.4배로 넣으므로 나눈다
 	return node
 
 
@@ -631,7 +670,11 @@ func _update_pickups(delta: float) -> void:
 		var node: Node3D = g.node
 		g.age += delta
 		node.rotation.y += delta * 2.5
-		node.position.y = 1.0 + 0.2 * sin(g.age * 4.0)
+		node.position.y = PICKUP_FLOAT + 0.2 * sin(g.age * 4.0)
+		var base := node.get_node_or_null("Base") as Node3D
+		if base != null:   # 받침은 바닥에 붙어 있고 돌지 않게
+			base.position.y = (0.02 - node.position.y) / node.scale.y
+			base.rotation.y = -node.rotation.y
 		var flat := Vector3(node.position.x - king.position.x, 0, node.position.z - king.position.z)
 		if g.arrow != null:
 			_place_pickup_arrow(g.arrow, node.position, g.age)
@@ -644,6 +687,10 @@ func _update_pickups(delta: float) -> void:
 				freeze_left = HOURGLASS_SECONDS
 				_spawn_flash(king.position + Vector3(0, 0.3, 0), 8.0, Color(0.6, 0.85, 1.0, 0.6), true)
 				_show_notice("모래시계! 적이 %d초 동안 멈춥니다" % int(HOURGLASS_SECONDS), 1.2)
+			elif g.kind == "magnet":
+				magnet_left = MAGNET_SECONDS
+				_spawn_flash(king.position + Vector3(0, 0.3, 0), 10.0, Color(0.85, 0.45, 1.0, 0.6), true)
+				_show_notice("자석! 맵의 코인이 전부 끌려옵니다", 1.2)
 			else:
 				torch_left = TORCH_SECONDS
 				torch_tick = 0.0
@@ -653,6 +700,8 @@ func _update_pickups(delta: float) -> void:
 			_play(snd_build)
 	if freeze_left > 0.0:
 		freeze_left -= delta
+	if magnet_left > 0.0:
+		magnet_left -= delta
 	torch_ring.visible = torch_left > 0.0
 	if torch_left > 0.0:
 		torch_left -= delta
@@ -781,7 +830,7 @@ func _update_coins(delta: float) -> void:
 				coin_list.remove_at(i)
 				_gain_coins(int(c.value), true)
 				continue
-			elif d < coin_pull_range or c.get("pull", false):
+			elif d < coin_pull_range or magnet_left > 0.0 or c.get("pull", false):
 				# v0.94: 한 번 끌려오기 시작한 코인은 왕이 멀어져도 끝까지 따라온다 (준기님: 따라오다 땅에 떨어지는 게 이상).
 				# 왕보다 빨라야 따라잡으므로 왕 속도의 1.6배 이상, 오래 끌릴수록 더 빨라진다
 				c.landed = true
@@ -1854,3 +1903,47 @@ func _build_house(pos: Vector3) -> void:
 	if houses_built < house_spots.size():
 		_make_plot(house_spots[houses_built], HOUSE_COSTS[houses_built], "house", "", null)
 
+
+# ───────────── 회관 위험 알림 (v0.95) ─────────────
+## 회관이 맞으면 화면 가장자리가 빨갛게 번쩍이고 경보음이 울린다(_hit_hall).
+## 회관 가까이 온 적이 화면 밖에 있으면, 길마다 맨 앞 적을 빨간 화살표로 가리킨다 (준기님: 반대 길 적을 놓쳤다)
+func _update_hall_alert(delta: float) -> void:
+	hall_alarm_cd -= delta
+	hall_flash = maxf(0.0, hall_flash - delta * 1.6)
+	if hall_vignette != null:
+		hall_vignette.visible = hall_flash > 0.0
+		if hall_flash > 0.0:
+			(hall_vignette.material as ShaderMaterial).set_shader_parameter("a", hall_flash)
+	if hud_layer == null:
+		return
+	var front: Dictionary = {}   # 길 -> [회관까지 남은 거리, 자리]
+	for e in enemies:
+		var lane: Dictionary = e.lane
+		var rem: float = lane.total - e.dist
+		if rem < HALL_DANGER_DIST:
+			var key: int = lane.idx
+			if not front.has(key) or rem < float(front[key][0]):
+				front[key] = [rem, e.pos]
+	for li in lanes.size():
+		var lane: Dictionary = lanes[li]
+		var show := front.has(li) and not _on_screen(front[li][1])
+		if show and lane.danger == null:
+			lane.danger = _make_pickup_arrow(HALL_DANGER_COLOR)
+		if lane.danger == null:
+			continue
+		var arrow: Polygon2D = lane.danger
+		if not show:
+			arrow.queue_free()
+			lane.danger = null
+			continue
+		_place_pickup_arrow(arrow, front[li][1], elapsed)
+		arrow.scale = Vector2.ONE * (1.35 + 0.25 * sin(elapsed * 14.0))
+
+
+## 화면 안에 보이는 자리인가 (위쪽 글자 줄·가장자리 여백은 밖으로 친다)
+func _on_screen(world: Vector3) -> bool:
+	if cam.is_position_behind(world):
+		return false
+	var vp := get_viewport().get_visible_rect().size
+	var sp := cam.unproject_position(world)
+	return sp.x > ARROW_EDGE and sp.x < vp.x - ARROW_EDGE and sp.y > 120.0 and sp.y < vp.y - ARROW_EDGE
