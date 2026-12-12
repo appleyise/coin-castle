@@ -15,7 +15,7 @@ CLAUDE.md 방침: 수익(광고·결제)·스토어 등록은 준기님 확인 �
 | 등록 정보 | 앱 이름 30자, 짧은 설명 80자, 자세한 설명 4000자 | |
 | 정책 양식 | 개인정보처리방침 URL(공개 웹 주소), 데이터 보안 양식, 콘텐츠 등급 설문, 대상 연령, 광고 포함 여부 | |
 
-지금 프로젝트 상태: `export_presets.cfg`는 대상 SDK 36·arm64·세로 고정·패키지 `com.appleyise.coincastle`. **Gradle 빌드 꺼짐(APK만 나옴), 서명은 디버그 키.**
+지금 프로젝트 상태: `export_presets.cfg`는 대상 SDK 36·arm64·세로 고정·패키지 `com.amesroom.coincastle`(v0.95, 준기님 결정). APK는 디버그 키, AAB는 "Android AAB" 설정 + tools/build_aab.sh.
 
 ## 2. 누가 무엇을 하나
 
