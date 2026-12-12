@@ -1,4 +1,8 @@
-"""앱 아이콘 렌더: python icon.py <variant> <out.png> [transparent]"""
+"""앱 아이콘 렌더: python icon.py <variant> <out.png>
+확정(v0.93, 2026-12-12 준기님): A안 + 오른쪽 뒤 화살탑 + 낮은 카메라 + 구름
+  CLOUDS=1 CAMZ=0.95 TOWER=1 TGT=0.05,0.2,0.82 LENS=50   -> 512 아이콘(icon.png, art/icon/store_icon_512.png, icon_192)
+  같은 값에 LENS=33.3                                      -> 적응형 배경(art/icon/adaptive_bg_432.png): 폰이 가운데 72/108만 보여줘서 화각을 1.5배 넓게
+"""
 import sys, os, math
 sys.path.insert(0, "/home/user/coin-castle/tools/blockart")
 import bpy
@@ -24,13 +28,26 @@ if not trans:
     M.Model("g").box((40, 40, 0.3), (0, 10, -0.15), "grass_g", bevel=0).build()
 def flat(loc, s=0.28, rz=0):
     c = put("coin", loc, rz, s); c.rotation_euler = (math.radians(90), 0, math.radians(rz)); return c
-if var == "A":   # 왕 + 옆에 세운 큰 코인 + 바닥 코인 + 뒤에 탑
-    put("hall", (-0.2, 2.6, 0), 20, 0.55)
-    put("king", (-0.05, 0, 0), 12, 1.0)
-    put("coin", (0.62, -0.05, 0), -25, 0.62)
-    for i, (x, y, z) in enumerate([(0.35, -0.55, 0.0), (0.35, -0.55, 0.085), (0.35, -0.55, 0.17), (-0.5, -0.5, 0), (0.85, -0.5, 0), (-0.15, -0.75, 0)]):
-        flat((x, y, z + 0.0), 0.28, i * 41)
-    target = Vector((0.05, 0.1, 0.62)); cam_loc = (0.9, -3.4, 1.55); lens = 45
+if var == "A":   # 왕 + 옆에 세운 큰 코인 + 바닥 코인 + 뒤 왼쪽 회관
+    put("hall", (-1.25, 2.0, 0), 25, 0.55)
+    if os.environ.get("CLOUDS") == "1":   # 블록 구름 (아이콘에만)
+        M.PAL["cloud"] = (0.97, 0.98, 1.0)
+        def cloud(cx, cy, cz, k):
+            m = M.Model("cloud")
+            for dx, dz, w, h in [(0, 0, 1.3, 0.30), (-0.2, 0.2, 0.55, 0.3), (0.25, 0.14, 0.5, 0.28)]:
+                m.box((w * k, 0.35 * k, h * k), (cx + dx * k, cy - abs(dz) * 0.3 * k, cz + dz * k), "cloud", bevel=0.05)
+            ob = m.build()
+            for o in [ob] + list(ob.children_recursive):
+                o.visible_shadow = False
+        for c in [(-1.9, 6.0, 3.05, 1.3), (1.6, 6.5, 3.35, 1.1), (-0.2, 7.0, 3.6, 0.8)]:
+            cloud(*c)
+    if os.environ.get("TOWER") == "1":
+        put("tower_arrow", (0.95, 2.3, 0), -20, 0.85)
+    put("king", (0.15, 0, 0), 10, 1.0)
+    put("coin", (0.78, -0.05, 0), -25, 0.62)
+    for i, (x, y, z) in enumerate([(0.5, -0.55, 0.0), (0.5, -0.55, 0.085), (0.5, -0.55, 0.17), (-0.35, -0.5, 0), (0.98, -0.5, 0), (0.05, -0.72, 0)]):
+        flat((x, y, z), 0.28, i * 41)
+    target = Vector(tuple(float(v) for v in os.environ.get("TGT", "-0.05,0.3,0.78").split(","))); cam_loc = (0.75, -2.9, float(os.environ.get("CAMZ", 1.5))); lens = float(os.environ.get("LENS", 40))
 else:            # 왕 얼굴 가까이 + 큰 코인을 들고
     put("king", (0, 0, 0), 12, 1.0)
     put("coin", (0.5, -0.1, 0.05), -25, 0.7)
