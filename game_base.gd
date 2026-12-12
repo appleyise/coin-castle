@@ -151,6 +151,7 @@ const BOSS_COINS := 30
 const PLOT_MAX_FROM_PATH := 4.6   # 탑 칸은 길 중심에서 이 거리 안에 둔다 (v0.45, 배치 검사가 본다. 멀면 탑이 길 끝만 겨우 닿는다)
 const KING_START_CLEAR := 3.0     # 왕 시작 자리는 모든 칸(탑·별·공속·집)에서 이만큼 떨어진다 (배치 검사가 본다)
 const KING_START_OFFSET := Vector3(-4, 0, 3.5)   # 왕 시작 자리 = 길 끝에서 이만큼, 회관 왼쪽 옆 (v0.57, 모든 판 같은 자리. 회관 바로 앞은 지붕에 가리고 1-1~1-4 첫 탑 칸과 겹친다)
+const COIN_PULL_SPEED := 10.0      # 끌려오는 코인의 처음 빠르기(m/s). 왕이 더 빠르면 왕 속도 x1.6 (v0.94)
 const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 끌려온다 (직접 걸어가서 먹는다). 강화 전 값, 실제로는 coin_pull_range
 const COIN_PICKUP_RANGE := 0.8
 const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인이 사라진다
@@ -226,6 +227,7 @@ const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 �
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
 const HOUSE_COSTS := [150, 250, 400]   # 울타리 안 집: 한 채씩 차례로 열린다 (최대 3채)
 const LOSE_COIN_TIP := 1500             # 지고 끝났을 때 코인이 이만큼 넘게 남았으면 "탑을 더 지으라"는 한 줄을 붙인다 (v0.92)
+const HUD_RULES_BG := Color(0.62, 0.22, 0.10, 0.88)   # 어려움 조건 알약 바탕 (주황 갈색)
 const HOUSE_GEM_BONUS := 0.15          # 집 한 채마다 판 끝 보석 +15% (이기든 지든)
 const ENDLESS_BOSS_GAP := 35.0         # 끝없는 판: 적힌 보스가 다 나온 뒤에는 이 간격으로 길을 돌아가며 보스가 나온다
 const ENDLESS_GEM_CAP := 1.5           # 끝없는 판 보석: 진 판과 같은 식(버틴 시간 비율)인데 비율을 이 값까지만 쳐준다
@@ -673,6 +675,7 @@ var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다:
 var hud_layer: CanvasLayer
 var lbl_coins: RichTextLabel     # 오른쪽 위 코인 (v0.48: 아이콘을 글 안에 넣으려고 RichTextLabel)
 var lbl_info: RichTextLabel
+var lbl_rules: RichTextLabel     # v0.94: 어려움 판 조건을 왼쪽 위 알약 아래에 판 내내 보여 준다 (준기님 "조건을 제대로 못 읽었다")
 var lbl_info_sub: RichTextLabel   # 왼쪽 위 두 번째 줄 (작은 글씨: 탑 +n, 공속, 처치, 적 체력. v0.48부터 아이콘 + 숫자)
 var lbl_center: Label
 var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자

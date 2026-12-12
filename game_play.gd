@@ -781,10 +781,15 @@ func _update_coins(delta: float) -> void:
 				coin_list.remove_at(i)
 				_gain_coins(int(c.value), true)
 				continue
-			elif d < coin_pull_range:
+			elif d < coin_pull_range or c.get("pull", false):
+				# v0.94: 한 번 끌려오기 시작한 코인은 왕이 멀어져도 끝까지 따라온다 (준기님: 따라오다 땅에 떨어지는 게 이상).
+				# 왕보다 빨라야 따라잡으므로 왕 속도의 1.6배 이상, 오래 끌릴수록 더 빨라진다
 				c.landed = true
+				c.pull = true
 				pulled = true
-				pos = pos.move_toward(target, 10.0 * delta)
+				var pt: float = c.get("pull_t", 0.0) + delta
+				c.pull_t = pt
+				pos = pos.move_toward(target, maxf(COIN_PULL_SPEED, king_speed * 1.6) * (1.0 + pt) * delta)
 				c.pos = pos
 		if c.landed and not pulled:
 			# 무더기: 바닥을 PILE_CELL 크기 칸으로 나눠, 같은 칸에 놓인 코인은 눕혀서 위로 쌓아 그린다.

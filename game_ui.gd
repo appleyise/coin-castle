@@ -111,9 +111,13 @@ func _build_hud() -> void:
 	# v0.89 (준기님 "숫자가 너무 많다"): 글자를 키우고(30→40, 20→28), 처치 수는 뺐다(결과 화면에 있다). 공격력·공속은 0이면 안 보인다
 	var info_box := PanelContainer.new()
 	info_box.add_theme_stylebox_override("panel", _round_box(HUD_PILL, 26, 18))
-	info_box.position = Vector2(16, 16)
 	info_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_layer.add_child(info_box)
+	var top_col := VBoxContainer.new()   # 알약 + (어려움 판이면) 조건 알약을 위아래로
+	top_col.position = Vector2(16, 16)
+	top_col.add_theme_constant_override("separation", 8)
+	top_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_layer.add_child(top_col)
+	top_col.add_child(info_box)
 	var info_col := VBoxContainer.new()
 	info_col.add_theme_constant_override("separation", 0)
 	info_box.add_child(info_col)
@@ -121,6 +125,20 @@ func _build_hud() -> void:
 	info_col.add_child(lbl_info)
 	lbl_info_sub = _make_rich(28, Color(0.85, 0.85, 0.85))
 	info_col.add_child(lbl_info_sub)
+	# v0.94: 어려움 판 조건 (한 줄에 하나씩). 판 시작에 두근거리고, 탑 수 제한을 다 채우면 그 줄이 빨개진다
+	if hard and not rules.is_empty():
+		var rules_box := PanelContainer.new()
+		rules_box.add_theme_stylebox_override("panel", _round_box(HUD_RULES_BG, 20, 14))
+		rules_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rules_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		top_col.add_child(rules_box)
+		lbl_rules = _make_rich(26, Color(1, 0.95, 0.85))
+		rules_box.add_child(lbl_rules)
+		lbl_rules.text = _rules_lines(false)
+		rules_box.pivot_offset = Vector2(20, 20)
+		var tw := rules_box.create_tween().set_loops(3)
+		tw.tween_property(rules_box, "scale", Vector2.ONE * 1.12, 0.35)
+		tw.tween_property(rules_box, "scale", Vector2.ONE, 0.35)
 
 	# 오른쪽 위: 코인 수 (화면에서 가장 큰 글자, 홈 화면 보석 알약과 같은 받침)
 	lbl_coins = _make_rich(50, Color(1.0, 0.86, 0.25))
@@ -917,7 +935,7 @@ func _update_hud() -> void:
 		for k in [["coin", 44], ["hall", 50], ["time", 36], ["attack", 30], ["rate", 30], ["enemy_hp", 30], [HUD_TOWER_ICON, 30]]:
 			hud_img[k[0]] = _img(str(k[0]), int(k[1]))
 	lbl_coins.text = "[right]%s %d[/right]" % [hud_img.coin, coins]
-	lbl_info.text = "%s%s   %s %d   %s %d" % [("어려움%d " % hard_tier) if hard else "", _stage_id(current_stage), hud_img.hall, hall_hp, hud_img.time, secs]
+	lbl_info.text = "%s   %s %d   %s %d" % [_stage_id(current_stage), hud_img.hall, hall_hp, hud_img.time, secs]
 	var sub := "%s %d" % [hud_img.enemy_hp, now[6]]
 	if tower_bonus > 0:
 		sub += "   %s +%d" % [hud_img.attack, tower_bonus]
@@ -925,7 +943,22 @@ func _update_hud() -> void:
 		sub += "   %s +%d%%" % [hud_img.rate, now[4]]
 	if rules.has("max_towers"):
 		sub = "%s %d/%d   " % [hud_img[HUD_TOWER_ICON], towers.size(), int(rules.max_towers)] + sub
+		if lbl_rules != null:
+			lbl_rules.text = _rules_lines(towers.size() >= int(rules.max_towers))
 	lbl_info_sub.text = sub
+
+
+## 어려움 조건을 한 줄에 하나씩 ("어려움 조건" 제목 + 줄마다 조건). full = 탑 수 제한을 다 채움 -> 그 줄을 빨갛게
+func _rules_lines(full: bool) -> String:
+	var lines := ["[b]어려움 %d단계 조건[/b]" % hard_tier]   # v0.94: "어려움n"은 위 알약에서 여기로 옮김 (위 알약이 코인 알약과 겹쳤다)
+	for key in rules:
+		var one := {}
+		one[key] = rules[key]
+		var t := "· " + _rules_text(one)
+		if key == "max_towers" and full:
+			t = "[color=#ff8a7a]· %s (다 지음, 남은 칸 닫힘)[/color]" % _rules_text(one)
+		lines.append(t)
+	return "\n".join(lines)
 
 
 # ───────────── 첫 판 안내 ─────────────
