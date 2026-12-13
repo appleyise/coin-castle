@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.96 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.97 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -39,6 +39,10 @@ func _ready() -> void:
 		_start_music(MUSIC_HOME)
 		_build_menu_scene()
 		_build_menu()
+		if not test_mode:
+			if nickname == "":
+				_show_nickname_dialog(true)   # v0.97: 처음 켤 때 닉네임
+			_flush_log_queue(Callable())   # 지난번에 못 보낸 판 기록
 		_keep_materials_soon()   # v0.80: 월드를 바꿔 장면을 다시 읽어도 셰이더를 다시 번역하지 않게
 		_warm_in_menu()   # v0.81: 홈에 있는 동안 판에 쓸 것을 조금씩 미리 그린다
 		return
@@ -788,6 +792,11 @@ func _load_progress() -> void:
 	sfx_volume = clampf(float(cfg.get_value("settings", "sfx_volume", 1.0)), 0.0, 1.0)
 	# v0.90 왕 겉모습 (옛 파일에는 없다 = 0, 기본 푸른 망토). 열렸는지는 아래 어려움 별을 읽은 뒤에 본다
 	king_look = clampi(int(cfg.get_value("settings", "king_look", 0)), 0, KING_LOOKS.size() - 1)
+	nickname = str(cfg.get_value("settings", "nickname", ""))   # v0.97부터. 옛 파일에는 없다 (= 처음 켤 때 묻는다)
+	device_id = str(cfg.get_value("meta", "device_id", ""))
+	if device_id == "":   # 전역 난수를 건드리지 않게 Crypto로 만든다 (--seed 판이 안 바뀐다)
+		device_id = Crypto.new().generate_random_bytes(6).hex_encode()
+		_save_progress()
 	for i in Data.STAGES.size():
 		var best := int(cfg.get_value("endless", str(i), 0))
 		if best > 0:
@@ -834,6 +843,8 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "music_volume", music_volume)
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	cfg.set_value("settings", "king_look", king_look)
+	cfg.set_value("settings", "nickname", nickname)
+	cfg.set_value("meta", "device_id", device_id)
 	for i in endless_best:
 		cfg.set_value("endless", str(i), endless_best[i])
 	for i in stars:
@@ -1068,6 +1079,7 @@ func _end_game(won: bool) -> void:
 	gems += earned
 	if not test_mode:
 		_append_play_log(won, earned)
+		_flush_log_queue(Callable())
 	if not won and not endless:
 		r.hint = _upgrade_hint()   # 받은 보석까지 더한 뒤에 고른다
 		if coins >= LOSE_COIN_TIP:   # v0.92: 코인을 못 쓰고 진 판 (준기님 5-5, 코인 10256 남김)
@@ -1129,6 +1141,15 @@ func _append_play_log(won: bool, earned: int) -> void:
 			t.month, t.day, t.hour, t.minute, VERSION, _stage_id(current_stage), mode, result,
 			(_star_count() if won else 0), hall_hp, hall_max, int(elapsed), kills, coins, earned, houses_built,
 			towers.size(), "·".join(ups)]
+	var rec := {"t": "%04d-%02d-%02d %02d:%02d" % [t.year, t.month, t.day, t.hour, t.minute], "ver": VERSION,
+			"stage": _stage_id(current_stage), "mode": mode, "result": result, "stars": (_star_count() if won else 0),
+			"hall": hall_hp, "hall_max": hall_max, "secs": int(elapsed), "kills": kills, "coins": coins, "gems": earned,
+			"houses": houses_built, "towers": towers.size(), "ups": "·".join(ups)}
+	var q := _read_log_queue()
+	q.append(rec)
+	if q.size() > LOG_QUEUE_MAX:
+		q = q.slice(q.size() - LOG_QUEUE_MAX)
+	_write_log_queue(q)
 	var lines := _read_play_log()
 	lines.append(line)
 	if lines.size() > PLAY_LOG_MAX:
@@ -1145,4 +1166,55 @@ func _read_play_log() -> Array:
 	for l in FileAccess.get_file_as_string(PLAY_LOG_PATH).split("\n", false):
 		out.append(l)
 	return out
+
+
+# ───────────── 판 기록 구글 시트로 보내기 (v0.97) ─────────────
+func _read_log_queue() -> Array:
+	if not FileAccess.file_exists(LOG_QUEUE_PATH):
+		return []
+	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(LOG_QUEUE_PATH))
+	return v if v is Array else []
+
+
+func _write_log_queue(q: Array) -> void:
+	var f := FileAccess.open(LOG_QUEUE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(q))
+
+
+func _log_queue_size() -> int:
+	return _read_log_queue().size()
+
+
+## 쌓인 판 기록을 한꺼번에 보낸다. 인터넷이 없거나 실패하면 그대로 두었다가 다음에 다시 보낸다.
+## on_done(보낸 수: int, 성공: bool). 주소가 비었거나 이미 보내는 중이면 바로 끝낸다
+func _flush_log_queue(on_done: Callable) -> void:
+	var q := _read_log_queue()
+	if LOG_URL == "" or log_http != null or q.is_empty() or test_mode:
+		if on_done.is_valid():
+			on_done.call(0, LOG_URL != "" and q.is_empty())
+		return
+	log_http = HTTPRequest.new()
+	log_http.timeout = 15.0
+	add_child(log_http)
+	log_sending = q.size()
+	var body := JSON.stringify({"id": device_id, "nick": nickname, "rows": q})
+	log_http.request_completed.connect(func(res: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
+		# Apps Script는 받은 뒤 다른 주소로 넘긴다(302). 넘긴 곳까지 따라가 200이면 성공
+		var ok := res == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 400
+		if ok:
+			var now := _read_log_queue()
+			_write_log_queue(now.slice(mini(log_sending, now.size())))
+		var sent := log_sending if ok else 0
+		log_http.queue_free()
+		log_http = null
+		log_sending = 0
+		if on_done.is_valid():
+			on_done.call(sent, ok))
+	if log_http.request(LOG_URL, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body) != OK:
+		log_http.queue_free()
+		log_http = null
+		log_sending = 0
+		if on_done.is_valid():
+			on_done.call(0, false)
 

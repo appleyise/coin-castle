@@ -235,6 +235,11 @@ const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 �
 const HOUSE_COSTS := [150, 250, 400]   # 울타리 안 집: 한 채씩 차례로 열린다 (최대 3채)
 const PLAY_LOG_PATH := "user://playlog.txt"   # 판 기록 (v0.96, 폰 안에만. 설정에서 복사)
 const PLAY_LOG_MAX := 400                    # 이보다 많으면 오래된 줄부터 지운다
+# v0.97 판 기록 구글 시트 전송: 구글 시트에 붙인 Apps Script 웹 앱 주소(…/exec). 비어 있으면 보내지 않는다 (받는 쪽 코드: tools/sheet_log.gs)
+const LOG_URL := ""
+const LOG_QUEUE_PATH := "user://log_queue.json"   # 아직 못 보낸 판 기록 (인터넷이 없을 때 쌓아 둔다)
+const LOG_QUEUE_MAX := 300
+const NICK_MAX := 12                               # 닉네임 최대 글자 수
 const LOSE_COIN_TIP := 1500             # 지고 끝났을 때 코인이 이만큼 넘게 남았으면 "탑을 더 지으라"는 한 줄을 붙인다 (v0.92)
 const HUD_RULES_BG := Color(0.62, 0.22, 0.10, 0.88)   # 어려움 조건 알약 바탕 (주황 갈색)
 const HOUSE_GEM_BONUS := 0.15          # 집 한 채마다 판 끝 보석 +15% (이기든 지든)
@@ -566,6 +571,10 @@ var kills := 0
 var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"
 var rate_bonus := 0            # 공격속도 칸을 산 횟수
 var houses_built := 0          # 이번 판에 지은 집 수
+var nickname := ""             # v0.97: 판 기록에 같이 보내는 이름 (처음 켤 때 정하고 설정에서 바꾼다)
+var device_id := ""            # v0.97: 기기마다 처음 한 번 만드는 무작위 ID (누가 누군지 가르는 용도, 개인정보 아님)
+var log_http: HTTPRequest      # 판 기록 보내는 중이면 남아 있다
+var log_sending := 0           # 지금 보내는 기록 수 (성공하면 큐 앞에서 그만큼 지운다)
 var house_spots: Array = []    # 이번 판 집 자리 (회관 근처 빈 땅에서 자동으로 고른다)
 var boss_index := 0
 var row_rules: Array = []       # 줄 단위로 섞여 나오는 적 {kind, from, every, phase} (stages.gd UNITS의 spawn = "row")
@@ -828,6 +837,8 @@ func _fmt_amount(v: float) -> String:
 @abstract func _version() -> String
 @abstract func _show_notice(text: String, seconds: float) -> void
 @abstract func _read_play_log() -> Array
+@abstract func _flush_log_queue(on_done: Callable) -> void
+@abstract func _log_queue_size() -> int
 @abstract func _end_game(won: bool) -> void
 @abstract func _start_stage(index: int) -> void
 @abstract func _go_menu() -> void

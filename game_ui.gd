@@ -1093,6 +1093,23 @@ func _build_settings_page(box: VBoxContainer, back: Callable) -> void:
 	box.add_child(_gap(8))
 	box.add_child(_settings_row())
 	box.add_child(_gap(8))
+	# v0.97: 닉네임 바꾸기, 판 기록 지금 보내기
+	box.add_child(_make_button("닉네임: %s  (바꾸기)" % (nickname if nickname != "" else "없음"), _show_nickname_dialog.bind(false), false))
+	box.add_child(_gap(8))
+	if LOG_URL != "":
+		var waiting := _log_queue_size()
+		var send_btn := _make_button("판 기록 보내기 (대기 %d판)" % waiting, func() -> void: pass, false)
+		send_btn.pressed.connect(func() -> void:
+			send_btn.text = "보내는 중..."
+			_flush_log_queue(func(sent: int, ok: bool) -> void:
+				if not is_instance_valid(send_btn):
+					return
+				if ok:
+					send_btn.text = "보냈어요! (%d판)" % sent if sent > 0 else "보낼 기록이 없어요"
+				else:
+					send_btn.text = "못 보냈어요. 인터넷 연결 후 다시"))
+		box.add_child(send_btn)
+		box.add_child(_gap(8))
 	# v0.96: 판 기록을 통째로 복사 (테스터가 카톡에 붙여 넣어 보낸다)
 	var n := _read_play_log().size()
 	var copy_btn := _make_button("판 기록 복사 (%d판)" % n, func() -> void: pass, false)
@@ -1344,3 +1361,65 @@ func _pick_king_look(i: int) -> void:
 	king_look = i
 	_save_progress()
 	_show_menu_page("king", menu_world)
+
+
+## 닉네임 창 (v0.97). first = 처음 켤 때(건너뛰기 없음, 안내 문구가 다름). 확인을 누르면 저장하고 닫는다
+func _show_nickname_dialog(first: bool) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.offset_bottom = -440   # 폰 키보드가 아래 절반을 가리므로 창을 위쪽에 둔다
+	layer.add_child(center)
+	var panel := PanelContainer.new()
+	var sb := _ui_box(Color(0.40, 0.27, 0.17), 26, 0)
+	sb.content_margin_left = 36
+	sb.content_margin_right = 36
+	sb.content_margin_top = 32
+	sb.content_margin_bottom = 32
+	panel.add_theme_stylebox_override("panel", sb)
+	center.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 18)
+	col.custom_minimum_size = Vector2(560, 0)
+	panel.add_child(col)
+	col.add_child(_centered_label("닉네임을 정해 주세요" if first else "닉네임 바꾸기", 44, Color(1.0, 0.86, 0.25)))
+	var info := _centered_label("판 기록에 같이 남아요.\n언제든 설정에서 바꿀 수 있어요.", 28, Color(1, 1, 1))
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(info)
+	var edit := LineEdit.new()
+	edit.text = nickname
+	edit.placeholder_text = "닉네임 (최대 %d자)" % NICK_MAX
+	edit.max_length = NICK_MAX
+	edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	edit.custom_minimum_size = Vector2(0, 84)
+	edit.add_theme_font_override("font", font)
+	edit.add_theme_font_size_override("font_size", 38)
+	edit.add_theme_color_override("font_color", UI_TEXT)
+	edit.add_theme_color_override("font_placeholder_color", Color(UI_TEXT, 0.45))
+	var eb := _round_box(UI_CREAM, 16, 16)
+	edit.add_theme_stylebox_override("normal", eb)
+	edit.add_theme_stylebox_override("focus", eb)
+	col.add_child(edit)
+	var ok := _make_button("확인", func() -> void: pass, false)
+	var done := func() -> void:
+		var nick := edit.text.strip_edges()
+		if nick == "":
+			edit.placeholder_text = "한 글자 이상 써 주세요"
+			return
+		nickname = nick
+		_save_progress()
+		layer.queue_free()
+		if menu_page == "settings" and menu_layer != null:
+			_show_menu_page("settings", menu_world)   # 설정 화면의 닉네임 글자를 새로
+	ok.pressed.connect(done)
+	edit.text_submitted.connect(func(_t: String) -> void: done.call())
+	col.add_child(ok)
+	if not first:
+		col.add_child(_make_button("취소", func() -> void: layer.queue_free(), false))
+
