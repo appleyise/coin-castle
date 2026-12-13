@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.97 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.98 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -30,6 +30,7 @@ func _ready() -> void:
 			upgrades[key] = mini(test_upgrades, Data.UPGRADES[key].costs.size())
 		for key in test_upg_overrides:
 			upgrades[key] = mini(int(test_upg_overrides[key]), Data.UPGRADES[key].costs.size())
+		_apply_frame_limit()   # --powersave 확인용 (테스트에선 그리는 횟수 상한은 안 건드린다)
 	else:
 		_load_progress()
 		AudioServer.set_bus_mute(0, not sound_on)
@@ -604,6 +605,10 @@ func _parse_test_args() -> void:
 				start = int(v) - 1
 		elif arg == "--bot":
 			test_bot = true
+		elif arg.begins_with("--safetop="):   # v0.98: 노치 흉내
+			test_safe_top = float(arg.substr(10))
+		elif arg == "--powersave":   # v0.98: 절전 켠 화면 확인
+			power_save = true
 		elif arg == "--quit":
 			test_quit = true
 		elif arg.begins_with("--upgrades="):
@@ -1120,7 +1125,47 @@ func _shot_now() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(test_shot_path)
 	print("SHOT saved ", test_shot_path)
+	if test_perf:   # v0.98: 화면 찍는 순간의 그리기 횟수 (판 끝까지 돌리기엔 클라우드 소프트웨어 렌더링이 너무 느려서)
+		print("SHOTPERF draws=%d objects=%d prims=%d nodes=%d enemies=%d" % [
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+				int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), enemies.size()])
+		var tally := {}
+		_tally_tris(self, tally)
+		var keys := tally.keys()
+		keys.sort_custom(func(a, b): return tally[a][0] > tally[b][0])
+		for k in keys.slice(0, 12):
+			print("SHOTTRIS %s tris=%d count=%d" % [k, tally[k][0], tally[k][1]])
 	get_tree().quit()
+
+
+## --perf --shot: 모형별 삼각형 수 합계 (보이는 것만, 그림자 패스 제외)
+func _tally_tris(n: Node, tally: Dictionary) -> void:
+	var tris := 0
+	var count := 1
+	var key := ""
+	if n is MultiMeshInstance3D and n.visible and n.multimesh != null and n.multimesh.mesh != null:
+		count = n.multimesh.visible_instance_count if n.multimesh.visible_instance_count >= 0 else n.multimesh.instance_count
+		tris = _mesh_tris(n.multimesh.mesh) * count
+		key = "MM:" + str(n.get_path()).get_file()
+	elif n is MeshInstance3D and n.is_visible_in_tree() and n.mesh != null:
+		tris = _mesh_tris(n.mesh)
+		key = str(n.mesh.resource_path).get_file() if n.mesh.resource_path != "" else n.name.rstrip("0123456789@")
+	if tris > 0:
+		var cur: Array = tally.get(key, [0, 0])
+		tally[key] = [cur[0] + tris, cur[1] + count]
+	for c in n.get_children():
+		_tally_tris(c, tally)
+
+
+func _mesh_tris(m: Mesh) -> int:
+	var t := 0
+	for i in m.get_surface_count():
+		var arr := m.surface_get_arrays(i)
+		var idx = arr[Mesh.ARRAY_INDEX]
+		t += (idx.size() if idx != null else arr[Mesh.ARRAY_VERTEX].size()) / 3
+	return t
 
 
 # ───────────── 판 기록 (v0.96) ─────────────

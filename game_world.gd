@@ -466,6 +466,7 @@ func _build_world() -> void:
 	sun.light_energy = SUN_ENERGY
 	sun.light_color = SUN_COLOR
 	sun.shadow_enabled = shadows_on                # 모형 아래 그림자 (미니어처 느낌의 절반은 그림자)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # v0.98: 4번 나눠 그리던 그림자를 1번으로 (카메라가 위에서 고정이라 차이가 거의 없음, 저사양 폰용)
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 

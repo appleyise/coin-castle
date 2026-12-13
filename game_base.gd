@@ -107,6 +107,7 @@ static var test_rule_overrides := {}  # --rule=hp:2.0 처럼 어려움 판 조�
 static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 하나를 바꿔서 돌려볼 때
 static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
+static var test_safe_top := -1.0   # --safetop=N: 카메라 구멍(노치) 높이를 흉내 낸다 (v0.98, 화면 확인용)
 static var test_shot_at := -1.0   # --shotat=초: 판 시간(elapsed)이 이만큼 되면 화면을 찍고 끝낸다 (--shot= 경로와 같이, v0.83 색 맞추기. --fixed-fps 60이면 같은 장면)
 static var test_shot_path := ""
 static var test_end_at := 0.0      # --end=win:3 / --end=lose:3 : 3초 뒤 이기거나 진 것으로 판을 끝낸다 (결과 화면 찍기용)
@@ -117,6 +118,7 @@ var art_swap = null
 const SAVE_PATH := "user://save.cfg"
 const FPS_NORMAL := 60      # 1초에 그리는 횟수 상한. 120Hz 폰도 60번까지만 그린다 (발열·배터리, v0.34)
 const FPS_POWER_SAVE := 30  # 절전을 켰을 때
+const POWER_SAVE_3D_SCALE := 0.75   # 절전을 켰을 때 3D 화면 해상도 비율 (v0.98, 저사양 폰용)
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
 const SAVE_VERSION := 4   # v0.89: [hard_t2]·[hard_t3] 어려움 2·3단계 별 추가 ([hard]는 그대로 1단계 별이라 옮길 것 없음). v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음). v0.44: [settings] music_volume·sfx_volume (없으면 1, 옮길 것 없음)
@@ -407,8 +409,8 @@ const ENV_GLOW := 0.35             # 글로우 세기 (0 = 끔)
 const ENV_GLOW_THRESHOLD := 0.9    # 이보다 밝은 곳만 번진다
 const ENV_FOG := 0.0               # 안개 짙기 (0 = 끔). v0.67: 0.0015만 줘도 카메라가 멀어(약 50m) 화면 전체가 뿌옇게 떠서 끔
 const HUD_TOWER_ICON := "tower_arrow"       # HUD "탑 n/최대" 칸의 아이콘 (어려움 판 탑 개수 제한)
-const MUSIC_HOME := "kings_feast.mp3"   # 홈 화면 음악
-const MUSIC_STAGE := "battle.mp3"       # 판 음악
+const MUSIC_HOME := "kings_feast.ogg"   # 홈 화면 음악
+const MUSIC_STAGE := "battle.ogg"       # 판 음악
 const MUSIC_DB := -16.0                 # 음악 볼륨(dB). 효과음보다 작게
 const DYING_SLOTS := 96           # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
 const FLASH_SLOTS := 160           # 동시에 보이는 섬광 수의 한도
@@ -850,3 +852,18 @@ func _fmt_amount(v: float) -> String:
 @abstract func _pickup_node(kind: String) -> MeshInstance3D
 @abstract func _show_loading(frac: float) -> void
 @abstract func _hide_loading() -> void
+
+
+## 화면 맨 위에서 카메라 구멍·노치를 피할 높이 (UI 좌표, v0.98). 전체 화면이라 폰에 따라 구멍 밑까지 그려진다
+func _safe_top() -> float:
+	if test_safe_top >= 0.0:
+		return test_safe_top
+	if not OS.has_feature("mobile"):
+		return 0.0
+	var safe := DisplayServer.get_display_safe_area()
+	var win := DisplayServer.window_get_size()
+	if win.y <= 0:
+		return 0.0
+	var top_px := float(safe.position.y - DisplayServer.window_get_position().y)
+	var vp_h := get_viewport().get_visible_rect().size.y
+	return clampf(top_px * vp_h / float(win.y), 0.0, 160.0)

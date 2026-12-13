@@ -129,7 +129,7 @@ void fragment() {
 	info_box.add_theme_stylebox_override("panel", _round_box(HUD_PILL, 26, 18))
 	info_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var top_col := VBoxContainer.new()   # 알약 + (어려움 판이면) 조건 알약을 위아래로
-	top_col.position = Vector2(16, 16)
+	top_col.position = Vector2(16, 16 + _safe_top())
 	top_col.add_theme_constant_override("separation", 8)
 	top_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(top_col)
@@ -164,13 +164,13 @@ void fragment() {
 	lbl_coins.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	lbl_coins.offset_left = -236
 	lbl_coins.offset_right = -16
-	lbl_coins.offset_top = 16
-	lbl_coins.offset_bottom = 92
+	lbl_coins.offset_top = 16 + _safe_top()
+	lbl_coins.offset_bottom = 92 + _safe_top()
 	lbl_coins.pivot_offset = Vector2(220, 38)
 	hud_layer.add_child(lbl_coins)
 
 	# 코인 숫자 아래: 일시정지 (v0.95 배속 버튼은 뺐다. 준기님: 자동 전투가 아니라 필요 없다)
-	var pause := _hud_button("", _pause_game, Vector2(-100, 108))
+	var pause := _hud_button("", _pause_game, Vector2(-100, 108 + _safe_top()))
 	pause.icon = _icon("pause")
 	pause.expand_icon = true
 	pause.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -426,7 +426,7 @@ func _build_stage_page(box: VBoxContainer) -> void:
 ## 홈 화면 맨 위: 왼쪽 제목, 오른쪽 보석 수 (판 화면 코인 수처럼 어두운 알약 받침)
 func _build_home_top() -> void:
 	var title := _make_label("Coin Castle", 46, Color(1.0, 0.86, 0.25))
-	title.position = Vector2(28, 22)
+	title.position = Vector2(28, 22 + _safe_top())
 	menu_layer.add_child(title)
 	var pill := _make_rich(36, Color(1, 1, 1))
 	pill.fit_content = false
@@ -436,8 +436,8 @@ func _build_home_top() -> void:
 	pill.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	pill.offset_left = -230
 	pill.offset_right = -24
-	pill.offset_top = 20
-	pill.offset_bottom = 82
+	pill.offset_top = 20 + _safe_top()
+	pill.offset_bottom = 82 + _safe_top()
 	menu_layer.add_child(pill)
 
 
@@ -1246,6 +1246,7 @@ func _toggle_power_save() -> void:
 ## 1초에 그리는 횟수 상한. 홈 화면은 바뀔 때만 다시 그린다 (low_processor_usage_mode: 가만히 있으면 거의 쉰다).
 ## 테스트 실행(--fixed-fps)은 빨리 돌아야 하니 건드리지 않는다
 func _apply_frame_limit() -> void:
+	get_viewport().scaling_3d_scale = POWER_SAVE_3D_SCALE if power_save else 1.0   # v0.98: 절전이면 3D 화면을 작게 그려 늘린다 (글자·버튼은 그대로 선명)
 	if test_mode:
 		return
 	Engine.max_fps = FPS_POWER_SAVE if power_save else FPS_NORMAL

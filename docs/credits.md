@@ -19,8 +19,8 @@
 | `sounds/sfx/` (impactPunch_medium·impactSoft_heavy·impactWood_heavy 각 5개) | 때리는 소리·터지는 소리·짓는 소리 (v0.40) | Kenney (www.kenney.nl), Impact Sounds | CC0 1.0, 원문 `sounds/LICENSE-Kenney-Impact.txt` | 2026-12-04 |
 | `sounds/sfx/drawKnife1~3.ogg`, `metalClick.ogg`, `handleCoins.ogg` | 탑이 쏘는 소리 (v0.40), 코인 줍는 소리·칸에 코인 내는 소리 (v0.43) | Kenney (www.kenney.nl), RPG Audio | CC0 1.0, 원문 `sounds/LICENSE-Kenney-RPG.txt` | 2026-12-04 |
 | `sounds/sfx/jingles_NES03.ogg`, `jingles_NES00.ogg` | 클리어·실패 징글 (v0.42) | Kenney (www.kenney.nl), Music Jingles | CC0 1.0, 원문 `sounds/LICENSE-Kenney-Jingles.txt` | 2026-12-04 |
-| `sounds/music/battle.mp3` | 판 음악 (v0.40) | RandomMind, "Medieval Battle" (OpenGameArt) | CC0 1.0, 출처 `sounds/LICENSE-music.txt` | 2026-12-04 |
-| `sounds/music/kings_feast.mp3` | 홈 화면 음악 (v0.40) | RandomMind, "King's Feast" (OpenGameArt) | CC0 1.0, 출처 `sounds/LICENSE-music.txt` | 2026-12-04 |
+| `sounds/music/battle.ogg` | 판 음악 (v0.40, v0.98 원본 mp3 320k → ogg 약 112k) | RandomMind, "Medieval Battle" (OpenGameArt) | CC0 1.0, 출처 `sounds/LICENSE-music.txt` | 2026-12-04 |
+| `sounds/music/kings_feast.ogg` | 홈 화면 음악 (v0.40, v0.98 원본 mp3 320k → ogg 약 112k) | RandomMind, "King's Feast" (OpenGameArt) | CC0 1.0, 출처 `sounds/LICENSE-music.txt` | 2026-12-04 |
 
 - OFL: 게임에 넣어 팔아도 된다. 글꼴 파일만 따로 팔면 안 되고, 고쳐서 내놓을 때는 이름을 바꿔야 한다. 라이선스 전문을 같이 둔다.
 - 소리는 전부 위 파일이다. 코드로 만든 소리는 파일을 못 읽을 때만 대신 울린다.
