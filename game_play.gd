@@ -1231,6 +1231,49 @@ func _update_plots(delta: float) -> void:
 		_refresh_fences()
 
 
+## 탑 수 제한 판 (v0.99): 여러 길이 합쳐진 구간 바로 옆 건설 칸을 반짝인다.
+## 처음 하는 사람이 갈림길 한쪽에 다 짓고 합쳐진 길 칸이 닫혀 막히지 않게 (준기님 1-5 어려움)
+func _hint_shared_plots() -> void:
+	var shared := {}   # 길 조각(양 끝 좌표) -> 그 조각을 지나는 길 수
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in pts.size() - 1:
+			var key := "%.1f,%.1f>%.1f,%.1f" % [pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z]
+			shared[key] = int(shared.get(key, 0)) + 1
+	var counts := {}
+	var best := 1
+	for p in plots:
+		if p.kind != "build":
+			continue
+		var n := _nearest_lane_share(p.pos, shared)
+		counts[p] = n
+		best = maxi(best, n)
+	if best < 2:
+		return   # 길이 하나뿐이거나 합쳐지는 구간이 없다
+	for p in counts:
+		if counts[p] == best:
+			var tw: Tween = (p.node as Node3D).create_tween().set_loops()
+			tw.tween_property(p.node, "scale", Vector3.ONE * PLOT_HINT_SCALE, 0.45).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(p.node, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+
+
+## pos에서 가장 가까운 길 조각을 몇 개의 길이 함께 지나는지
+func _nearest_lane_share(pos: Vector3, shared: Dictionary) -> int:
+	var at := Vector2(pos.x, pos.z)
+	var best_d := INF
+	var best_n := 0
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in pts.size() - 1:
+			var a := Vector2(pts[i].x, pts[i].z)
+			var b := Vector2(pts[i + 1].x, pts[i + 1].z)
+			var d := Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at)
+			if d < best_d - 0.01:
+				best_d = d
+				best_n = int(shared.get("%.1f,%.1f>%.1f,%.1f" % [a.x, a.y, b.x, b.y], 1))
+	return best_n
+
+
 ## 강화 갈래 칸 두 개 (v0.76 시험): 탑 앞 양옆. 칸마다 갈래 아이콘 + 이름
 func _make_branch_plots(tower: Dictionary, cost: int) -> void:
 	var list: Array = tower.info.branches

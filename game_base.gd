@@ -118,6 +118,7 @@ var art_swap = null
 const SAVE_PATH := "user://save.cfg"
 const FPS_NORMAL := 60      # 1초에 그리는 횟수 상한. 120Hz 폰도 60번까지만 그린다 (발열·배터리, v0.34)
 const FPS_POWER_SAVE := 30  # 절전을 켰을 때
+const PLOT_HINT_SCALE := 1.12   # 탑 수 제한 판에서 여러 길에 닿는 칸이 커졌다 작아지는 크기 (v0.98)
 const POWER_SAVE_3D_SCALE := 0.75   # 절전을 켰을 때 3D 화면 해상도 비율 (v0.98, 저사양 폰용)
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
@@ -837,6 +838,7 @@ func _fmt_amount(v: float) -> String:
 # 위 파일(game_world·game_play·game_ui)이 main.gd의 함수를 부를 수 있게 이름만 적어 둔다. 몸통은 main.gd에 있다.
 @abstract func _version() -> String
 @abstract func _show_notice(text: String, seconds: float) -> void
+@abstract func _hint_shared_plots() -> void
 @abstract func _read_play_log() -> Array
 @abstract func _flush_log_queue(on_done: Callable) -> void
 @abstract func _log_queue_size() -> int
