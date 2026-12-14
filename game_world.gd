@@ -380,16 +380,11 @@ func _build_shared_resources() -> void:
 		unit_kinds.append(kind)
 		unit_mm.append(_make_multimesh(unit_meshes[kind], MAX_ENEMIES + DYING_SLOTS, unit_mat, true, false))
 	unit_alive.resize(unit_kinds.size())
-	# 코인
-	coin_mat = ShaderMaterial.new()
-	coin_mat.shader = _shader(COIN_SHADER)
-	coin_mat.set_shader_parameter("albedo", COIN_GOLD)
+	# 코인 (v0.12.1: 셋 다 왕관 무늬 셰이더. 도는 코인 / 쌓인 코인 / 큰 코인)
+	coin_mat = _coin_shader_mat(true, false)
 	coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, coin_mat, false, false)
-	pile_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, mat_coin, false, false)
-	var big_mat := _mat(Color(1, 1, 1))   # 큰 코인: 흰 재질에 개체마다 색을 곱한다
-	big_mat.vertex_color_use_as_albedo = true
-	big_mat.vertex_color_is_srgb = true
-	big_coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, big_mat, false, true)
+	pile_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, _coin_shader_mat(false, false), false, false)
+	big_coin_mm = _make_multimesh(mesh_coin, MAX_COINS_ON_GROUND, _coin_shader_mat(false, true), false, true)
 	# 섬광: 공 하나를 색·크기만 바꿔 가며 그린다 (색은 묶음 안의 번호마다 따로 준다)
 	var flash_mat := _unshaded(Color(1, 1, 1))
 	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1547,3 +1542,14 @@ func _finish_model(model: Node3D) -> void:
 				m.set_shader_parameter("albedo", src.albedo_color)
 				finish_mats[src] = m
 			mi.set_surface_override_material(k, finish_mats[src])
+
+
+## 왕관 무늬 코인 재질 (v0.12.1). stand = 세워서 돌리기, use_color = 개체 색 곱하기(큰 코인은 흰색 바탕)
+func _coin_shader_mat(stand: bool, use_color: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _shader(COIN_SHADER)
+	m.set_shader_parameter("albedo", Color(1, 1, 1) if use_color else COIN_GOLD)
+	m.set_shader_parameter("stand", stand)
+	m.set_shader_parameter("use_color", use_color)
+	m.set_shader_parameter("radius", COIN_RADIUS)
+	return m

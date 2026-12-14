@@ -517,20 +517,58 @@ void fragment() {
 const ENEMY_FIN_H := 0.6           # v0.85: 적은 키가 작아 아래 어둡기를 0.6m까지만
 const KING_XRAY_COLOR := Color(0.35, 0.55, 1.0, 0.6)   # v0.71: 탑·회관에 가려진 왕을 이 색으로 (반투명 파랑)
 # 코인: 눕혀 만든 원통을 세워서(x축 90도) y축으로 빙글 돌린다. 도는 각도 spin은 매 프레임 한 번만 넘긴다.
+# v0.12.1 (준기님 "코인 안쪽에 아이콘처럼 왕관"): 앞뒤 면에 왕관 무늬를 셰이더로 칠한다(삼각형 그대로 184개).
+# 왕관 꼭짓점은 아이콘(main.gd "coin")과 같은 값을 금화 면 반지름(0.395)으로 나눈 것. 밝은 왕관 + 오른쪽 아래 어두운 그림자.
+# stand = false면 세우지 않는다(바닥에 쌓인 코인), use_color = true면 개체 색(큰 코인 등급 색)을 곱한다.
 const COIN_SHADER := "
 shader_type spatial;
 uniform vec3 albedo : source_color = vec3(1.0, 0.8, 0.15);
 uniform float spin = 0.0;
+uniform bool stand = true;
+uniform bool use_color = false;
+uniform float radius = 0.34;
+varying vec3 lp;
+varying vec3 ln;
+varying vec3 tint;
+const vec2 CROWN[7] = vec2[](vec2(-0.380, 0.253), vec2(-0.430, -0.253), vec2(-0.190, -0.025), vec2(0.0, -0.380), vec2(0.190, -0.025), vec2(0.430, -0.253), vec2(0.380, 0.253));
+float crown_d(vec2 p) {
+	float d = dot(p - CROWN[0], p - CROWN[0]);
+	float s = 1.0;
+	for (int i = 0, j = 6; i < 7; j = i, i++) {
+		vec2 e = CROWN[j] - CROWN[i];
+		vec2 w = p - CROWN[i];
+		vec2 b = w - e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+		d = min(d, dot(b, b));
+		bvec3 c = bvec3(p.y >= CROWN[i].y, p.y < CROWN[j].y, e.x * w.y > e.y * w.x);
+		if (all(c) || all(not(c))) s *= -1.0;
+	}
+	return s * sqrt(d);
+}
 void vertex() {
-	vec3 v = vec3(VERTEX.x, -VERTEX.z, VERTEX.y);
-	vec3 n = vec3(NORMAL.x, -NORMAL.z, NORMAL.y);
-	float c = cos(spin);
-	float s = sin(spin);
-	VERTEX = vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
-	NORMAL = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x);
+	lp = VERTEX;
+	ln = NORMAL;
+	tint = use_color ? mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045))) : vec3(1.0);   // 개체 색은 sRGB로 들어온다
+	if (stand) {
+		vec3 v = vec3(VERTEX.x, -VERTEX.z, VERTEX.y);
+		vec3 n = vec3(NORMAL.x, -NORMAL.z, NORMAL.y);
+		float c = cos(spin);
+		float s = sin(spin);
+		VERTEX = vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+		NORMAL = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x);
+	}
 }
 void fragment() {
-	ALBEDO = albedo;
+	vec3 base = albedo * tint;
+	vec3 col = base;
+	if (abs(ln.y) > 0.9) {
+		vec2 p = vec2(lp.x * sign(ln.y), lp.z) / radius;   // 눕힌 코인 면 위 자리 (반지름 1), 위쪽이 -z
+		float aa = fwidth(p.x) * 1.2;
+		float sh = 1.0 - smoothstep(-aa, aa, crown_d(p - vec2(0.03, 0.045)));
+		float cr = 1.0 - smoothstep(-aa, aa, crown_d(p));
+		col = mix(col, base * 0.62, sh);
+		col = mix(col, mix(base, vec3(1.0, 0.93, 0.55), 0.6), cr);
+	}
+	ALBEDO = col;
 	ROUGHNESS = 1.0;
 }
 "
