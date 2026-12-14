@@ -81,13 +81,13 @@ func _button_two_sides(b: Button, left: String, right: String, size: int) -> voi
 
 
 ## 강화 단계 점: 올린 만큼 금색, 남은 만큼 흐리게
-func _pips(level: int, top: int, size: int) -> String:
+func _pips(level: int, top: int, size: int, empty: String = "ffffff50") -> String:   # empty = 아직 안 찬 점 색 (v0.99: 크림 버튼 위에선 흰색이 안 보여 어둡게)
 	var t := _icon("pip")
 	if t == null:
 		return "%d/%d" % [level, top]
 	var s := ""
 	for i in top:
-		s += "[img=%dx%d color=#%s]%s[/img]" % [size, size, UI_GOLD.to_html() if i < level else "ffffff50", t.resource_path]
+		s += "[img=%dx%d color=#%s]%s[/img]" % [size, size, UI_GOLD.to_html() if i < level else empty, t.resource_path]
 	return s
 
 
@@ -299,7 +299,7 @@ func _build_menu() -> void:
 		_build_king_page(box)
 	else:
 		_build_stage_page(box)
-	# 화면 맨 아래 가운데: 스튜디오 로고(v0.54) + 버전 표기. 뒤 마을(회관 지붕 등)과 섞이지 않게 반투명 어두운 알약 바탕
+	# 화면 맨 아래 가운데: 버전 표기 (v0.54~v0.98엔 스튜디오 로고도 있었으나 폭 107px라 안 읽혀서 뺌, v0.99. 로고는 부팅 화면에). 뒤 마을(회관 지붕 등)과 섞이지 않게 반투명 어두운 알약 바탕
 	var pill := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(UI_INK, 0.55)
@@ -315,15 +315,6 @@ func _build_menu() -> void:
 	row.add_theme_constant_override("separation", 12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(row)
-	if ResourceLoader.exists(STUDIO_LOGO):
-		var logo := TextureRect.new()
-		logo.texture = load(STUDIO_LOGO)
-		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		logo.custom_minimum_size = Vector2(107, 40)   # 그림 비율 8:3
-		logo.modulate = Color(1, 1, 1, 0.8)            # 버전 글자와 같은 흐림
-		logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(logo)
 	var ver := _make_label(_version(), 22, Color(1, 1, 1, 0.8))
 	ver.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# 버전 글자를 5번 누르면 테스트용 "전부 열기" 버튼이 나타난다
@@ -376,6 +367,8 @@ func _show_menu_page(page: String, world: int) -> void:
 func _build_stage_page(box: VBoxContainer) -> void:
 	_build_home_top()
 	box.add_theme_constant_override("separation", 20)
+	# v0.99: 제목을 가운데 크게 (왼쪽 위 46은 뒤 마을에 묻혔다)
+	box.add_child(_centered_label("Coin Castle", 64, Color(1.0, 0.86, 0.25)))
 	# 월드 고르기: ◀ 월드 1 · 푸른 들판 ▶
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -423,11 +416,8 @@ func _build_stage_page(box: VBoxContainer) -> void:
 		box.add_child(cheat)
 
 
-## 홈 화면 맨 위: 왼쪽 제목, 오른쪽 보석 수 (판 화면 코인 수처럼 어두운 알약 받침)
+## 홈 화면 맨 위 오른쪽: 보석 수 (판 화면 코인 수처럼 어두운 알약 받침). 제목은 v0.99부터 가운데 위(_build_stage_page)
 func _build_home_top() -> void:
-	var title := _make_label("Coin Castle", 46, Color(1.0, 0.86, 0.25))
-	title.position = Vector2(28, 22 + _safe_top())
-	menu_layer.add_child(title)
 	var pill := _make_rich(36, Color(1, 1, 1))
 	pill.fit_content = false
 	pill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -612,6 +602,10 @@ func _build_upgrade_page(box: VBoxContainer) -> void:
 		var level: int = upgrades.get(key, 0)
 		var costs: Array = u.costs
 		var now := "+%s%s" % [_fmt_amount(float(u.per) * level), u.unit]
+		# v0.99: 아직 올릴 수 있으면 사면 어떻게 되는지("+5% → +10%", 0단계는 "→ +5%"). 전엔 0단계에 "+0%"만 보였다
+		if level < costs.size():
+			var nxt := "+%s%s" % [_fmt_amount(float(u.per) * (level + 1)), u.unit]
+			now = ("→ %s" % nxt) if level == 0 else ("%s → %s" % [now, nxt])
 		var right := "[color=#%s]%s[/color]" % [Color(UI_TEXT, 0.7).to_html(), now]
 		var disabled := true
 		if level < costs.size():
@@ -621,16 +615,20 @@ func _build_upgrade_page(box: VBoxContainer) -> void:
 		var maxed := level >= costs.size()
 		var b := _make_button("", _buy_upgrade.bind(key), disabled and not maxed)
 		b.custom_minimum_size = Vector2(600, 84)
-		_button_two_sides(b, "%s %s  %s" % [_img(str(u.icon), 52), u.short, _pips(level, costs.size(), 22)], right, 28)
+		_button_two_sides(b, "%s %s  %s" % [_img(str(u.icon), 52), u.short, _pips(level, costs.size(), 22, Color(UI_TEXT, 0.35).to_html())], right, 28)
 		if maxed:   # 다 올린 줄은 "보석 모자람"(회색)과 헷갈리지 않게 크림색 그대로 두고 누르지만 못하게
 			b.disabled = true
 			b.add_theme_stylebox_override("disabled", _ui_box(UI_CREAM, 18, UI_DEPTH))
 		box.add_child(b)
 	var spent := _spent_gems()
+	# v0.99: 되돌릴 것이 없으면(0) 되돌리기 줄을 아예 안 보인다
 	var refund_text := "한 번 더 누르면 되돌립니다" if refund_armed else "되돌리기  %s%d" % [_img("gem", 26), spent]
 	var rb := _make_button("", _refund_upgrades, spent == 0)
 	_button_rich(rb, refund_text, 24, Color(0.8, 0.15, 0.1) if refund_armed else UI_TEXT)
-	box.add_child(rb)
+	if spent > 0:
+		box.add_child(rb)
+	else:
+		rb.queue_free()
 	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
 
 
@@ -1402,12 +1400,13 @@ func _show_nickname_dialog(first: bool) -> void:
 	edit.add_theme_font_override("font", font)
 	edit.add_theme_font_size_override("font_size", 38)
 	edit.add_theme_color_override("font_color", UI_TEXT)
-	edit.add_theme_color_override("font_placeholder_color", Color(UI_TEXT, 0.45))
+	edit.add_theme_color_override("font_placeholder_color", Color(UI_TEXT, 0.68))   # v0.99: 대비 약 4.5:1. 0.45는 크림 바탕에서 거의 안 보였다
 	var eb := _round_box(UI_CREAM, 16, 16)
 	edit.add_theme_stylebox_override("normal", eb)
 	edit.add_theme_stylebox_override("focus", eb)
 	col.add_child(edit)
 	var ok := _make_button("확인", func() -> void: pass, false)
+	_style_button(ok, true)   # v0.99: 이 창에서 누를 것은 확인 하나 → 다른 화면의 주 버튼처럼 금색
 	var done := func() -> void:
 		var nick := edit.text.strip_edges()
 		if nick == "":

@@ -2,7 +2,7 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.98 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
+const VERSION := "v0.99 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -41,7 +41,8 @@ func _ready() -> void:
 		_build_menu_scene()
 		_build_menu()
 		if not test_mode:
-			if nickname == "":
+			# v0.99: --shot으로 찍을 땐 홈 화면이 가려지지 않게 닉네임 창을 띄우지 않는다 (창을 찍으려면 --nick)
+			if nickname == "" and (test_shot_path == "" or "--nick" in OS.get_cmdline_user_args()):
 				_show_nickname_dialog(true)   # v0.97: 처음 켤 때 닉네임
 			_flush_log_queue(Callable())   # 지난번에 못 보낸 판 기록
 		_keep_materials_soon()   # v0.80: 월드를 바꿔 장면을 다시 읽어도 셰이더를 다시 번역하지 않게
@@ -1262,4 +1263,3 @@ func _flush_log_queue(on_done: Callable) -> void:
 		log_sending = 0
 		if on_done.is_valid():
 			on_done.call(0, false)
-

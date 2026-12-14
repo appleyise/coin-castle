@@ -362,7 +362,6 @@ const TICK_SOUND_GAP := 0.12        # 칸에 코인 낼 때 소리 사이 최소
 const BUS_MUSIC := "Music"   # 음악이 지나가는 통로(bus = 소리를 모아 크기를 한꺼번에 바꾸는 줄). 둘 다 Master로 흘러간다 (v0.44)
 const BUS_SFX := "SFX"       # 효과음·징글 통로
 const ICON_DIR := "res://art/icons/"   # UI 아이콘 그림 (v0.48, main.gd --make-icons로 만든다. v0.49부터 전부 코드로 그림, tower_<종류>는 TOWERS의 icon 기호)
-const STUDIO_LOGO := "res://art/branding/ames_room_wide.png"   # 홈 화면 맨 아래 버전 글자 옆 스튜디오 로고 (v0.54. 부팅 그림은 project.godot의 boot_splash, 원본 SVG는 docs/branding/ames-room/)
 const ICON_PX := 128                   # 아이콘 그림 한 변(px)
 const PLOT_ICON_SIZE := 1.3           # 칸 위 아이콘 크기(월드 m). 코인 아이콘은 이것의 0.6배
 const PLOT_ROW_GAP := 1.6            # v0.89: 칸 아이콘 줄이 코인·값 줄보다 이만큼(m) 위 (카메라가 내려다봐서 화면에선 짧아 보인다)
