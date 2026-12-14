@@ -11,8 +11,8 @@
 #     GODOT_ANDROID_KEYSTORE_RELEASE_USER      별칭(alias)
 #     GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD  비밀번호
 # - 필요: JDK 17 이상, Android SDK(platforms;android-36, build-tools), 처음 한 번은 인터넷(Gradle이 내려받는다, 첫 빌드 3~5분)
-# - 버전 번호: main.gd의 VERSION(v0.95 → versionCode 95, versionName 0.95)을 두 내보내기 설정에 맞춰 넣는다.
-#   플레이는 같은 versionCode를 두 번 받지 않으므로 올릴 때마다 VERSION을 올려야 한다.
+# - 버전 번호: main.gd의 VERSION(숫자 부분 → versionName)과 VERSION_CODE(→ versionCode)를 두 내보내기 설정에 넣는다.
+#   플레이는 같은 versionCode를 두 번 받지 않으므로 올릴 때마다 VERSION_CODE를 올려야 한다.
 G="${GODOT:-../Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe}"
 
 if [ -z "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" ] || [ ! -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" ]; then
@@ -20,9 +20,13 @@ if [ -z "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" ] || [ ! -f "$GODOT_ANDROID_KEYST
   exit 1
 fi
 
-# 버전 맞추기
+# 버전 맞추기 (2026-12-14): versionName = main.gd VERSION의 숫자 부분(예 0.9.0), versionCode = main.gd VERSION_CODE
 NAME=$(grep -o 'const VERSION := "v[0-9.]*' main.gd | grep -o '[0-9][0-9.]*')
-CODE=$(echo "$NAME" | awk -F. '{ printf "%d", $1 * 100 + $2 }')
+CODE=$(grep -o 'const VERSION_CODE := [0-9]*' main.gd | grep -o '[0-9]*$')
+if [ -z "$NAME" ] || [ -z "$CODE" ]; then
+  echo "main.gd에서 VERSION / VERSION_CODE를 못 읽음"
+  exit 1
+fi
 sed -i "s/^version\/code=.*/version\/code=$CODE/; s/^version\/name=.*/version\/name=\"$NAME\"/" export_presets.cfg
 echo "버전: $NAME (versionCode $CODE)"
 
