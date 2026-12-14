@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.11.1 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 107              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.12.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 108              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -91,6 +91,9 @@ func _ready() -> void:
 		_make_plot(Vector3(def[0], 0, def[1]), int(def[2]), "build", str(def[3]), null)
 	_make_plot(stage.star, STAR_COST, "star", "", null)
 	_make_plot(_rate_pos(stage), RATE_COST, "rate", "", null)
+	var reinforce_at := _reinforce_pos(stage)   # v0.12.0 증원 칸
+	if reinforce_at != Vector3.INF:
+		_make_plot(reinforce_at, int(Data.REINFORCE.cost), "reinforce", "", null)
 	house_spots = _house_spots(stage)
 	if not house_spots.is_empty():
 		_make_plot(house_spots[0], HOUSE_COSTS[0], "house", "", null)
@@ -128,6 +131,11 @@ func _ready() -> void:
 		_build_icon()
 	if "--make-icons" in OS.get_cmdline_user_args():
 		_make_icons()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--reinforceat="):   # 테스트용 (v0.12.0): 몇 초 뒤 증원을 한 번 부른다 (사진 찍기)
+			get_tree().create_timer(float(arg.substr(14))).timeout.connect(func() -> void:
+				if playing:
+					_spawn_reinforcements())
 	if "--perkcards" in OS.get_cmdline_user_args():
 		# 테스트용 (v0.10.0): 끝없는 판에서 1.5초 뒤 카드 두 장을 미리 고른 채(HUD 줄) 카드 창을 띄우고, --shot이 있으면 찍고 끈다
 		get_tree().create_timer(1.5, true).timeout.connect(func() -> void:
@@ -736,6 +744,12 @@ func _validate_stages() -> void:
 		spots.append(["star", Vector2(s.star.x, s.star.z)])
 		var rp := _rate_pos(s)
 		spots.append(["rate", Vector2(rp.x, rp.z)])
+		var rfp := _reinforce_pos(s)   # v0.12.0 증원 칸
+		if rfp == Vector3.INF:
+			print("  %s: 증원 칸 자리를 못 찾았다" % _stage_id(si))
+			problems += 1
+		else:
+			spots.append(["reinforce", Vector2(rfp.x, rfp.z)])
 		var hs := _house_spots(s)
 		if hs.size() < HOUSE_COSTS.size():
 			print("  %s: 집 자리를 %d개밖에 못 찾았다" % [_stage_id(si), hs.size()])
@@ -755,7 +769,7 @@ func _validate_stages() -> void:
 					var b := Vector2(pts[i].x, pts[i].z)
 					var q := Geometry2D.get_closest_point_to_segment(spot[1], a, b)
 					best = minf(best, q.distance_to(spot[1]))
-			if best > PLOT_MAX_FROM_PATH and spot[0] != "star" and spot[0] != "rate":
+			if best > PLOT_MAX_FROM_PATH and not spot[0] in ["star", "rate", "reinforce"]:
 				print("  %s: %s 칸이 길에서 %.1f나 떨어져 있다 (%.1f 이하로)" % [_stage_id(si), spot[0], best, PLOT_MAX_FROM_PATH])
 				problems += 1
 			if best < 2.8:
@@ -1178,9 +1192,9 @@ func _end_game(won: bool) -> void:
 			r.hint = tip if r.hint == "" else r.hint + "\n" + tip
 	_save_progress()
 	if test_mode:
-		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
+		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d reinf=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + ((" endless=1 perks=%s" % _perk_summary()) if endless else "") + (" hard=1" if hard else "") + ((" tier=%d" % hard_tier) if hard and hard_tier > 1 else ""))
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, reinforce_bought, coins, earned]) + ((" endless=1 perks=%s" % _perk_summary()) if endless else "") + (" hard=1" if hard else "") + ((" tier=%d" % hard_tier) if hard and hard_tier > 1 else ""))
 		if test_perf and perf.frames > 0:
 			print("PERF %s frames=%d script_ms=%.3f script_max=%.2f frame_ms=%.3f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
 					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms, perf.frame_sum / maxi(1, perf.frame_n),
@@ -1272,13 +1286,15 @@ func _append_play_log(won: bool, earned: int) -> void:
 			t.month, t.day, t.hour, t.minute, VERSION, _stage_id(current_stage), mode, result,
 			(_star_count() if won else 0), hall_hp, hall_max, int(elapsed), kills, coins, earned, houses_built,
 			towers.size(), "·".join(ups)]
+	if tower_bonus + rate_bonus + reinforce_bought > 0:   # v0.12.0
+		line += " 전체+1:%d 공속%d 증원%d" % [tower_bonus, rate_bonus, reinforce_bought]
 	if endless and not perk_order.is_empty():
 		line += " 카드" + _perk_summary()
 	var rec := {"t": "%04d-%02d-%02d %02d:%02d" % [t.year, t.month, t.day, t.hour, t.minute], "ver": VERSION,
 			"stage": _stage_id(current_stage), "mode": mode, "result": result, "stars": (_star_count() if won else 0),
 			"hall": hall_hp, "hall_max": hall_max, "secs": int(elapsed), "kills": kills, "coins": coins, "gems": earned,
 			"houses": houses_built, "towers": towers.size(), "ups": "·".join(ups), "perks": _perk_summary(),
-			"rid": _log_rid(_stage_id(current_stage))}
+			"rid": _log_rid(_stage_id(current_stage)), "star": tower_bonus, "rate": rate_bonus, "reinf": reinforce_bought}
 	var q := _read_log_queue()
 	q.append(rec)
 	if q.size() > LOG_QUEUE_MAX:

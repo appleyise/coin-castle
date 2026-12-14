@@ -43,6 +43,8 @@ func _bot_goal() -> Vector3:
 			continue   # armed가 false = 방금 지은 탑 위에 서 있어서 아직 결제가 안 되는 강화 칸
 		if p.kind == "house" and (coins < int(p.left) + 150 or hall_hp < hall_max * 0.8):
 			continue   # 봇은 코인이 남아돌고 회관이 멀쩡할 때만 집을 짓는다
+		if p.kind == "reinforce" and not _bot_hall_in_danger():
+			continue   # 봇은 회관이 깎였거나 회관 둘레에 적이 몰렸을 때만 증원을 부른다 (v0.12.0)
 		if p.kind == "branch" and int(p.branch) != test_branch:
 			continue   # 갈래는 --branch로 정한 쪽만
 		if best_plot == -1 or int(p.left) < int(plots[best_plot].left):
@@ -70,6 +72,22 @@ func _bot_goal() -> Vector3:
 	if front != -1:
 		return enemies[front].pos
 	return _king_start(stage)
+
+
+## 봇: 회관이 위험한가 (회관 체력이 깎였거나, 회관 둘레 REINFORCE.reach 안에 적이 BOT_REINFORCE_CROWD마리 넘게 있다)
+func _bot_hall_in_danger() -> bool:
+	if hall_hp < hall_max:
+		return true
+	var pts: PackedVector3Array = lanes[0].pts
+	var hall: Vector3 = pts[pts.size() - 1]
+	var r2: float = float(Data.REINFORCE.reach) * float(Data.REINFORCE.reach)
+	var n := 0
+	for e in enemies:
+		if hall.distance_squared_to(e.pos) < r2:
+			n += 1
+			if n > BOT_REINFORCE_CROWD:
+				return true
+	return false
 
 
 func _king_attack(delta: float) -> void:
@@ -1048,6 +1066,10 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		icon_key = "rate"
 		tile_color = Color(0.5, 1.0, 0.6, 0.6)
 		text_color = Color(0.55, 1.0, 0.6)
+	elif kind == "reinforce":   # v0.12.0 증원 칸: 병영 그림, 파란 칸
+		icon_key = "tower_barracks"
+		tile_color = Color(0.45, 0.65, 1.0, 0.6)
+		text_color = Color(0.6, 0.8, 1.0)
 	elif kind == "house":
 		icon_key = "house"
 		tile_color = Color(1.0, 0.80, 0.50, 0.6)
@@ -1200,10 +1222,15 @@ func _update_plots(delta: float) -> void:
 			snd_build.pitch_scale = 1.5
 			_play(snd_build)
 			_show_notice("모든 탑 공격력 +%d" % tower_bonus, 1.5)
-			_make_plot(p.pos, int(p.cost) * 2, "star", "", null)
+			_make_plot(p.pos, _bonus_next_cost(int(p.cost)), "star", "", null)
 			continue
 		if p.kind == "house":
 			_build_house(p.pos)
+			continue
+		if p.kind == "reinforce":
+			reinforce_bought += 1
+			_spawn_reinforcements()
+			_make_plot(p.pos, int(p.cost) + int(Data.REINFORCE.cost_step), "reinforce", "", null)
 			continue
 		if p.kind == "rate":
 			rate_bonus += 1
@@ -1211,7 +1238,7 @@ func _update_plots(delta: float) -> void:
 			snd_build.pitch_scale = 1.7
 			_play(snd_build)
 			_show_notice("모든 탑 공격속도 +%d%%" % roundi(RATE_STEP * 100.0 * rate_bonus), 1.5)
-			_make_plot(p.pos, int(p.cost) * 2, "rate", "", null)
+			_make_plot(p.pos, _bonus_next_cost(int(p.cost)), "rate", "", null)
 			continue
 		var tower: Dictionary
 		if p.kind == "build":
@@ -1779,9 +1806,18 @@ func _update_patches(delta: float) -> void:
 
 # ───────────── 병사 (병영) ─────────────
 func _update_soldiers(delta: float) -> void:
-	for s in soldiers:
+	for si in range(soldiers.size() - 1, -1, -1):
+		var s: Dictionary = soldiers[si]
 		var node: Node3D = s.node
 		var tower: Dictionary = s.tower
+		if tower.has("until"):   # v0.12.0 증원 무리: 끝나기 blink초 전부터 깜박이다 사라진다 (글자 알림 없이 그림으로)
+			var left: float = float(tower.until) - elapsed
+			if left <= 0.0:
+				_spawn_flash(node.position, 1.2, Color(0.45, 0.65, 1.0, 0.6), true)
+				node.queue_free()
+				soldiers.remove_at(si)
+				continue
+			node.visible = left > float(tower.info.blink) or fmod(left, 0.4) > 0.15
 		var leash: float = tower.info.reach
 		# 0.3초마다 목표를 다시 고른다 (매 프레임 고르면 느리다)
 		s.retarget -= delta
@@ -1795,7 +1831,7 @@ func _update_soldiers(delta: float) -> void:
 			goal = s.target.pos
 		else:
 			# 할 일이 없으면 병영 둘레의 제자리로 돌아간다
-			goal = tower.pos + Vector3(cos(s.angle), 0.0, sin(s.angle)) * 2.4
+			goal = tower.pos + Vector3(cos(s.angle), 0.0, sin(s.angle)) * float(tower.get("ring", 2.4))
 		goal.y = 0.5
 		var dist := node.position.distance_to(goal)
 		var stop := 1.0 if has_target else 0.1
@@ -1931,6 +1967,78 @@ func _house_spots(s: Dictionary) -> Array:
 			out.append(Vector3(p.x, 0, p.y))
 			taken.append(p)
 	return out
+
+
+## v0.12.0 증원 칸 자리: 회관 둘레 후보 중 길·다른 칸(탑·전체+1·공속·집)·왕 시작 자리·회관과 안 겹치고 왕이 갈 수 있는 첫 자리.
+## 스테이지에 "reinforce"(Vector3)가 있으면 그 자리
+func _reinforce_pos(s: Dictionary) -> Vector3:
+	if s.has("reinforce"):
+		return s.reinforce
+	var pts0: Array = s.lanes[0].pts
+	var hall: Vector3 = pts0[pts0.size() - 1]
+	var lo := Vector2(1e9, 1e9)
+	var hi := Vector2(-1e9, -1e9)
+	for lane in s.lanes:
+		for q in lane.pts:
+			lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.z))
+			hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.z))
+	var taken: Array = []
+	for def in s.plots:
+		lo.x = minf(lo.x, float(def[0]))
+		hi.x = maxf(hi.x, float(def[0]))
+		taken.append(Vector2(def[0], def[1]))
+	taken.append(Vector2(s.star.x, s.star.z))
+	var rp := _rate_pos(s)
+	taken.append(Vector2(rp.x, rp.z))
+	for h in _house_spots(s):
+		taken.append(Vector2(h.x, h.z))
+	var ks := _king_start(s)
+	var cands := [Vector2(0, -8), Vector2(-10, 6), Vector2(10, 6), Vector2(-11, 1), Vector2(11, 1), Vector2(-11, -5), Vector2(11, -5),
+			Vector2(-6, -7), Vector2(6, -7), Vector2(-15, -1), Vector2(15, -1), Vector2(-15, 4), Vector2(15, 4), Vector2(-14, -9), Vector2(14, -9),
+			Vector2(-5, -12), Vector2(5, -12), Vector2(-18, 2), Vector2(18, 2)]
+	for c in cands:
+		var p: Vector2 = Vector2(hall.x, hall.z) + c
+		if p.x < lo.x - 4.0 or p.x > hi.x + 4.0 or p.y < lo.y or p.y > hi.y + 5.0:
+			continue   # 왕이 못 가는 곳 (_build_lanes의 bounds 안쪽으로 넉넉히)
+		if p.distance_to(Vector2(hall.x, hall.z + 2.5)) < 6.0 or p.distance_to(Vector2(hall.x, hall.z + HALL_BAR_BACK)) < 4.5:
+			continue   # 회관·바닥 체력바 자리
+		if p.distance_to(Vector2(ks.x, ks.z)) < KING_START_CLEAR + 1.0:
+			continue
+		var ok := true
+		for lane in s.lanes:
+			var lp: Array = lane.pts
+			for i in range(1, lp.size()):
+				var q := Geometry2D.get_closest_point_to_segment(p, Vector2(lp[i - 1].x, lp[i - 1].z), Vector2(lp[i].x, lp[i].z))
+				if q.distance_to(p) < 3.2:
+					ok = false
+		for t in taken:
+			if p.distance_to(t) < 5.0:
+				ok = false
+		if ok:
+			return Vector3(p.x, 0, p.y)
+	return Vector3.INF   # 못 찾음 (배치 검사가 알린다)
+
+
+## 전체+1·공속 칸을 산 뒤 다음 값 (v0.12.0, game_base.gd BONUS_COST_*)
+func _bonus_next_cost(cost: int) -> int:
+	return roundi(cost * BONUS_COST_MULT) + BONUS_COST_ADD
+
+
+## v0.12.0 증원: 회관 앞에서 파란 병사 무리가 나와 REINFORCE.seconds초 동안 회관 둘레의 적과 싸운다.
+## 병영 병사(_update_soldiers)를 그대로 쓰고, 산 번마다 따로 된 "병영 아닌 무리"(tower 자리에 넣는 사전)를 만든다
+func _spawn_reinforcements() -> void:
+	var r: Dictionary = Data.REINFORCE
+	var pts: PackedVector3Array = lanes[0].pts
+	var hall: Vector3 = pts[pts.size() - 1]
+	var home := hall + (pts[pts.size() - 2] - hall).normalized() * float(r.front)   # 회관 앞 (적이 오는 쪽)
+	var group := {"pos": home, "info": r, "level": 1, "ring": float(r.ring), "until": elapsed + float(r.seconds)}
+	_add_soldiers(group, int(r.soldiers))
+	for s in soldiers:
+		if is_same(s.tower, group):
+			s.node.position = home + Vector3(cos(s.angle), 0.0, sin(s.angle)) * float(r.ring) + Vector3(0, 0.5, 0)
+	_spawn_flash(home + Vector3(0, 0.3, 0), float(r.ring) + 2.0, Color(0.45, 0.65, 1.0, 0.7), true)
+	snd_build.pitch_scale = 1.3
+	_play(snd_build)
 
 
 ## 집 한 채를 세운다. 다음 집 자리가 남았으면 그 칸을 연다.

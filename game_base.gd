@@ -232,8 +232,11 @@ const KING_CROWNS := {   # 관: color = 머리의 금관 재질을 칠할 색(nu
 const KING_CAPE_MAT := "purple"                 # 블록 왕 모형에서 망토 재질 이름 (tools/blockart/models.py king)
 const KING_CROWN_MATS := ["gold", "gold_dk"]    # 머리(head)에 붙은 이 재질 = 관
 const KING_CROWN_SPIKE_H := 0.26                # 큰 관 뾰족 높이 (모형 단위, 가운데가 가장 높다)
-const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 살 때마다 2배
-const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 살 때마다 2배. 칸은 회관을 사이에 두고 전체+1 칸 반대편
+const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 다음 값 = 지금 값 x BONUS_COST_MULT + BONUS_COST_ADD (v0.11까지는 2배)
+const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 오르는 법은 전체+1 칸과 같다. 칸은 회관을 사이에 두고 전체+1 칸 반대편
+const BONUS_COST_MULT := 1.0       # v0.12.0 전체+1·공속 칸 값 오르는 법 (준기님·혜정님: 후반에 코인이 1만 넘게 남는다). 2배씩이면 300·600·1200·2400…이라 몇 번 못 산다
+const BONUS_COST_ADD := 300        #   지금: 300·600·900·1200… (1만6천이면 열 번 가까이)
+const BOT_REINFORCE_CROWD := 8     # 봇: 회관 둘레 적이 이보다 많으면 증원을 부른다 (v0.12.0)
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
 const HOUSE_COSTS := [150, 250, 400]   # 울타리 안 집: 한 채씩 차례로 열린다 (최대 3채)
 const PLAY_LOG_PATH := "user://playlog.txt"   # 판 기록 (v0.96, 폰 안에만. 설정에서 복사)
@@ -573,6 +576,7 @@ var elapsed := 0.0
 var kills := 0
 var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"
 var rate_bonus := 0            # 공격속도 칸을 산 횟수
+var reinforce_bought := 0      # v0.12.0 증원 칸을 산 횟수 (판 기록·RESULT 줄)
 var houses_built := 0          # 이번 판에 지은 집 수
 var nickname := ""             # v0.97: 판 기록에 같이 보내는 이름 (처음 켤 때 정하고 설정에서 바꾼다)
 var device_id := ""            # v0.97: 기기마다 처음 한 번 만드는 무작위 ID (누가 누군지 가르는 용도, 개인정보 아님)
