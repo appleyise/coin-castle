@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.10.1 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 105              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.11.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 106              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -357,6 +357,22 @@ func _draw_icon(n: Node2D, key: String) -> void:
 			n.draw_rect(band, Color(0.92, 0.62, 0.12))
 			for p in [Vector2(-0.38, -0.22), Vector2(0, -0.32), Vector2(0.38, -0.22)]:
 				n.draw_circle(c + p * s, 0.055 * s, Color(1.0, 0.92, 0.55))
+		"trophy":   # 트로피 (v0.11.0 업적): 금 잔 + 양쪽 손잡이 + 기둥 + 받침
+			var cup := PackedVector2Array([c + Vector2(-0.27, -0.36) * s, c + Vector2(0.27, -0.36) * s, c + Vector2(0.22, -0.08) * s,
+					c + Vector2(0.10, 0.06) * s, c + Vector2(-0.10, 0.06) * s, c + Vector2(-0.22, -0.08) * s])
+			var stem := Rect2(c + Vector2(-0.06, 0.04) * s, Vector2(0.12, 0.18) * s)
+			var base := Rect2(c + Vector2(-0.24, 0.22) * s, Vector2(0.48, 0.14) * s)
+			for side in [-1.0, 1.0]:
+				n.draw_arc(c + Vector2(side * 0.27, -0.2) * s, 0.12 * s, 0, TAU, 24, ink, 0.12 * s)
+			n.draw_colored_polygon(_grow(cup, c + Vector2(0, -0.15) * s, s * 0.05), ink)
+			n.draw_rect(stem.grow(s * 0.045), ink)
+			n.draw_rect(base.grow(s * 0.045), ink)
+			for side in [-1.0, 1.0]:
+				n.draw_arc(c + Vector2(side * 0.27, -0.2) * s, 0.12 * s, 0, TAU, 24, Color(0.92, 0.62, 0.12), 0.05 * s)
+			n.draw_colored_polygon(cup, Color(1.0, 0.80, 0.2))
+			n.draw_rect(stem, Color(0.92, 0.62, 0.12))
+			n.draw_rect(base, Color(0.92, 0.62, 0.12))
+			n.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.19, -0.32) * s, c + Vector2(-0.10, -0.32) * s, c + Vector2(-0.11, -0.10) * s, c + Vector2(-0.16, -0.12) * s]), Color(1.0, 0.92, 0.55))
 		"pip":   # 강화 단계 점: 흰 동그라미 (bbcode color로 금색·흐린 색을 입힌다)
 			n.draw_circle(c, s * 0.42, ink)
 			n.draw_circle(c, s * 0.30, Color(1, 1, 1))
@@ -794,6 +810,26 @@ func _validate_stages() -> void:
 				if key == "ban" and Data.HARD[si].has("ban"):
 					print("  %s: 금지 탑은 판마다 하나만 (HARD에 이미 있다)" % _stage_id(si))
 					problems += 1
+	# v0.11.0 업적: 종류 이름, 누적 값 이름, key 겹침, 아이콘
+	var ach_kinds := ["cleared", "stars3", "hard_tier", "endless_secs", "stat", "upgrade_max"]
+	var ach_keys := {}
+	var ach_gems := 0
+	for a in Data.ACHIEVEMENTS:
+		ach_gems += int(a.gems)
+		if not ach_kinds.has(str(a.kind)):
+			print("  업적 %s: kind \"%s\"를 모른다" % [a.key, a.kind])
+			problems += 1
+		if str(a.kind) == "stat" and not Data.ACHIEVE_STATS.has(str(a.get("stat", ""))):
+			print("  업적 %s: stat \"%s\"가 ACHIEVE_STATS에 없다" % [a.key, a.get("stat", "")])
+			problems += 1
+		if ach_keys.has(str(a.key)):
+			print("  업적 key \"%s\"가 두 번 있다" % a.key)
+			problems += 1
+		ach_keys[str(a.key)] = true
+		if not ICON_2D.has(str(a.icon)):
+			print("  업적 %s: 아이콘 \"%s\"가 ICON_2D에 없다" % [a.key, a.icon])
+			problems += 1
+	print("ACHIEVEMENTS %d, gems %d" % [Data.ACHIEVEMENTS.size(), ach_gems])
 	print("VALIDATE %d stages, %d problems" % [Data.STAGES.size(), problems])
 
 # ───────────── 저장 ─────────────
@@ -834,6 +870,14 @@ func _load_progress() -> void:
 			var ts := clampi(int(cfg.get_value("hard_t%d" % t, str(i), 0)), 0, 3)
 			if ts > 0:
 				hard_tier_stars[t][i] = ts
+	# v0.11.0 업적: 누적 값과 받은 업적 (옛 파일에는 없다 = 0·안 받음)
+	for key in Data.ACHIEVE_STATS:
+		var v := int(cfg.get_value("stats", key, 0))
+		if v > 0:
+			achieve_stats[key] = v
+	for a in Data.ACHIEVEMENTS:
+		if bool(cfg.get_value("achieve", str(a.key), false)):
+			achieve_claimed[str(a.key)] = true
 	if not _king_look_open(king_look):   # v0.90: 안 열린 겉모습이면 기본으로
 		king_look = 0
 	for i in Data.STAGES.size():
@@ -883,6 +927,10 @@ func _save_progress() -> void:
 			cfg.set_value("hard_t%d" % t, str(i), hard_tier_stars[t][i])
 	for key in upgrades:
 		cfg.set_value("upgrades", key, upgrades[key])
+	for key in achieve_stats:
+		cfg.set_value("stats", key, achieve_stats[key])
+	for key in achieve_claimed:
+		cfg.set_value("achieve", key, true)
 	cfg.save(SAVE_PATH)
 
 
@@ -1110,6 +1158,15 @@ func _end_game(won: bool) -> void:
 		earned += house_gems
 		r.notes.append("%s %d +%d" % [_img("house", 24), houses_built, house_gems])
 	r.earned = earned
+	# v0.11.0 업적용 누적 값 (봇·테스트 판도 세지만 테스트는 저장하지 않는다)
+	_add_achieve_stat("kills", kills)
+	if won and hall_hp >= hall_max:
+		_add_achieve_stat("full_hall_wins", 1)
+	if endless:
+		var picked := 0
+		for id in perks:
+			picked += int(perks[id].n)
+		_add_achieve_stat("best_perks", picked)
 	gems += earned
 	if not test_mode:
 		_append_play_log(won, earned)

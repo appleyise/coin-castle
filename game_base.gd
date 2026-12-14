@@ -122,7 +122,7 @@ const PLOT_HINT_SCALE := 1.12   # 탑 수 제한 판에서 여러 길에 닿는 
 const POWER_SAVE_3D_SCALE := 0.75   # 절전을 켰을 때 3D 화면 해상도 비율 (v0.98, 저사양 폰용)
 # 저장 형식 번호. 저장 파일의 [meta] save_version에 적힌다 (v0.26까지의 파일에는 없다 = 0).
 # 형식을 바꿀 때 이 번호를 올리고, _load_progress에서 "읽은 번호 < 새 번호"일 때 옮기는 코드를 넣는다.
-const SAVE_VERSION := 4   # v0.89: [hard_t2]·[hard_t3] 어려움 2·3단계 별 추가 ([hard]는 그대로 1단계 별이라 옮길 것 없음). v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음). v0.44: [settings] music_volume·sfx_volume (없으면 1, 옮길 것 없음)
+const SAVE_VERSION := 5   # v0.11.0: [stats] 업적용 누적 값·[achieve] 받은 업적 (옛 파일에는 없다 = 0·안 받음. 깬 판·별 같은 업적은 저장에서 바로 세므로 옮길 것 없음). v0.89: [hard_t2]·[hard_t3] 어려움 2·3단계 별 추가 ([hard]는 그대로 1단계 별이라 옮길 것 없음). v0.28: [settings] sound 추가 (없으면 켜짐). v0.31: [hard] 어려움 판 별 추가 (없으면 0 = 안 깸이라 옮길 것 없음). v0.34: [settings] power_save (없으면 꺼짐, 옮길 것 없음). v0.44: [settings] music_volume·sfx_volume (없으면 1, 옮길 것 없음)
 
 # ───────────── 스테이지와 무관한 밸런스 숫자 ─────────────
 const KING_SPEED := 9.0            # 왕 이동 속도 (m/s)
@@ -380,7 +380,7 @@ const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
 const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게
 const PLOT_INNER_TINT := 0.15         # 칸 안쪽에 섞는 칸 종류 색
-const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown"]   # 코드로 그리는 아이콘 (_draw_icon)
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown", "trophy"]   # 코드로 그리는 아이콘 (_draw_icon)
 # 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
 const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
 const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
@@ -701,6 +701,8 @@ var perk_layer: CanvasLayer = null   # 카드 고르는 창 (열려 있으면)
 var perk_queue: Array = []        # 고르는 동안 또 잡은 보스 몫 (다 고른 뒤 이어서 띄운다)
 var hard_stars := {}              # 어려움 판 별: 스테이지 번호(0부터) -> 1~3 (없으면 안 깸). 저장 파일 [hard]
 var hard_tier_stars := {2: {}, 3: {}}   # v0.89: 어려움 2·3단계 별 (단계 -> {스테이지 번호 -> 1~3}). 저장 파일 [hard_t2]·[hard_t3]
+var achieve_stats := {}           # v0.11.0 업적용 누적 값 (stages.gd ACHIEVE_STATS의 키 -> 수). 저장 파일 [stats]
+var achieve_claimed := {}         # v0.11.0 보석을 받은 업적 key -> true. 저장 파일 [achieve]
 var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
 var branch_drop: Array = []       # v0.76 시험: 갈래를 막 고른 탑들. 다음 칸 처리 때 남은 갈래 칸을 없앤다
 var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다: 다음 칸 처리 때 남은 건설 칸을 닫는다
@@ -762,6 +764,57 @@ func _hard_open(i: int) -> bool:
 ## v0.89 어려움 사다리: 이 단계의 별 기록 (1단계는 예전 어려움 별 그대로)
 func _hard_stars_for(tier: int) -> Dictionary:
 	return hard_stars if tier <= 1 else hard_tier_stars[tier]
+
+
+## v0.11.0 업적 a의 [지금, 목표]. 저장 값에서 바로 센다 (예전에 한 것도 달성으로 친다). 종류는 stages.gd ACHIEVEMENTS 위 설명
+func _achieve_progress(a: Dictionary) -> Vector2i:
+	var target := int(a.get("target", 1))
+	var now := 0
+	match str(a.kind):
+		"cleared":
+			if target < 0:
+				target = Data.STAGES.size()
+			now = cleared
+		"stars3":
+			var w := int(a.world)
+			var first := 0 if w < 0 else w * Data.STAGES_PER_WORLD
+			var last := Data.STAGES.size() if w < 0 else mini(first + Data.STAGES_PER_WORLD, Data.STAGES.size())
+			target = last - first
+			for i in range(first, last):
+				if int(stars.get(i, 0)) >= 3:
+					now += 1
+		"hard_tier":
+			for i in _hard_stars_for(int(a.tier)):
+				if int(_hard_stars_for(int(a.tier))[i]) > 0:
+					now += 1
+		"endless_secs":
+			for i in endless_best:
+				now = maxi(now, int(endless_best[i]))
+		"stat":
+			now = int(achieve_stats.get(str(a.stat), 0))
+		"upgrade_max":
+			for key in Data.UPGRADES:
+				if int(upgrades.get(key, 0)) >= Data.UPGRADES[key].costs.size():
+					now += 1
+	return Vector2i(mini(now, target), target)
+
+
+## 달성했는데 아직 보석을 안 받은 업적 수 (홈 트로피 버튼의 빨간 점)
+func _achieve_ready_count() -> int:
+	var n := 0
+	for a in Data.ACHIEVEMENTS:
+		var p := _achieve_progress(a)
+		if p.x >= p.y and not achieve_claimed.has(str(a.key)):
+			n += 1
+	return n
+
+
+## 판이 끝날 때 업적용 누적 값을 더한다 (stages.gd ACHIEVE_STATS: sum은 더하고 max는 큰 값만)
+func _add_achieve_stat(key: String, value: int) -> void:
+	if str(Data.ACHIEVE_STATS.get(key, "sum")) == "max":
+		achieve_stats[key] = maxi(int(achieve_stats.get(key, 0)), value)
+	else:
+		achieve_stats[key] = int(achieve_stats.get(key, 0)) + value
 
 
 ## 어려움 판 i의 tier 단계가 열렸나: 1단계는 _hard_open, 2·3단계는 같은 판의 앞 단계를 깼다

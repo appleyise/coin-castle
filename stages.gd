@@ -179,6 +179,34 @@ const ENDLESS_PERKS := [
 const ENDLESS_PERK_PICKS := 3           # 한 번에 보여 주는 카드 수
 const ENDLESS_PERK_BUILT_WEIGHT := 3    # 이 판에 지은 탑 종류의 카드는 이만큼 자주 나온다 (안 지은 종류·탑 아닌 카드는 1)
 
+# ───────────── 업적 (v0.11.0) ─────────────
+# 홈의 트로피 버튼 → 업적 화면에서 "받기"를 눌러 보석을 받는다. 판 도중 알림은 없다(달성하면 트로피 버튼에 빨간 점).
+# 저장에서 알 수 있는 것(깬 판·별·어려움·끝없음 기록·강화)은 저장 파일에서 바로 세므로 예전에 한 것도 달성으로 친다.
+# kind  진행도를 세는 법 (main 쪽은 이 값만 본다):
+#   cleared       보통으로 깬 스테이지 수. target -1 = 전부
+#   stars3        별 3개인 보통 스테이지 수. world = 월드 번호(0부터), -1 = 전체. 목표는 그 범위의 스테이지 수
+#   hard_tier     어려움 tier 단계를 깬 스테이지 수 (target 1 = 아무 판)
+#   endless_secs  끝없는 판 최고 기록(초, 스테이지 상관없이 가장 긴 것)
+#   stat          저장 파일 [stats]의 stat 값 (kills = 누적 처치, full_hall_wins = 회관 체력 가득 승리 수, best_perks = 끝없음 한 판 최다 카드)
+#   upgrade_max   끝까지 올린 강화 수
+# 보상 합계 890 = 강화 만렙 비용(3850)의 약 23% (2026-12-14, 20~25% 안쪽)
+const ACHIEVEMENTS := [
+	{"key": "first_win", "name": "첫 승리", "desc": "1-1 깨기", "kind": "cleared", "target": 1, "gems": 20, "icon": "star"},
+	{"key": "world1_stars", "name": "푸른 들판 정복", "desc": "월드 1 전부 별 3개", "kind": "stars3", "world": 0, "gems": 50, "icon": "star"},
+	{"key": "all_clear", "name": "모든 마을을 지키다", "desc": "모든 스테이지 깨기", "kind": "cleared", "target": -1, "gems": 100, "icon": "hall"},
+	{"key": "all_stars", "name": "완벽한 왕", "desc": "모든 스테이지 별 3개", "kind": "stars3", "world": -1, "gems": 150, "icon": "star"},
+	{"key": "hard1", "name": "어려움 입문", "desc": "어려움 1단계 아무 판 깨기", "kind": "hard_tier", "tier": 1, "target": 1, "gems": 50, "icon": "kills"},
+	{"key": "hard3", "name": "어려움 정점", "desc": "어려움 3단계 아무 판 깨기", "kind": "hard_tier", "tier": 3, "target": 1, "gems": 100, "icon": "kills"},
+	{"key": "full_hall", "name": "흠집 하나 없이", "desc": "회관 체력 가득인 채 이기기", "kind": "stat", "stat": "full_hall_wins", "target": 1, "gems": 60, "icon": "hall"},
+	{"key": "endless5", "name": "버티기", "desc": "끝없는 판 5분 버티기", "kind": "endless_secs", "target": 300, "gems": 50, "icon": "infinity"},
+	{"key": "endless10", "name": "끝까지 버티기", "desc": "끝없는 판 10분 버티기", "kind": "endless_secs", "target": 600, "gems": 100, "icon": "infinity"},
+	{"key": "perks5", "name": "카드 수집가", "desc": "끝없는 판 한 판에 카드 5장", "kind": "stat", "stat": "best_perks", "target": 5, "gems": 80, "icon": "upgrade"},
+	{"key": "kills10k", "name": "만 마리", "desc": "적 10000마리 처치 (누적)", "kind": "stat", "stat": "kills", "target": 10000, "gems": 80, "icon": "kills"},
+	{"key": "upgrade_max", "name": "단련 완료", "desc": "강화 하나 끝까지 올리기", "kind": "upgrade_max", "target": 1, "gems": 50, "icon": "up_hits"},
+]
+# [stats]에 쌓는 법: sum = 판마다 더한다, max = 큰 값만 남긴다
+const ACHIEVE_STATS := {"kills": "sum", "full_hall_wins": "sum", "best_perks": "max"}
+
 # 보석 보상: 이기면 GEM_WIN_BASE + GEM_WIN_STEP x (스테이지 순번, 1-1이 0), 처음 깨면 2배.
 # 지면 이길 때 몫 x GEM_LOSE_RATE x (버틴 시간 비율).
 const GEM_WIN_BASE := 8

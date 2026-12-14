@@ -309,6 +309,8 @@ func _build_menu() -> void:
 		_build_upgrade_page(box)
 	elif menu_page == "settings":
 		_build_settings_page(box, _leave_settings_home)
+	elif menu_page == "achieve":
+		_build_achieve_page(box)
 	elif menu_page == "king":
 		_build_king_page(box)
 	else:
@@ -417,10 +419,13 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	# 강화·설정: 아이콘 동그라미 + 아래 작은 글자
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_theme_constant_override("separation", 48)
+	bottom.add_theme_constant_override("separation", 36)   # v0.11.0: 버튼 4개(강화·왕·설정·업적)라 48에서 줄임
 	bottom.add_child(_round_icon_button("gem", "강화", _show_menu_page.bind("upgrades", menu_world)))
 	bottom.add_child(_round_icon_button("crown", "왕", _show_menu_page.bind("king", menu_world)))   # v0.90 왕 꾸미기
 	bottom.add_child(_round_icon_button("gear", "설정", _show_menu_page.bind("settings", menu_world)))
+	var trophy := _round_icon_button("trophy", "업적", _show_menu_page.bind("achieve", menu_world))   # v0.11.0: 받을 업적이 있으면 빨간 점 + 개수
+	_add_ready_dot(trophy.get_child(0) as Button, _achieve_ready_count())
+	bottom.add_child(trophy)
 	box.add_child(bottom)
 	if cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
 		var cheat := _make_button("전부 열기 + 보석 (테스트용)", _unlock_all, false)
@@ -1552,3 +1557,137 @@ func _refresh_perk_row() -> void:
 		parts.append(s)
 	lbl_perks.text = " ".join(parts)
 	lbl_perks.get_parent().visible = not parts.is_empty()
+
+
+# ───────────── 업적 (v0.11.0) ─────────────
+## 홈 버튼 오른쪽 위 빨간 점 + 숫자 (n이 0이면 안 붙인다). 판 도중 알림 대신 이것만 보인다
+func _add_ready_dot(b: Button, n: int) -> void:
+	if n <= 0:
+		return
+	var dot := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.9, 0.18, 0.15)
+	sb.set_corner_radius_all(20)
+	sb.set_border_width_all(3)
+	sb.border_color = UI_INK
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	dot.add_theme_stylebox_override("panel", sb)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := _make_label(str(n), 24, Color(1, 1, 1))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_constant_override("outline_size", 0)
+	dot.add_child(l)
+	dot.custom_minimum_size = Vector2(40, 40)
+	dot.position = Vector2(74, -8)
+	b.add_child(dot)
+
+
+## 업적 화면: 위에 제목·보석, 가운데 업적 줄(받을 것 → 하는 중 → 받은 것 순, 넘치면 밀어서 본다), 아래 돌아가기
+func _build_achieve_page(box: VBoxContainer) -> void:
+	box.add_child(_centered_label("업적", 56, Color(1.0, 0.86, 0.25)))
+	box.add_child(_centered_rich("%s %d" % [_img("gem", 36), gems], 30, Color(0.75, 0.9, 1.0)))
+	var order := [[], [], []]
+	for a in Data.ACHIEVEMENTS:
+		var p := _achieve_progress(a)
+		order[2 if achieve_claimed.has(str(a.key)) else (0 if p.x >= p.y else 1)].append(a)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(660, minf(900.0, get_viewport().get_visible_rect().size.y - 380.0 - _safe_top()))
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for group in order:
+		for a in group:
+			list.add_child(_achieve_row(a))
+	box.add_child(scroll)
+	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
+
+
+## 업적 한 줄: [아이콘] 이름 / 조건 / 진행 막대·숫자  |  오른쪽: 받기(금색, 보석) · 아직(회색 보석) · 받음(별)
+func _achieve_row(a: Dictionary) -> Control:
+	var p := _achieve_progress(a)
+	var claimed := achieve_claimed.has(str(a.key))
+	var ready := p.x >= p.y and not claimed
+	var panel := PanelContainer.new()
+	var sb := _ui_box(UI_CREAM if not claimed else UI_CREAM.darkened(0.18), 18, 0)
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+	var ic := TextureRect.new()
+	ic.texture = _icon(str(a.icon))
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(60, 60)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(ic)
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 2)
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name_l := _make_label(str(a.name), 28, UI_TEXT)
+	name_l.add_theme_constant_override("outline_size", 0)
+	mid.add_child(name_l)
+	var desc := _make_label(str(a.desc), 20, Color(UI_TEXT, 0.75))
+	desc.add_theme_constant_override("outline_size", 0)
+	mid.add_child(desc)
+	var bar_row := HBoxContainer.new()
+	bar_row.add_theme_constant_override("separation", 10)
+	bar_row.add_child(_progress_bar(float(p.x) / maxf(1.0, float(p.y)), 250.0))
+	var num := _make_label("%d / %d" % [p.x, p.y], 20, Color(UI_TEXT, 0.75))
+	num.add_theme_constant_override("outline_size", 0)
+	bar_row.add_child(num)
+	mid.add_child(bar_row)
+	row.add_child(mid)
+	var b := _make_button("", _claim_achieve.bind(str(a.key)), not ready)
+	b.custom_minimum_size = Vector2(150, 76)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if claimed:
+		b.add_theme_stylebox_override("disabled", _ui_box(UI_CREAM.darkened(0.18), 18, 0))
+		_button_rich(b, "%s 받음" % _img("star", 26), 24)
+	else:
+		if ready:
+			_style_button(b, true)
+		_button_rich(b, ("받기 " if ready else "") + "%s%d" % [_img("gem", 28), int(a.gems)], 26)
+	row.add_child(b)
+	return panel
+
+
+## 진행 막대 (frac 0~1): 어두운 바탕 위 금색
+func _progress_bar(frac: float, width: float) -> Control:
+	var back := Panel.new()
+	back.custom_minimum_size = Vector2(width, 16)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(UI_TEXT, 0.2)
+	bsb.set_corner_radius_all(8)
+	back.add_theme_stylebox_override("panel", bsb)
+	if frac > 0.0:
+		var fill := Panel.new()
+		var fsb := StyleBoxFlat.new()
+		fsb.bg_color = UI_GOLD.darkened(0.1)
+		fsb.set_corner_radius_all(8)
+		fill.add_theme_stylebox_override("panel", fsb)
+		fill.position = Vector2.ZERO
+		fill.size = Vector2(maxf(16.0, width * clampf(frac, 0.0, 1.0)), 16)
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		back.add_child(fill)
+	return back
+
+
+## 받기: 보석을 더하고 받은 것으로 적은 뒤 화면을 다시 그린다
+func _claim_achieve(key: String) -> void:
+	for a in Data.ACHIEVEMENTS:
+		if str(a.key) != key or achieve_claimed.has(key):
+			continue
+		var p := _achieve_progress(a)
+		if p.x < p.y:
+			return
+		achieve_claimed[key] = true
+		gems += int(a.gems)
+		_save_progress()
+		_show_menu_page("achieve", menu_world)
+		return
