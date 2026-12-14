@@ -1124,7 +1124,7 @@ func _build_settings_page(box: VBoxContainer, back: Callable) -> void:
 				if ok:
 					send_btn.text = "보냈어요! (%d판)" % sent if sent > 0 else "보낼 기록이 없어요"
 				else:
-					send_btn.text = "못 보냈어요. 인터넷 연결 후 다시"))
+					send_btn.text = "보내는 중이에요. 잠시 뒤 다시" if sent < 0 else "못 보냈어요. 인터넷 연결 후 다시"))
 		box.add_child(send_btn)
 		box.add_child(_gap(8))
 	# v0.96: 판 기록을 통째로 복사 (테스터가 카톡에 붙여 넣어 보낸다)

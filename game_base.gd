@@ -578,6 +578,8 @@ var nickname := ""             # v0.97: 판 기록에 같이 보내는 이름 (�
 var device_id := ""            # v0.97: 기기마다 처음 한 번 만드는 무작위 ID (누가 누군지 가르는 용도, 개인정보 아님)
 var log_http: HTTPRequest      # 판 기록 보내는 중이면 남아 있다
 var log_sending := 0           # 지금 보내는 기록 수 (성공하면 큐 앞에서 그만큼 지운다)
+static var log_busy_until := 0  # v0.10.1: 이 시각(엔진 밀리초)까지는 보내는 중으로 본다. static이라 장면을 다시 만들어도 남는다
+const LOG_TIMEOUT := 30.0         # 판 기록 보내기 기다리는 초 (v0.10.1: 15 → 30, Apps Script가 처음 깨어날 때 느리다)
 var house_spots: Array = []    # 이번 판 집 자리 (회관 근처 빈 땅에서 자동으로 고른다)
 var boss_index := 0
 var row_rules: Array = []       # 줄 단위로 섞여 나오는 적 {kind, from, every, phase} (stages.gd UNITS의 spawn = "row")

@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.10.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 104              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.10.1 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 105              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -1220,7 +1220,8 @@ func _append_play_log(won: bool, earned: int) -> void:
 	var rec := {"t": "%04d-%02d-%02d %02d:%02d" % [t.year, t.month, t.day, t.hour, t.minute], "ver": VERSION,
 			"stage": _stage_id(current_stage), "mode": mode, "result": result, "stars": (_star_count() if won else 0),
 			"hall": hall_hp, "hall_max": hall_max, "secs": int(elapsed), "kills": kills, "coins": coins, "gems": earned,
-			"houses": houses_built, "towers": towers.size(), "ups": "·".join(ups), "perks": _perk_summary()}
+			"houses": houses_built, "towers": towers.size(), "ups": "·".join(ups), "perks": _perk_summary(),
+			"rid": _log_rid(_stage_id(current_stage))}
 	var q := _read_log_queue()
 	q.append(rec)
 	if q.size() > LOG_QUEUE_MAX:
@@ -1264,32 +1265,60 @@ func _log_queue_size() -> int:
 
 ## 쌓인 판 기록을 한꺼번에 보낸다. 인터넷이 없거나 실패하면 그대로 두었다가 다음에 다시 보낸다.
 ## on_done(보낸 수: int, 성공: bool). 주소가 비었거나 이미 보내는 중이면 바로 끝낸다
+## v0.10.1 중복 전송 막기 (준기님 폰에서 1-1 한 판이 시트에 8줄): 판이 끝나 보내는 중에 홈·다음 판으로 가면 장면을 다시 만들면서
+## 요청이 끊기고(시트에는 이미 적힘) 응답을 못 받아 큐에 남은 줄을 다음 홈에서 또 보냈다. 그래서
+## (1) 보내는 중 표시를 장면을 넘어 남는 static 값(log_busy_until)으로 두고, (2) 성공하면 보낸 줄(rid)만 큐에서 지우고,
+## (3) 줄마다 고유 rid를 달아 받는 쪽(tools/sheet_log.gs)이 같은 rid를 다시 받으면 건너뛴다.
 func _flush_log_queue(on_done: Callable) -> void:
 	var q := _read_log_queue()
-	if LOG_URL == "" or log_http != null or q.is_empty() or test_mode:
+	var busy := Time.get_ticks_msec() < log_busy_until
+	if LOG_URL == "" or busy or q.is_empty() or test_mode:
 		if on_done.is_valid():
-			on_done.call(0, LOG_URL != "" and q.is_empty())
+			on_done.call(-1 if busy else 0, LOG_URL != "" and q.is_empty() and not busy)   # -1 = 이미 보내는 중
 		return
+	var changed := false
+	for r in q:   # v0.10.1 전에 쌓인 줄에도 rid를 붙여 둔다 (다시 보내도 받는 쪽에서 걸러지게)
+		if not r.has("rid"):
+			r.rid = _log_rid(str(r.get("stage", "")))
+			changed = true
+	if changed:
+		_write_log_queue(q)
+	var sent_ids := {}
+	for r in q:
+		sent_ids[str(r.rid)] = true
 	log_http = HTTPRequest.new()
-	log_http.timeout = 15.0
+	log_http.timeout = LOG_TIMEOUT
 	add_child(log_http)
 	log_sending = q.size()
+	log_busy_until = Time.get_ticks_msec() + int(LOG_TIMEOUT * 1000.0) + 5000
 	var body := JSON.stringify({"id": device_id, "nick": nickname, "rows": q})
 	log_http.request_completed.connect(func(res: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 		# Apps Script는 받은 뒤 다른 주소로 넘긴다(302). 넘긴 곳까지 따라가 200이면 성공
 		var ok := res == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 400
-		if ok:
-			var now := _read_log_queue()
-			_write_log_queue(now.slice(mini(log_sending, now.size())))
-		var sent := log_sending if ok else 0
+		var sent := 0
+		if ok:   # 보낸 줄만 지운다 (그 사이 새로 쌓인 줄은 남긴다)
+			var keep: Array = []
+			for r in _read_log_queue():
+				if sent_ids.has(str(r.get("rid", ""))):
+					sent += 1
+				else:
+					keep.append(r)
+			_write_log_queue(keep)
 		log_http.queue_free()
 		log_http = null
 		log_sending = 0
+		log_busy_until = 0
 		if on_done.is_valid():
 			on_done.call(sent, ok))
 	if log_http.request(LOG_URL, ["Content-Type: application/json"], HTTPClient.METHOD_POST, body) != OK:
 		log_http.queue_free()
 		log_http = null
 		log_sending = 0
+		log_busy_until = 0
 		if on_done.is_valid():
 			on_done.call(0, false)
+
+
+## 판 기록 한 줄의 고유 id: 기기 id + 지금 시각(밀리초) + 스테이지 + 작은 난수
+func _log_rid(stage_id: String) -> String:
+	return "%s-%d-%s-%d" % [device_id, int(Time.get_unix_time_from_system() * 1000.0), stage_id, randi() % 1000]
