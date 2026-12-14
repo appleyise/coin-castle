@@ -66,25 +66,39 @@ class Model:
 
     def box(self, size, loc, color, rz=0.0, rx=0.0, ry=0.0, bevel=None, part=None):
         """size = (가로 x, 깊이 y, 높이 z), loc = 상자 가운데 (모형 기준 절대 좌표)"""
-        self.boxes.append((size, loc, color, rz, rx, ry, bevel, part))
+        self.boxes.append((size, loc, color, rz, rx, ry, bevel, part, "box"))
+        return self
+
+    def cyl(self, size, loc, color, seg=20, bevel=None, part=None):
+        """납작한 원기둥: size = (지름 x, 두께 y, 지름 z), 앞뒤 면이 -Y/+Y (v0.11.1 둥근 코인)"""
+        self.boxes.append((size, loc, color, 0.0, 0.0, 0.0, bevel, part, "cyl%d" % seg))
         return self
 
     def _mesh(self, name, boxes, origin):
         me = bpy.data.meshes.new(name)
         bm = bmesh.new()
         colors = []
-        for size, loc, color, rz, rx, ry, bevel, _ in boxes:
+        for size, loc, color, rz, rx, ry, bevel, _, shape in boxes:
             if color not in colors:
                 colors.append(color)
             mi = colors.index(color)
             sub = bmesh.new()
-            bmesh.ops.create_cube(sub, size=1.0)
-            bmesh.ops.scale(sub, vec=Vector(size), verts=sub.verts)
             bw = STYLE["bevel"] if bevel is None else bevel
             bw = min(bw, min(size) * 0.3)
-            if bw >= 0.012:   # 아주 작은 조각(눈·볼)은 둥글리지 않는다 (면 수 줄이기, 적은 수백 마리를 그린다)
-                bmesh.ops.bevel(sub, geom=list(sub.edges) + list(sub.verts), offset=bw, segments=1,
-                                profile=0.5, affect="EDGES", clamp_overlap=True)
+            if shape.startswith("cyl"):   # 납작한 원기둥 (둥근 코인, v0.11.1). 축 = y(깊이), "cyl20" = 둘레 20칸. 앞뒤 원 테두리만 둥글린다
+                seg = int(shape[3:] or 20)
+                bmesh.ops.create_cone(sub, cap_ends=True, cap_tris=False, segments=seg, radius1=0.5, radius2=0.5, depth=1.0)
+                bmesh.ops.rotate(sub, verts=sub.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90), 3, "X"))
+                bmesh.ops.scale(sub, vec=Vector(size), verts=sub.verts)
+                if bw >= 0.012:
+                    rim = [e for e in sub.edges if abs(e.verts[0].co.y - e.verts[1].co.y) < 1e-6]
+                    bmesh.ops.bevel(sub, geom=rim, offset=bw, segments=1, profile=0.5, affect="EDGES", clamp_overlap=True)
+            else:
+                bmesh.ops.create_cube(sub, size=1.0)
+                bmesh.ops.scale(sub, vec=Vector(size), verts=sub.verts)
+                if bw >= 0.012:   # 아주 작은 조각(눈·볼)은 둥글리지 않는다 (면 수 줄이기, 적은 수백 마리를 그린다)
+                    bmesh.ops.bevel(sub, geom=list(sub.edges) + list(sub.verts), offset=bw, segments=1,
+                                    profile=0.5, affect="EDGES", clamp_overlap=True)
             rot = (Matrix.Rotation(math.radians(rz), 4, "Z") @ Matrix.Rotation(math.radians(ry), 4, "Y")
                    @ Matrix.Rotation(math.radians(rx), 4, "X"))
             bmesh.ops.transform(sub, matrix=Matrix.Translation(Vector(loc) - Vector(origin)) @ rot, verts=sub.verts)
@@ -696,10 +710,12 @@ def rock():
 
 
 def coin():
-    """코인: 둥근 네모 금화 (세운 상태, 앞면 -Y). 게임이 눕혀 돌린다"""
+    """코인: 둥근 금화 (세운 상태, 앞면 -Y). 게임이 눕혀 돌린다.
+    v0.11.1 (준기님 "코인 동그랗게"): 둥근 네모 → 납작한 원기둥(둘레 16칸, 앞뒤 테두리 둥글림) + 가운데 살짝 도톰한 원.
+    수백 개를 그리므로 삼각형을 아낀다(184개, 옛 둥근 네모 88개). 20칸 + 어두운 금 테를 넣으면 388개라 뺐다"""
     m = Model("coin")
-    m.box((1.0, 0.24, 1.0), (0, 0, 0.5), "gold", bevel=0.12)
-    m.box((0.56, 0.30, 0.56), (0, 0, 0.5), "gold", bevel=0.06)
+    m.cyl((1.0, 0.22, 1.0), (0, 0, 0.5), "gold", seg=16, bevel=0.08)
+    m.cyl((0.60, 0.30, 0.60), (0, 0, 0.5), "gold", seg=16, bevel=0.0)
     return m
 
 
