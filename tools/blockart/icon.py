@@ -1,6 +1,6 @@
 """앱 아이콘 렌더: python icon.py <variant> <out.png> [transparent]"""
 import sys, os, math
-sys.path.insert(0, "/home/user/coin-castle/tools/blockart")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # PC(Windows)·클라우드 어디서나
 import bpy
 from mathutils import Vector
 import models as M

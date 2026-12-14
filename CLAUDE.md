@@ -38,6 +38,7 @@ PC를 끈 동안에는 클라우드의 Claude가 GitHub(`appleyise/coin-castle`)
 - 세션을 시작하면 `.claude/settings.json`의 SessionStart 훅이 `tools/session_start.sh`를 돌려 main에 안 합친 `claude/` 브랜치, push 안 한 커밋, inbox 새 항목 수를 먼저 보여준다(2026-12-11). 결과에 알릴 것이 있으면 첫 답에서 준기님께 알린다.
 - PC 쪽 Claude Code는 세션을 시작할 때 `git fetch`로 새 브랜치·PR이 있는지 보고, 있으면 준기님께 알린 뒤 받아서(merge) 실행·봇으로 확인한다.
 - 클라우드에서는 Godot를 못 돌릴 수 있다. 실행해보지 못했으면 커밋 메시지·PR에 "실행 안 해봄"이라고 적는다.
+- **작업 장소 (2026-12-14 준기님 확정): 평소엔 전부 PC, 클라우드는 PC가 꺼져 있을 때만.** 그림(블록 모형·아이콘·스토어 그림)도 PC에서 찍는다. PC의 Blender는 저장소 밖 `../blender-venv`(파이썬 3.11 + `bpy` 5.0.1 + pillow): `../blender-venv/Scripts/python tools/blockart/<스크립트>.py ...`. Godot로 그림을 대신 찍지 않는다(빛이 덜 고와서 준기님이 Blender 쪽을 고름).
 - 원본 모형 팩은 `art/source/`(KayKit 3종, Kenney Tower Defense Kit)와 `art/kenney/kenney_*/`(Castle·Fantasy Town·Nature·Platformer Kit)에 있다. 모델·그림·라이선스만 올렸고, `.gdignore`로 Godot가 읽지 않게 막아 두었다. 쓸 조각은 지금처럼 `art/kenney/`·`art/kaykit/`로 복사하고 `docs/credits.md`에 적는다. 전부 CC0.
 
 ## 코드 구조
