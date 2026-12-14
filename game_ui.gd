@@ -409,7 +409,7 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	bottom.add_child(_round_icon_button("gear", "설정", _show_menu_page.bind("settings", menu_world)))
 	box.add_child(bottom)
 	if cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
-		var cheat := _make_button("전부 열기 (테스트용)", _unlock_all, false)
+		var cheat := _make_button("전부 열기 + 보석 (테스트용)", _unlock_all, false)
 		cheat.custom_minimum_size = Vector2(480, 56)
 		cheat.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cheat.add_theme_font_size_override("font_size", 20)
@@ -1077,7 +1077,7 @@ func _toggle_sound() -> void:
 	_save_progress()
 
 
-## 홈 화면 맨 아래 버전 글자를 5번 누르면 "전부 열기 (테스트용)" 버튼이 나타난다
+## 홈 화면 맨 아래 버전 글자를 5번 누르면 "전부 열기 + 보석 (테스트용)" 버튼이 나타난다
 func _on_version_tap(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		cheat_taps += 1

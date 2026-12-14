@@ -539,6 +539,7 @@ var playing := false
 # 저장되는 것
 var cleared := 0               # 앞에서부터 깬 스테이지 수 (다음 스테이지 하나가 더 열려 있다)
 var gems := 0                  # 영구 재화
+var test_unlock := false        # v0.9.3: 테스트용 "전부 열기"를 눌렀다 → 어려움 판·단계를 별 없이 연다 ([settings] test_unlock, 옛 파일엔 없음 = false)
 var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
 var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 받은 별 (0~3)
 
@@ -734,7 +735,7 @@ func _unlocked_count() -> int:
 func _hard_open(i: int) -> bool:
 	if i >= Data.STAGES.size() or i >= cleared:
 		return false
-	return i == 0 or int(hard_stars.get(i - 1, 0)) > 0
+	return test_unlock or i == 0 or int(hard_stars.get(i - 1, 0)) > 0
 
 
 ## v0.89 어려움 사다리: 이 단계의 별 기록 (1단계는 예전 어려움 별 그대로)
@@ -746,6 +747,8 @@ func _hard_stars_for(tier: int) -> Dictionary:
 func _hard_tier_open(i: int, tier: int) -> bool:
 	if tier <= 1:
 		return _hard_open(i)
+	if test_unlock:
+		return i < Data.STAGES.size()
 	return _hard_tier_open(i, tier - 1) and int(_hard_stars_for(tier - 1).get(i, 0)) > 0
 
 
