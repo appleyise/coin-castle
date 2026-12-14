@@ -5,8 +5,8 @@
 // 시트의 확장 프로그램 > Apps Script가 안 열려서, script.google.com에서 따로 만들었다. 2026-12-14)
 const SHEET_ID = "";
 const COLS = ["받은 시각", "기기ID", "닉네임", "판 시각", "버전", "스테이지", "모드", "결과", "별",
-              "회관", "회관 최대", "버틴 초", "처치", "남은 코인", "보석", "집", "탑", "강화(코인·체력·베기·이동·결제·기사·자석)"];
-const KEYS = ["t", "ver", "stage", "mode", "result", "stars", "hall", "hall_max", "secs", "kills", "coins", "gems", "houses", "towers", "ups"];
+              "회관", "회관 최대", "버틴 초", "처치", "남은 코인", "보석", "집", "탑", "강화(코인·체력·베기·이동·결제·기사·자석)", "끝없음 카드"];
+const KEYS = ["t", "ver", "stage", "mode", "result", "stars", "hall", "hall_max", "secs", "kills", "coins", "gems", "houses", "towers", "ups", "perks"];
 
 function doPost(e) {
   const lock = LockService.getScriptLock();

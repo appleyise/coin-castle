@@ -156,6 +156,20 @@ void fragment() {
 		tw.tween_property(rules_box, "scale", Vector2.ONE * 1.12, 0.35)
 		tw.tween_property(rules_box, "scale", Vector2.ONE, 0.35)
 
+	# v0.10.0 끝없는 판: 고른 카드를 작은 그림 줄로 (처음엔 숨김, 카드를 고르면 보인다)
+	lbl_perks = null
+	if endless:
+		var perk_box := PanelContainer.new()
+		perk_box.add_theme_stylebox_override("panel", _round_box(HUD_PILL, 20, 12))
+		perk_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		perk_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		perk_box.visible = false
+		top_col.add_child(perk_box)
+		lbl_perks = _make_rich(30, Color(1, 1, 1))
+		lbl_perks.autowrap_mode = TextServer.AUTOWRAP_WORD
+		lbl_perks.custom_minimum_size = Vector2(440, 0)   # 카드가 많아지면 줄을 바꾼다
+		perk_box.add_child(lbl_perks)
+
 	# 오른쪽 위: 코인 수 (화면에서 가장 큰 글자, 홈 화면 보석 알약과 같은 받침)
 	lbl_coins = _make_rich(50, Color(1.0, 0.86, 0.25))
 	lbl_coins.fit_content = false
@@ -927,6 +941,8 @@ func _new_is_tower(what: String) -> bool:
 
 
 func _update_hud() -> void:
+	if perk_dirty:
+		_refresh_perk_row()
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)
 	_update_hall_bar()
 	# 큰 줄: 스테이지 · 회관 · 시간. 작은 줄: 탑 수 제한 · 판 안 강화 (없으면 줄을 숨김)
@@ -1426,3 +1442,113 @@ func _show_nickname_dialog(first: bool) -> void:
 	if not first:
 		col.add_child(_make_button("취소", func() -> void: layer.queue_free(), false))
 
+
+
+# ───────────── 끝없음 카드 (v0.10.0) ─────────────
+## 보스를 잡으면 게임을 멈추고 카드를 세로로 쌓아 보여 준다. 카드 = 큰 그림(+작은 그림) · 이름 · 큰 숫자. 누르면 적용하고 이어서.
+## 같은 프레임에 보스가 둘 죽거나 회관이 무너질 수 있어 프레임 끝으로 미룬다 (그때 판이 끝났으면 띄우지 않는다)
+func _show_perk_cards(offers: Array) -> void:
+	_open_perk_cards.call_deferred(offers)
+
+
+func _open_perk_cards(offers: Array) -> void:
+	if not playing:
+		return
+	if perk_layer != null and is_instance_valid(perk_layer):
+		perk_queue.append(offers)   # 이미 고르는 중: 다 고른 뒤 이어서 띄운다
+		return
+	_release_joystick()
+	get_tree().paused = true
+	if perk_dirty:
+		_refresh_perk_row()
+	var box := _make_overlay(Color(0, 0, 0, 0.55))
+	perk_layer = menu_layer
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	box.add_theme_constant_override("separation", 22)
+	box.add_child(_centered_rich("%s %s" % [_img("crown", 56), _img("upgrade", 56)], 56, Color(1, 1, 1)))
+	for c in offers:
+		box.add_child(_perk_card(c))
+
+
+## 카드 한 장 (가로 620, 세로 170). 버튼 위에 그림·글을 얹고 눌림은 버튼이 받는다
+func _perk_card(c: Dictionary) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(620, 170)
+	b.focus_mode = Control.FOCUS_NONE
+	_style_states(b, UI_CREAM, 24)
+	b.pressed.connect(_pick_perk.bind(c))
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 22
+	row.offset_right = -26
+	row.add_theme_constant_override("separation", 16)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	var pic := Control.new()   # 큰 그림 + 오른쪽 아래 작은 그림
+	pic.custom_minimum_size = Vector2(120, 120)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(pic)
+	var big := TextureRect.new()
+	big.texture = _icon(str(c.icon))
+	big.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	big.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	big.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.add_child(big)
+	var badge := str(c.def.get("badge", ""))
+	if badge != "":
+		var sm := TextureRect.new()
+		sm.texture = _icon(badge)
+		sm.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sm.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sm.position = Vector2(70, 70)
+		sm.size = Vector2(56, 56)
+		sm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pic.add_child(sm)
+	var name_l := _make_label(str(c.label), 32, UI_TEXT)
+	name_l.add_theme_constant_override("outline_size", 0)
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(name_l)
+	var have := int(perks[c.id].n) if perks.has(c.id) else 0
+	var num := _make_label(str(c.def.show) + ("\n(%d장)" % have if have > 0 else ""), 50, Color(0.85, 0.45, 0.05))
+	num.add_theme_constant_override("outline_size", 0)
+	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if have > 0:
+		num.add_theme_font_size_override("font_size", 44)
+	row.add_child(num)
+	return b
+
+
+func _pick_perk(c: Dictionary) -> void:
+	_apply_perk(c)
+	perk_layer.queue_free()
+	perk_layer = null
+	get_tree().paused = false
+	_refresh_perk_row()
+	if not perk_queue.is_empty():
+		perk_queue.pop_front()
+		_open_perk_cards(_perk_offers())   # 두 번째 묶음은 방금 고른 것을 반영해 새로 뽑는다
+
+
+## HUD 왼쪽 위 알약 아래: 고른 카드를 작은 그림 줄로 (2장 이상이면 x2)
+func _refresh_perk_row() -> void:
+	perk_dirty = false
+	if lbl_perks == null:
+		return
+	var parts: Array = []
+	for id in perk_order:
+		var p: Dictionary = perks[id]
+		var s := _img(str(p.icon), 40)
+		if str(p.badge) != "":
+			s += _img(str(p.badge), 26)
+		if int(p.n) > 1:
+			s += "x%d" % int(p.n)
+		parts.append(s)
+	lbl_perks.text = " ".join(parts)
+	lbl_perks.get_parent().visible = not parts.is_empty()

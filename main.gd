@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.9.3 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 103              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.10.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 104              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -63,6 +63,11 @@ func _ready() -> void:
 	hall_max = maxi(1, roundi((int(stage.hall_hp) + int(_upgrade_value("hall_hp"))) * float(rules.get("hall", 1.0))))
 	hall_hp = hall_max
 	coins = int(rules.get("start_coins", _upgrade_value("start_coins")))
+	perks = {}
+	perk_order = []
+	perk_dirty = false
+	perk_queue = []
+	perk_layer = null
 	king_hits = KING_MAX_HITS + int(_upgrade_value("king_hits"))
 	king_speed = KING_SPEED + _upgrade_value("king_speed")
 	coin_pull_range = COIN_PULL_RANGE + _upgrade_value("coin_reach")
@@ -123,6 +128,16 @@ func _ready() -> void:
 		_build_icon()
 	if "--make-icons" in OS.get_cmdline_user_args():
 		_make_icons()
+	if "--perkcards" in OS.get_cmdline_user_args():
+		# 테스트용 (v0.10.0): 끝없는 판에서 1.5초 뒤 카드 두 장을 미리 고른 채(HUD 줄) 카드 창을 띄우고, --shot이 있으면 찍고 끈다
+		get_tree().create_timer(1.5, true).timeout.connect(func() -> void:
+			for c in _perk_offers().slice(0, 2):
+				_apply_perk(c)
+			_open_perk_cards(_perk_offers())
+			if test_shot_path != "":
+				get_tree().create_timer(0.6, true).timeout.connect(func() -> void:
+					await _shot_now()
+					get_tree().quit()))
 	if "--cointest" in OS.get_cmdline_user_args():
 		# 테스트용 (v0.57): 왕 위쪽 풀밭 두 곳에 코인 15개·130개를 떨궈 큰 코인으로 합쳐지는 것을 본다
 		for k in 15:
@@ -1108,7 +1123,7 @@ func _end_game(won: bool) -> void:
 	if test_mode:
 		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + (" endless=1" if endless else "") + (" hard=1" if hard else "") + ((" tier=%d" % hard_tier) if hard and hard_tier > 1 else ""))
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, coins, earned]) + ((" endless=1 perks=%s" % _perk_summary()) if endless else "") + (" hard=1" if hard else "") + ((" tier=%d" % hard_tier) if hard and hard_tier > 1 else ""))
 		if test_perf and perf.frames > 0:
 			print("PERF %s frames=%d script_ms=%.3f script_max=%.2f frame_ms=%.3f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
 					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms, perf.frame_sum / maxi(1, perf.frame_n),
@@ -1200,10 +1215,12 @@ func _append_play_log(won: bool, earned: int) -> void:
 			t.month, t.day, t.hour, t.minute, VERSION, _stage_id(current_stage), mode, result,
 			(_star_count() if won else 0), hall_hp, hall_max, int(elapsed), kills, coins, earned, houses_built,
 			towers.size(), "·".join(ups)]
+	if endless and not perk_order.is_empty():
+		line += " 카드" + _perk_summary()
 	var rec := {"t": "%04d-%02d-%02d %02d:%02d" % [t.year, t.month, t.day, t.hour, t.minute], "ver": VERSION,
 			"stage": _stage_id(current_stage), "mode": mode, "result": result, "stars": (_star_count() if won else 0),
 			"hall": hall_hp, "hall_max": hall_max, "secs": int(elapsed), "kills": kills, "coins": coins, "gems": earned,
-			"houses": houses_built, "towers": towers.size(), "ups": "·".join(ups)}
+			"houses": houses_built, "towers": towers.size(), "ups": "·".join(ups), "perks": _perk_summary()}
 	var q := _read_log_queue()
 	q.append(rec)
 	if q.size() > LOG_QUEUE_MAX:

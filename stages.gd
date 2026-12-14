@@ -157,6 +157,28 @@ const REMOVED_MAGNET_COSTS := [10, 25, 45, 70]
 # 봇 기준 "베기"가 가장 크다 (어려움 1-1: 베기 0이면 회관 31%, 2면 78%)
 const UPGRADE_HINT := ["king_hits", "knights", "hall_hp", "pay_speed", "start_coins", "king_speed", "coin_reach"]
 
+# ───────────── 끝없음 카드 (v0.10.0) ─────────────
+# 끝없는 판에서 보스를 잡을 때마다 게임을 멈추고 아래에서 ENDLESS_PERK_PICKS장을 뽑아 보여 준다. 하나 고르면 그 판 끝까지 쌓인다(같은 카드 여러 번 가능).
+# 준기님(2026-12-14): "탑을 다 올리면 공격력·공속 칸밖에 할 게 없다, 로그라이크로". 숫자는 대략이고 해 본 뒤 맞춘다.
+# tower = true: 그 판에 칸이 있는 탑 종류마다 한 장씩 후보 (쏘는 탑만, 금고·병영은 빠진다). label의 %s에 탑 이름.
+#   stat은 탑 쪽에서 보는 값: dmg(피해 x(1+합)), rate(공격 간격 ÷(1+합)), reach(사거리 x(1+합)), blast(폭발 범위 x(1+합), need의 값이 0보다 큰 탑만)
+# add_var: 판 안 값에 value만큼 더한다. knights: 기사를 더 부른다. heal: 회관 최대 체력의 비율만큼 채운다. gift: 코인을 바로 준다.
+# show: 카드에 크게 보이는 숫자. badge: 탑 그림 옆에 붙는 작은 그림(없으면 "")
+const ENDLESS_PERKS := [
+	{"key": "dmg", "tower": true, "stat": "dmg", "label": "%s탑 공격력", "badge": "attack", "value": 0.25, "show": "+25%"},
+	{"key": "rate", "tower": true, "stat": "rate", "label": "%s탑 공격 속도", "badge": "rate", "value": 0.20, "show": "+20%"},
+	{"key": "reach", "tower": true, "stat": "reach", "label": "%s탑 사거리", "badge": "", "value": 0.15, "show": "+15%"},
+	{"key": "blast", "tower": true, "stat": "blast", "need": "blast", "label": "%s탑 폭발 범위", "badge": "", "value": 0.25, "show": "+25%"},
+	{"key": "king_speed", "label": "왕 이동 속도", "icon": "up_speed", "add_var": "king_speed", "value": 0.6, "show": "+0.6"},
+	{"key": "king_hits", "label": "한 번에 베는 적", "icon": "up_hits", "add_var": "king_hits", "value": 1, "show": "+1"},
+	{"key": "coin_reach", "label": "코인 끌어오기", "icon": "up_magnet", "add_var": "coin_pull_range", "value": 0.6, "show": "+0.6m"},
+	{"key": "knight", "label": "기사", "icon": "up_knight", "knights": 1, "show": "+1"},
+	{"key": "heal", "label": "회관 회복", "icon": "hall", "heal": 0.3, "show": "+30%"},
+	{"key": "gift", "label": "코인", "icon": "coin", "gift": 80, "show": "+80"},
+]
+const ENDLESS_PERK_PICKS := 3           # 한 번에 보여 주는 카드 수
+const ENDLESS_PERK_BUILT_WEIGHT := 3    # 이 판에 지은 탑 종류의 카드는 이만큼 자주 나온다 (안 지은 종류·탑 아닌 카드는 1)
+
 # 보석 보상: 이기면 GEM_WIN_BASE + GEM_WIN_STEP x (스테이지 순번, 1-1이 0), 처음 깨면 2배.
 # 지면 이길 때 몫 x GEM_LOSE_RATE x (버틴 시간 비율).
 const GEM_WIN_BASE := 8

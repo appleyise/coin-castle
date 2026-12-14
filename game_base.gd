@@ -691,6 +691,12 @@ var shadows_on := true            # 그림자 켜짐 여부. 저장 파일 [sett
 var power_save := false           # 절전 (v0.34): 화면을 1초에 30번만 그린다 (보통 60번). 저장 파일 [settings] power_save. 폰이 뜨거우면 켠다
 var endless_best := {}            # 끝없는 판 최고 기록: 스테이지 번호(0부터) -> 버틴 시간(초). 저장 파일 [endless]
 var endless_boss_at := 0.0        # 끝없는 판: 스테이지에 적힌 보스가 다 나온 뒤 다음 보스가 나올 시각
+var perks := {}                  # v0.10.0 끝없음 카드: 카드 id("dmg:arrow", "king_hits" ...) -> {"n": 고른 횟수, "icon", "badge"}. 판마다 비운다
+var perk_order: Array = []        # 고른 카드 id 차례 (HUD 아이콘 줄 순서·판 기록)
+var lbl_perks: RichTextLabel      # HUD: 고른 카드 아이콘 줄 (끝없는 판만)
+var perk_dirty := false           # 카드를 골라 HUD 아이콘 줄을 다시 써야 한다
+var perk_layer: CanvasLayer = null   # 카드 고르는 창 (열려 있으면)
+var perk_queue: Array = []        # 고르는 동안 또 잡은 보스 몫 (다 고른 뒤 이어서 띄운다)
 var hard_stars := {}              # 어려움 판 별: 스테이지 번호(0부터) -> 1~3 (없으면 안 깸). 저장 파일 [hard]
 var hard_tier_stars := {2: {}, 3: {}}   # v0.89: 어려움 2·3단계 별 (단계 -> {스테이지 번호 -> 1~3}). 저장 파일 [hard_t2]·[hard_t3]
 var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
@@ -729,6 +735,19 @@ func _stage_id(index: int) -> String:
 ## 열려 있는 스테이지 수 (깬 것 + 다음 하나)
 func _unlocked_count() -> int:
 	return mini(cleared + 1, Data.STAGES.size())
+
+
+## v0.10.0 끝없음 카드: 탑 종류 type에 붙은 stat 카드 값의 합 (예 화살탑 공격력 카드 2장 = 0.5). 카드가 없으면 0
+func _perk_sum(stat: String, type: String) -> float:
+	if perks.is_empty():
+		return 0.0
+	var n := int(perks[stat + ":" + type].n) if perks.has(stat + ":" + type) else 0
+	if n == 0:
+		return 0.0
+	for d in Data.ENDLESS_PERKS:
+		if str(d.get("stat", "")) == stat:
+			return float(d.value) * n
+	return 0.0
 
 
 ## 어려움 판 i가 열렸나: 보통으로 깼고, 어려움 바로 앞 판을 깼다 (어려움 1-1은 보통 1-1만 깨면 된다)
@@ -849,6 +868,8 @@ func _fmt_amount(v: float) -> String:
 @abstract func _start_stage(index: int) -> void
 @abstract func _go_menu() -> void
 @abstract func _unlock_all() -> void
+@abstract func _show_perk_cards(offers: Array) -> void   # game_ui.gd (v0.10.0)
+@abstract func _open_perk_cards(offers: Array) -> void
 @abstract func _release_joystick() -> void
 @abstract func _save_progress() -> void
 # game_world.gd가 부르는 game_play.gd 함수 (v0.57)

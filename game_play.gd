@@ -434,6 +434,8 @@ func _kill_enemy(idx: int, hit_from: Vector3) -> void:
 		var kind := "hourglass" if roll < 1.0 / 3.0 else ("torch" if roll < 2.0 / 3.0 else "magnet")
 		_show_notice("보스 처치! %s 주우세요" % {"hourglass": "모래시계를", "torch": "횃불을", "magnet": "자석을"}[kind], 1.5)
 		_drop_pickup(p, kind)
+		if endless:
+			_offer_perks()   # v0.10.0: 보스마다 카드 3장 중 하나
 	for k in coin_count:
 		_drop_coin(p)
 	var away := Vector3(p.x - hit_from.x, 0.0, p.z - hit_from.z)
@@ -1588,7 +1590,7 @@ func _towers_attack(delta: float) -> void:
 		if t.cd > 0.0:
 			continue
 		var info: Dictionary = t.info
-		var reach: float = info.reach
+		var reach: float = float(info.reach) * (1.0 + _perk_sum("reach", t.type))   # v0.10.0 끝없음 카드
 		if mode == "chain":
 			_zap(t, reach)
 			continue
@@ -1605,14 +1607,14 @@ func _towers_attack(delta: float) -> void:
 			idx = _nearest_enemy(t.pos, reach)
 		if idx == -1:
 			continue
-		t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult()
+		t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult() / (1.0 + _perk_sum("rate", t.type))
 		var e: Dictionary = enemies[idx]
 		var from: Vector3 = t.pos + Vector3(0, _tower_top(t), 0)
 		var fly: float = info.fly
 		# 탄이 날아가는 동안 적이 걸어갈 만큼 앞을 겨눈다
 		var lead: float = minf(e.dist + e.speed * fly, e.lane.total)
 		var to := _lane_pos(e.lane, lead, e.side)
-		var dmg: int = int(info.damage) * int(t.level) + tower_bonus
+		var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * (1.0 + _perk_sum("dmg", t.type)))
 		_fire_shot(t.type, from, to, dmg)
 
 
@@ -1628,9 +1630,9 @@ func _zap(t: Dictionary, reach: float) -> void:
 		return
 	cands.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var info: Dictionary = t.info
-	t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult()
+	t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult() / (1.0 + _perk_sum("rate", t.type))
 	var n := mini(cands.size(), int(info.chain) + int(t.level) - 1)
-	var dmg: int = int(info.damage) * int(t.level) + tower_bonus
+	var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * (1.0 + _perk_sum("dmg", t.type)))
 	var from: Vector3 = t.pos + Vector3(0, _tower_top(t), 0)
 	var killed := 0
 	for k in n:
@@ -1713,7 +1715,7 @@ func _shot_impact(pos: Vector3, type: String, dmg: int) -> void:
 	if not playing:
 		return
 	var info: Dictionary = Data.TOWERS[type]
-	var blast: float = info.blast
+	var blast: float = float(info.blast) * (1.0 + _perk_sum("blast", type))   # v0.10.0 끝없음 카드
 	var killed := _damage_area(pos, blast, dmg, 999, int(info.boss_mult))
 	var hits := last_hits
 	# 착탄 효과는 전부 stages.gd TOWERS의 값으로 정해진다 (burn·slow·hit_*)
@@ -1990,3 +1992,81 @@ func _on_screen(world: Vector3) -> bool:
 	var vp := get_viewport().get_visible_rect().size
 	var sp := cam.unproject_position(world)
 	return sp.x > ARROW_EDGE and sp.x < vp.x - ARROW_EDGE and sp.y > 120.0 and sp.y < vp.y - ARROW_EDGE
+
+
+# ───────────── 끝없음 카드 (v0.10.0) ─────────────
+## 끝없는 판에서 보스를 잡으면 부른다. 카드 ENDLESS_PERK_PICKS장을 뽑아 사람은 고르게 하고(게임 멈춤), 봇은 아무거나 고른다
+func _offer_perks() -> void:
+	var offers := _perk_offers()
+	if offers.is_empty():
+		return
+	if test_bot:
+		_apply_perk(offers[randi() % offers.size()])
+		return
+	_show_perk_cards(offers)
+
+
+## 후보 카드를 모아 무게대로 겹치지 않게 뽑는다. 한 장 = {"id", "def", "type"(탑 카드만), "icon", "label"}
+func _perk_offers() -> Array:
+	var built := {}
+	for t in towers:
+		built[t.type] = true
+	var types := {}
+	for p in plots:
+		if p.kind == "build":
+			types[p.type] = true
+	for type in built:
+		types[type] = true
+	var pool: Array = []    # [카드, 무게]
+	for d in Data.ENDLESS_PERKS:
+		if not d.get("tower", false):
+			pool.append([{"id": str(d.key), "def": d, "type": "", "icon": str(d.icon), "label": str(d.label)}, 1])
+			continue
+		for type in types:
+			var info: Dictionary = Data.TOWERS[type]
+			if str(info.get("mode", "")) in ["coins", "soldiers"]:
+				continue
+			if d.has("need") and float(info.get(str(d.need), 0.0)) <= 0.0:
+				continue
+			pool.append([{"id": "%s:%s" % [d.stat, type], "def": d, "type": type, "icon": "tower_" + type,
+					"label": str(d.label) % str(info.label)}, Data.ENDLESS_PERK_BUILT_WEIGHT if built.has(type) else 1])
+	var picked: Array = []
+	while picked.size() < Data.ENDLESS_PERK_PICKS and not pool.is_empty():
+		var total := 0
+		for c in pool:
+			total += int(c[1])
+		var roll := randi() % total
+		for k in pool.size():
+			roll -= int(pool[k][1])
+			if roll < 0:
+				picked.append(pool[k][0])
+				pool.remove_at(k)
+				break
+	return picked
+
+
+## 고른 카드를 판에 적용하고 기록한다 (탑 카드는 _perk_sum으로 쏠 때마다 본다)
+func _apply_perk(c: Dictionary) -> void:
+	var d: Dictionary = c.def
+	if d.has("add_var"):
+		set(str(d.add_var), get(str(d.add_var)) + d.value)
+	if d.has("knights"):
+		_add_knights(int(d.knights))
+	if d.has("heal"):
+		hall_hp = mini(hall_max, hall_hp + ceili(hall_max * float(d.heal)))
+	if d.has("gift"):
+		coins += int(d.gift)
+	var id: String = c.id
+	if not perks.has(id):
+		perk_order.append(id)
+		perks[id] = {"n": 0, "icon": c.icon, "badge": str(d.get("badge", ""))}
+	perks[id].n += 1
+	perk_dirty = true
+
+
+## 고른 카드 요약 (봇 RESULT 줄·판 기록): "dmg:arrow*2,king_hits*1"
+func _perk_summary() -> String:
+	var parts: Array = []
+	for id in perk_order:
+		parts.append("%s*%d" % [id, int(perks[id].n)])
+	return ",".join(parts)
