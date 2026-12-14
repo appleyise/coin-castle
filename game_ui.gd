@@ -639,7 +639,8 @@ func _upgrade_summary() -> String:
 	for key in Data.UPGRADES:
 		parts.append("%s%d/%d" % [_img(str(Data.UPGRADES[key].icon), 26), int(upgrades.get(key, 0)), Data.UPGRADES[key].costs.size()])
 	var half := ceili(parts.size() / 2.0)
-	return "강화 %s%d\n%s\n%s" % [_img("gem", 24), _spent_gems(), "   ".join(parts.slice(0, half)), "   ".join(parts.slice(half))]
+	# v0.9.2: 이번 판 적 체력 단계도 같이 (판 중 HUD에서는 뺐다)
+	return "강화 %s%d   %s %d\n%s\n%s" % [_img("gem", 24), _spent_gems(), _img("enemy_hp", 24), _hp_level(), "   ".join(parts.slice(0, half)), "   ".join(parts.slice(half))]
 
 
 ## 이긴 판의 별: 남은 회관 체력 비율로 1~3개 (기준은 stages.gd의 STAR_HP_RATIOS)
@@ -928,7 +929,7 @@ func _new_is_tower(what: String) -> bool:
 func _update_hud() -> void:
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)
 	_update_hall_bar()
-	# 큰 줄: 스테이지 · 회관 · 시간. 작은 줄: 판 안 강화 · 처치 · 적 체력 (준기님이 결과 사진을 보낼 때 같이 찍힌다)
+	# 큰 줄: 스테이지 · 회관 · 시간. 작은 줄: 탑 수 제한 · 판 안 강화 (없으면 줄을 숨김)
 	# v0.48: 낱말 대신 아이콘 + 숫자 (회관 = 성, 시간 = 시계, 탑 +n = 칼, 공속 = 빨리 감기, 처치 = 해골, 적 체력 = 하트)
 	# v0.52: 숫자가 하나라도 바뀐 프레임에만 글을 다시 넣는다 (글을 넣으면 아이콘 글을 다시 해석하고 다시 배치한다)
 	var secs := int(elapsed) if endless else maxi(0, int(float(stage.time) - elapsed))
@@ -944,16 +945,18 @@ func _update_hud() -> void:
 			hud_img[k[0]] = _img(str(k[0]), int(k[1]))
 	lbl_coins.text = "[right]%s %d[/right]" % [hud_img.coin, coins]
 	lbl_info.text = "%s   %s %d   %s %d" % [_stage_id(current_stage), hud_img.hall, hall_hp, hud_img.time, secs]
-	var sub := "%s %d" % [hud_img.enemy_hp, now[6]]
-	if tower_bonus > 0:
-		sub += "   %s +%d" % [hud_img.attack, tower_bonus]
-	if int(now[4]) > 0:
-		sub += "   %s +%d%%" % [hud_img.rate, now[4]]
+	# v0.9.2 (준기님): 적 체력 단계는 처음 하는 사람이 뜻을 몰라서 판 중에는 빼고 결과 화면 맨 아래 줄에만 둔다(_upgrade_summary)
+	var parts: Array = []
 	if rules.has("max_towers"):
-		sub = "%s %d/%d   " % [hud_img[HUD_TOWER_ICON], towers.size(), int(rules.max_towers)] + sub
+		parts.append("%s %d/%d" % [hud_img[HUD_TOWER_ICON], towers.size(), int(rules.max_towers)])
 		if lbl_rules != null:
 			lbl_rules.text = _rules_lines(towers.size() >= int(rules.max_towers))
-	lbl_info_sub.text = sub
+	if tower_bonus > 0:
+		parts.append("%s +%d" % [hud_img.attack, tower_bonus])
+	if int(now[4]) > 0:
+		parts.append("%s +%d%%" % [hud_img.rate, now[4]])
+	lbl_info_sub.text = "   ".join(parts)
+	lbl_info_sub.visible = not parts.is_empty()   # 빈 줄이 알약 높이를 차지하지 않게
 
 
 ## 어려움 조건을 한 줄에 하나씩 ("어려움 조건" 제목 + 줄마다 조건). full = 탑 수 제한을 다 채움 -> 그 줄을 빨갛게
