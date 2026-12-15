@@ -11,6 +11,10 @@ config_version=5
 [application]
 
 config/name="Coin Castle (가제)"
+config/name_localized={
+"en": "Coin Castle",
+"ko": "코인캐슬"
+}
 run/main_scene="res://main.tscn"
 config/icon="res://icon.png"
 boot_splash/bg_color=Color(0.0706, 0.0784, 0.0902, 1)
