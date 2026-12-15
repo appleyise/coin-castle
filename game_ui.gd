@@ -235,7 +235,38 @@ func _pause_game() -> void:
 	col.add_child(go)
 	col.add_child(_make_button("설정", _pause_settings, false))
 	col.add_child(_make_button("다시 하기", _start_stage.bind(current_stage), false))
-	col.add_child(_make_button("스테이지 선택", _go_menu, false))
+	var quit := _make_button("포기하기", _ask_give_up, false)   # v0.13.0 (준기님): 스테이지 선택 대신. 버틴 만큼 보석을 받고 끝낸다
+	_style_states(quit, UI_RED, 18)
+	col.add_child(quit)
+
+
+## 포기 확인 창 (v0.13.0). 지금 끝내면 받을 보석을 같이 보여 준다
+func _ask_give_up() -> void:
+	menu_layer.queue_free()
+	var box := _make_overlay(Color(0, 0, 0, 0.6))
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var col := _make_card(box, 560)
+	col.add_child(_centered_label("정말 포기할까요?", 44, Color(1, 1, 1)))
+	col.add_child(_centered_rich("지금까지 버틴 만큼  %s +%d" % [_img("gem", 44), _give_up_gems()], 32, Color(0.6, 0.85, 1.0)))
+	col.add_child(_gap(6))
+	var yes := _make_button("포기하기", _give_up, false)
+	_style_states(yes, UI_RED, 18)
+	col.add_child(yes)
+	var no := _make_button("계속하기", _back_to_pause, false)
+	_style_button(no, true)
+	col.add_child(no)
+
+
+func _back_to_pause() -> void:
+	menu_layer.queue_free()
+	_pause_game()
+
+
+func _give_up() -> void:
+	menu_layer.queue_free()
+	get_tree().paused = false
+	gave_up = true
+	_end_game(false)
 
 
 ## 일시정지 화면에서 설정 열기 (v0.44). 돌아가기를 누르면 일시정지 화면으로

@@ -1329,25 +1329,26 @@ func _make_branch_plots(tower: Dictionary, cost: int) -> void:
 ## 카메라 쪽(+z)을 먼저 본다. 두 칸은 서로 BRANCH_PLOT_GAP 이상. 못 찾으면 탑 앞 양옆(고정 자리)
 func _branch_spots(tower: Dictionary) -> Array:
 	var c := Vector2(tower.pos.x, tower.pos.z)
-	for ring in BRANCH_PLOT_RINGS:   # 가까운 둘레부터
-		var ok: Array = []
-		for step in 24:
-			var a := PI * 0.5 + (1 if step % 2 == 0 else -1) * TAU / 24.0 * float((step + 1) / 2)   # +z에서 시작해 좌우로 번갈아 넓혀 간다
-			var p := c + Vector2(cos(a), sin(a)) * float(ring)
-			if _branch_spot_free(p, tower):
-				ok.append(p)
-		for i in ok.size():
-			for j in range(i + 1, ok.size()):
-				if ok[i].distance_to(ok[j]) >= BRANCH_PLOT_GAP:
-					var l: Vector2 = ok[i] if ok[i].x < ok[j].x else ok[j]   # 왼쪽 칸 = 첫 갈래
-					var r: Vector2 = ok[j] if ok[i].x < ok[j].x else ok[i]
-					return [Vector3(l.x, 0, l.y), Vector3(r.x, 0, r.y)]
+	for canopy in [DECOR_CANOPY, 0.0]:   # v0.13.0: 나뭇잎까지 피해서 먼저 찾고, 없으면 예전 기준(줄기만)으로
+		for ring in BRANCH_PLOT_RINGS:   # 가까운 둘레부터
+			var ok: Array = []
+			for step in 24:
+				var a := PI * 0.5 + (1 if step % 2 == 0 else -1) * TAU / 24.0 * float((step + 1) / 2)   # +z에서 시작해 좌우로 번갈아 넓혀 간다
+				var p := c + Vector2(cos(a), sin(a)) * float(ring)
+				if _branch_spot_free(p, tower, canopy):
+					ok.append(p)
+			for i in ok.size():
+				for j in range(i + 1, ok.size()):
+					if ok[i].distance_to(ok[j]) >= BRANCH_PLOT_GAP:
+						var l: Vector2 = ok[i] if ok[i].x < ok[j].x else ok[j]   # 왼쪽 칸 = 첫 갈래
+						var r: Vector2 = ok[j] if ok[i].x < ok[j].x else ok[i]
+						return [Vector3(l.x, 0, l.y), Vector3(r.x, 0, r.y)]
 	if test_bot:
 		print("BRANCH 자리 못 찾음: %s탑 (%.1f, %.1f)" % [str(tower.info.label), tower.pos.x, tower.pos.z])
 	return [tower.pos + Vector3(-BRANCH_PLOT_OFFSET.x, 0, BRANCH_PLOT_OFFSET.z), tower.pos + BRANCH_PLOT_OFFSET]
 
 
-func _branch_spot_free(p: Vector2, tower: Dictionary) -> bool:
+func _branch_spot_free(p: Vector2, tower: Dictionary, canopy := 0.0) -> bool:
 	var hp: Vector3 = lanes[0].pts[lanes[0].pts.size() - 1]   # 길 끝 = 회관
 	if p.distance_to(Vector2(hp.x, hp.z)) < BRANCH_PLOT_HALL_CLEAR:
 		return false
@@ -1356,7 +1357,7 @@ func _branch_spot_free(p: Vector2, tower: Dictionary) -> bool:
 			if p.distance_to(Vector2(q.pos.x, q.pos.z)) < BRANCH_PLOT_GAP:
 				return false
 	for d in decor_spots:
-		if p.distance_to(d[0]) < float(d[1]) + PLOT_SIZE * 0.6:
+		if p.distance_to(d[0]) < float(d[1]) + PLOT_SIZE * 0.6 + canopy:   # v0.13.0: canopy = 나뭇잎이 칸을 덮지 않게 여유
 			return false
 	for t in towers:
 		if not is_same(t, tower) and p.distance_to(Vector2(t.pos.x, t.pos.z)) < BRANCH_PLOT_GAP:

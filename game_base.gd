@@ -108,6 +108,7 @@ static var test_overrides := {}   # --set=hp_ramp:10 처럼 스테이지 숫자 
 static var test_seed := -1        # --seed=N: 난수 씨앗을 고정한다. --fixed-fps와 같이 쓰면 같은 판이 그대로 다시 나온다
 static var test_perf := false     # --perf: 판이 끝날 때 프레임 시간·그리기 횟수·최대 적 수를 PERF 한 줄로 찍는다
 static var test_safe_top := -1.0   # --safetop=N: 카메라 구멍(노치) 높이를 흉내 낸다 (v0.98, 화면 확인용)
+static var test_give_up_at := -1.0   # --giveupat=초: 이 시각에 포기 (v0.13.0). --shot=이 있으면 포기 확인 창을 띄워 찍고 끝낸다
 static var test_shot_at := -1.0   # --shotat=초: 판 시간(elapsed)이 이만큼 되면 화면을 찍고 끝낸다 (--shot= 경로와 같이, v0.83 색 맞추기. --fixed-fps 60이면 같은 장면)
 static var test_shot_path := ""
 static var test_end_at := 0.0      # --end=win:3 / --end=lose:3 : 3초 뒤 이기거나 진 것으로 판을 끝낸다 (결과 화면 찍기용)
@@ -378,6 +379,7 @@ const PLOT_FLAT_ROW_Z := 0.78        # 코인·값 줄이 칸 가운데보다 �
 const PLOT_FLAT_TEXT := 0.014       # 눕힌 값 글자 크기(글자 1px = m). 줄이 칸 안쪽보다 넓으면 _center_plot_row가 줄인다
 const PLOT_FLAT_STRETCH := 1.3       # 눕힌 것은 비스듬히 보여 납작해지므로 화면 세로 방향으로 이만큼 늘린다
 const PLOT_SIZE := 2.6                # 칸 한 변(m). 갈래 칸 자리 찾기 등 배치 계산용
+const DECOR_CANOPY := 0.6             # v0.13.0: 나무 자리(줄기) 반지름 바깥으로 잎이 퍼지는 만큼(m). 갈래 칸이 나무와 이만큼 더 떨어진다
 const PLOT_DRAW_SIZE := 3.3           # v0.89: 칸 바닥 사각형 한 변(m). 이 사각형 안에 서 있으면 결제된다 (전엔 가운데에서 1.5m 원)
 const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
@@ -389,6 +391,7 @@ const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와
 const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
 const UI_CREAM := Color(0.99, 0.95, 0.86)    # 보통 버튼
 const UI_GRAY := Color(0.66, 0.66, 0.64)     # 못 누르는 버튼
+const UI_RED := Color(0.96, 0.52, 0.42)      # v0.13.0: 판을 버리는 버튼 (포기하기)
 const UI_TEXT := Color(0.26, 0.16, 0.07)     # 밝은 버튼 위 글자
 const UI_BORDER := 4                          # 테두리 두께(px)
 const UI_DEPTH := 7                           # 버튼 아래 두께(px). 누르면 2
@@ -598,6 +601,7 @@ var pickups: Array = []        # 보스가 떨군 아이템 {node, age, kind} ki
 var magnet_left := 0.0         # 자석: 코인을 전부 끌어오는 남은 시간 (v0.95)
 var hall_flash := 0.0          # 회관이 맞으면 1, 화면 가장자리 빨간 번쩍임이 줄어든다 (v0.95)
 var hall_alarm_cd := 0.0
+var gave_up := false             # v0.13.0: 일시정지에서 "포기하기"로 끝낸 판 (진 판처럼 보석을 받는다)
 var hall_vignette: ColorRect   # 화면 가장자리 빨간 테두리
 var snd_alarm: AudioStreamPlayer   # 회관 맞는 경보음 (수식으로 만든 소리)
 var freeze_left := 0.0         # 모래시계: 적이 멈춰 있는 남은 시간
@@ -964,6 +968,10 @@ func _fmt_amount(v: float) -> String:
 @abstract func _flush_log_queue(on_done: Callable) -> void
 @abstract func _log_queue_size() -> int
 @abstract func _end_game(won: bool) -> void
+@abstract func _give_up_gems() -> int
+@abstract func _rate_pos(s: Dictionary) -> Vector3
+@abstract func _reinforce_pos(s: Dictionary) -> Vector3
+@abstract func _house_spots(s: Dictionary) -> Array
 @abstract func _start_stage(index: int) -> void
 @abstract func _go_menu() -> void
 @abstract func _unlock_all() -> void

@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.12.5 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 113              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.13.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 114              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -663,6 +663,8 @@ func _parse_test_args() -> void:
 			test_upgrades = int(arg.substr(11))
 		elif arg.begins_with("--page="):
 			menu_page = arg.substr(7)
+		elif arg.begins_with("--giveupat="):
+			test_give_up_at = float(arg.substr(11))
 		elif arg.begins_with("--shotat="):
 			test_shot_at = float(arg.substr(9))
 		elif arg.begins_with("--shot="):
@@ -1030,6 +1032,17 @@ func _process(delta: float) -> void:
 	if test_shot_at >= 0.0 and elapsed >= test_shot_at:
 		test_shot_at = -1.0
 		_shot_now()
+	if test_give_up_at >= 0.0 and elapsed >= test_give_up_at:
+		test_give_up_at = -1.0
+		if test_shot_path != "":
+			_pause_game()
+			_ask_give_up()
+			await _shot_now()
+			get_tree().quit()
+		else:
+			gave_up = true
+			_end_game(false)
+		return
 	coin_snd_cd -= delta
 	boom_snd_cd -= delta
 	tick_snd_cd -= delta
@@ -1104,6 +1117,21 @@ func _show_notice(text: String, seconds: float) -> void:
 	notice_timer = seconds
 
 
+## 진 판(끝없음 포함)에서 받는 보석, 집 보너스 빼고 (v0.13.0: 포기 확인 창도 같은 값을 미리 보여 준다)
+func _lose_gems_base() -> int:
+	if endless:
+		return int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * minf(elapsed / float(stage.time), ENDLESS_GEM_CAP))
+	return int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (_hard_gem_mult() if hard else 1.0))
+
+
+## 지금 판을 버리면 받는 보석 (집 보너스까지). _end_game의 진 판 계산과 같다
+func _give_up_gems() -> int:
+	var earned := _lose_gems_base()
+	if houses_built > 0:
+		earned += roundi(earned * HOUSE_GEM_BONUS * houses_built)
+	return earned
+
+
 func _end_game(won: bool) -> void:
 	playing = false
 	_release_joystick()
@@ -1160,7 +1188,7 @@ func _end_game(won: bool) -> void:
 	elif endless:
 		var secs := int(elapsed)
 		var best := int(endless_best.get(current_stage, 0))
-		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * minf(elapsed / float(stage.time), ENDLESS_GEM_CAP))
+		earned = _lose_gems_base()
 		r.title = "끝없는 판 · %d초 버팀" % secs
 		r.stats = "%s %d" % [_img("kills", 34), kills]
 		if secs > best:
@@ -1169,8 +1197,8 @@ func _end_game(won: bool) -> void:
 		else:
 			r.news = "최고 기록 %d초" % best
 	else:
-		earned = int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (_hard_gem_mult() if hard else 1.0))
-		r.title = "마을 회관이 무너졌습니다"
+		earned = _lose_gems_base()
+		r.title = "포기했습니다" if gave_up else "마을 회관이 무너졌습니다"
 		r.stats = "%s %d초     %s %d" % [_img("time", 32), int(elapsed), _img("kills", 34), kills]
 	if houses_built > 0:
 		var house_gems := roundi(earned * HOUSE_GEM_BONUS * houses_built)
@@ -1283,6 +1311,8 @@ func _append_play_log(won: bool, earned: int) -> void:
 	elif hard:
 		mode = "어려움%d" % hard_tier
 	var result := "끝없음" if endless else ("승" if won else "패")
+	if gave_up:   # v0.13.0: 일시정지에서 포기
+		result = "끝없음 포기" if endless else "포기"
 	var ups: Array = []
 	for key in Data.UPGRADES:
 		ups.append(str(int(upgrades.get(key, 0))))
