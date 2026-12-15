@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.12.2 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 110              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.12.3 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 111              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -218,20 +218,25 @@ func _draw_icon(n: Node2D, key: String) -> void:
 		n.draw_set_transform_matrix(Transform2D.IDENTITY)
 		return
 	match key:
-		"coin":   # 두께가 보이는 금화: 옆면 → 앞면 → 안쪽 테 → 왕관 무늬 → 반짝임
+		"coin":   # 두께가 보이는 금화: 옆면 → 앞면 → 왕관 테두리(새긴 선, v0.12.3 게임 코인과 같은 모양) → 반짝임
 			var face := c + Vector2(0, -s * 0.02)
 			n.draw_circle(c + Vector2(0, s * 0.02), s * 0.45, ink)
 			n.draw_circle(c + Vector2(0, s * 0.045), s * 0.395, Color(0.70, 0.42, 0.06))
 			n.draw_circle(face, s * 0.395, Color(1.0, 0.78, 0.18))
-			n.draw_arc(face, s * 0.30, 0, TAU, 48, Color(0.86, 0.56, 0.08), s * 0.04)
 			var crown := PackedVector2Array()
-			for v in [[-0.15, 0.1], [-0.17, -0.1], [-0.075, -0.01], [0.0, -0.15], [0.075, -0.01], [0.17, -0.1], [0.15, 0.1]]:
-				crown.append(face + Vector2(v[0], v[1]) * s)
-			var shadow := PackedVector2Array()
-			for v in crown:
-				shadow.append(v + Vector2(s * 0.012, s * 0.018))
-			n.draw_colored_polygon(shadow, Color(0.72, 0.44, 0.05))
-			n.draw_colored_polygon(crown, Color(1.0, 0.9, 0.45))
+			for v in COIN_CROWN:   # 코인 반지름 1 기준 → 앞면 반지름 0.395
+				crown.append(face + v * s * 0.395)
+			crown.append(crown[0])
+			var w := s * 0.395 * 0.14
+			for pass_i in 2:   # 오른쪽 아래 밝은 턱, 그 위에 진한 선
+				var off := Vector2(s * 0.014, s * 0.014) if pass_i == 0 else Vector2.ZERO
+				var col := Color(1.0, 0.93, 0.62) if pass_i == 0 else Color(0.62, 0.37, 0.05)
+				var pts := PackedVector2Array()
+				for v in crown:
+					pts.append(v + off)
+				n.draw_polyline(pts, col, w, true)
+				for v in pts:   # 꺾이는 곳 둥글게
+					n.draw_circle(v, w * 0.5, col)
 			n.draw_arc(face, s * 0.345, deg_to_rad(195), deg_to_rad(250), 16, Color(1, 1, 0.9, 0.9), s * 0.035)
 		"gem":
 			var g := PackedVector2Array([c + Vector2(0, -s * 0.4), c + Vector2(s * 0.36, -s * 0.08), c + Vector2(0, s * 0.42), c + Vector2(-s * 0.36, -s * 0.08)])

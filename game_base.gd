@@ -519,7 +519,9 @@ const KING_XRAY_COLOR := Color(0.35, 0.55, 1.0, 0.6)   # v0.71: 탑·회관에 �
 # 코인: 눕혀 만든 원통을 세워서(x축 90도) y축으로 빙글 돌린다. 도는 각도 spin은 매 프레임 한 번만 넘긴다.
 # v0.12.1 (준기님 "코인 안쪽에 아이콘처럼 왕관"): 앞뒤 면에 왕관 무늬를 셰이더로 칠한다(삼각형 안 늘어남. v0.12.2 안쪽 원을 빼서 124개).
 # 왕관 꼭짓점은 아이콘(main.gd "coin")과 같은 값을 금화 면 반지름(0.395)으로 나눠 1.2배. v0.12.2 (준기님 "더 진하게"): 진한 금색 왕관 + 오른쪽 아래 밝은 턱.
+# v0.12.3 (준기님 시안 F "선으로 새긴 왕관" + 더 크게): 속을 비우고 테두리 선(굵기 0.14)만, 크기 1.25배(가로 약 코인 지름의 70%).
 # stand = false면 세우지 않는다(바닥에 쌓인 코인), use_color = true면 개체 색(큰 코인 등급 색)을 곱한다.
+const COIN_CROWN := [Vector2(-0.570, 0.475), Vector2(-0.645, -0.284), Vector2(-0.285, 0.058), Vector2(0.0, -0.474), Vector2(0.285, 0.058), Vector2(0.645, -0.284), Vector2(0.570, 0.475)]   # 왕관 꼭짓점 (코인 반지름 1, 위가 -). 2D 코인 아이콘용, 셰이더 CROWN과 같은 값
 const COIN_SHADER := "
 shader_type spatial;
 uniform vec3 albedo : source_color = vec3(1.0, 0.8, 0.15);
@@ -530,7 +532,7 @@ uniform float radius = 0.34;
 varying vec3 lp;
 varying vec3 ln;
 varying vec3 tint;
-const vec2 CROWN[7] = vec2[](vec2(-0.456, 0.340), vec2(-0.516, -0.267), vec2(-0.228, 0.006), vec2(0.000, -0.419), vec2(0.228, 0.006), vec2(0.516, -0.267), vec2(0.456, 0.340));
+const vec2 CROWN[7] = vec2[](vec2(-0.570, 0.475), vec2(-0.645, -0.284), vec2(-0.285, 0.058), vec2(0.000, -0.474), vec2(0.285, 0.058), vec2(0.645, -0.284), vec2(0.570, 0.475));
 float crown_d(vec2 p) {
 	float d = dot(p - CROWN[0], p - CROWN[0]);
 	float s = 1.0;
@@ -563,10 +565,10 @@ void fragment() {
 	if (abs(ln.y) > 0.9) {
 		vec2 p = vec2(lp.x * sign(ln.y), lp.z) / radius;   // 눕힌 코인 면 위 자리 (반지름 1), 위쪽이 -z
 		float aa = fwidth(p.x) * 1.2;
-		float hi = 1.0 - smoothstep(-aa, aa, crown_d(p - vec2(0.035, 0.05)));
-		float cr = 1.0 - smoothstep(-aa, aa, crown_d(p));
+		float hi = 1.0 - smoothstep(-aa, aa, abs(crown_d(p - vec2(0.035, 0.035))) - 0.07);   // 선 굵기 0.14 (반지름 기준, 0.10은 게임 크기에서 흐렸다), 꺾이는 곳은 저절로 둥글다
+		float cr = 1.0 - smoothstep(-aa, aa, abs(crown_d(p)) - 0.07);
 		col = mix(col, mix(base, vec3(1.0, 0.95, 0.65), 0.55), hi);   // 오른쪽 아래 밝은 턱 (새긴 느낌)
-		col = mix(col, base * vec3(0.62, 0.48, 0.30), cr);   // 진한 금색 왕관
+		col = mix(col, base * vec3(0.55, 0.40, 0.22), cr);   // 진한 금색 왕관 테두리 (속은 비운다)
 	}
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
