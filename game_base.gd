@@ -251,7 +251,8 @@ const LOSE_COIN_TIP := 1500             # 지고 끝났을 때 코인이 이만�
 const HUD_RULES_BG := Color(0.62, 0.22, 0.10, 0.88)   # 어려움 조건 알약 바탕 (주황 갈색)
 const HOUSE_GEM_BONUS := 0.15          # 집 한 채마다 판 끝 보석 +15% (이기든 지든)
 const ENDLESS_BOSS_GAP := 35.0         # 끝없는 판: 적힌 보스가 다 나온 뒤에는 이 간격으로 길을 돌아가며 보스가 나온다
-const ENDLESS_GEM_CAP := 1.5           # 끝없는 판 보석: 진 판과 같은 식(버틴 시간 비율)인데 비율을 이 값까지만 쳐준다
+const ENDLESS_GEM_KNEE := 1.5          # 끝없는 판 보석: 진 판과 같은 식(버틴 시간 / 스테이지 시간). 이 비율까지는 그대로, 넘은 만큼은 ENDLESS_GEM_SLOPE배로 천천히 는다 (v0.13.2, 전엔 여기서 멈췄다)
+const ENDLESS_GEM_SLOPE := 0.5         # 꺾인 뒤 느는 속도. 상한은 없다
 const ENDLESS_RAMP := 15.0             # 끝없는 판: 스테이지 시간을 넘긴 뒤 적 체력이 (넘긴 초 / 이 값)의 제곱만큼 더 오른다
 
 const FIRE_SECONDS := 2.5          # 불바닥이 남는 시간

@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.13.1 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 115              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.13.2 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 116              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -1117,10 +1117,16 @@ func _show_notice(text: String, seconds: float) -> void:
 	notice_timer = seconds
 
 
+## 끝없는 판 보석에 쓰는 시간 비율 (v0.13.2 준기님: 오래 버티면 느리게 계속 늘게)
+func _endless_gem_ratio() -> float:
+	var r := elapsed / float(stage.time)
+	return minf(r, ENDLESS_GEM_KNEE) + maxf(r - ENDLESS_GEM_KNEE, 0.0) * ENDLESS_GEM_SLOPE
+
+
 ## 진 판(끝없음 포함)에서 받는 보석, 집 보너스 빼고 (v0.13.0: 포기 확인 창도 같은 값을 미리 보여 준다)
 func _lose_gems_base() -> int:
 	if endless:
-		return int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * minf(elapsed / float(stage.time), ENDLESS_GEM_CAP))
+		return int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * _endless_gem_ratio())
 	return int(_gem_reward(current_stage, false) * Data.GEM_LOSE_RATE * elapsed / float(stage.time) * (_hard_gem_mult() if hard else 1.0))
 
 
