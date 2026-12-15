@@ -23,3 +23,9 @@ godot --headless --import .                                  # Godot가 새 glb�
 RX=1024 RY=500 python tools/blockart/icon.py F feature_raw.png          # 그림 (왕·세운 코인·회관·탑·구름)
 python tools/blockart/feature_text.py feature_raw.png art/icon/feature_1024x500.png   # 제목(하늘)·문구(오른쪽 아래 풀밭), 글꼴 주아
 ```
+
+앱 아이콘 (v0.12.4, 그림 속 코인은 `coin_icon` = 선 왕관 새긴 코인):
+```
+CLOUDS=1 CAMZ=0.95 TOWER=1 TGT=0.05,0.2,0.82 LENS=50 RX=512 RY=512 python tools/blockart/icon.py A icon.png      # 512 (192는 이걸 줄임)
+CLOUDS=1 CAMZ=0.95 TOWER=1 TGT=0.05,0.2,0.82 LENS=33.3 RX=432 RY=432 python tools/blockart/icon.py A art/icon/adaptive_bg_432.png
+```
