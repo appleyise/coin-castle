@@ -604,11 +604,13 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 		blocked.append([Vector2(def[0], def[1]), DECOR_CLEAR_PLOT])
 		blocked.append([Vector2(def[0], def[1] + DECOR_CLEAR_PLOT_NEAR), DECOR_CLEAR_PLOT])
 	blocked.append([Vector2(stage.star.x, stage.star.z), DECOR_CLEAR_PLOT])
+	blocked.append([Vector2(stage.star.x, stage.star.z + DECOR_CLEAR_PLOT_NEAR), DECOR_CLEAR_PLOT])
 	# v0.13.0 (준기님 폰: 공속 칸 위에 나무): 저절로 놓이는 공속·증원·집 칸 자리도 비운다
 	var auto_spots: Array = [_rate_pos(stage), _reinforce_pos(stage)]
 	auto_spots.append_array(_house_spots(stage))
 	for a in auto_spots:
 		blocked.append([Vector2(a.x, a.z), DECOR_CLEAR_PLOT])
+		blocked.append([Vector2(a.x, a.z + DECOR_CLEAR_PLOT_NEAR), DECOR_CLEAR_PLOT])   # v0.13.1: 탑 칸처럼 카메라 쪽도 더 비운다
 	blocked.append([Vector2(_king_start(stage).x, _king_start(stage).z), 2.0])
 	blocked.append([Vector2(hall_pos.x, hall_pos.z + 2.5), 6.0])
 	# 가장자리 바위: 걸어 다니는 범위 바깥 위·왼쪽·오른쪽에 DECOR_EDGE_GAP m마다.
