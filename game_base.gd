@@ -517,8 +517,8 @@ void fragment() {
 const ENEMY_FIN_H := 0.6           # v0.85: 적은 키가 작아 아래 어둡기를 0.6m까지만
 const KING_XRAY_COLOR := Color(0.35, 0.55, 1.0, 0.6)   # v0.71: 탑·회관에 가려진 왕을 이 색으로 (반투명 파랑)
 # 코인: 눕혀 만든 원통을 세워서(x축 90도) y축으로 빙글 돌린다. 도는 각도 spin은 매 프레임 한 번만 넘긴다.
-# v0.12.1 (준기님 "코인 안쪽에 아이콘처럼 왕관"): 앞뒤 면에 왕관 무늬를 셰이더로 칠한다(삼각형 그대로 184개).
-# 왕관 꼭짓점은 아이콘(main.gd "coin")과 같은 값을 금화 면 반지름(0.395)으로 나눈 것. 밝은 왕관 + 오른쪽 아래 어두운 그림자.
+# v0.12.1 (준기님 "코인 안쪽에 아이콘처럼 왕관"): 앞뒤 면에 왕관 무늬를 셰이더로 칠한다(삼각형 안 늘어남. v0.12.2 안쪽 원을 빼서 124개).
+# 왕관 꼭짓점은 아이콘(main.gd "coin")과 같은 값을 금화 면 반지름(0.395)으로 나눠 1.2배. v0.12.2 (준기님 "더 진하게"): 진한 금색 왕관 + 오른쪽 아래 밝은 턱.
 # stand = false면 세우지 않는다(바닥에 쌓인 코인), use_color = true면 개체 색(큰 코인 등급 색)을 곱한다.
 const COIN_SHADER := "
 shader_type spatial;
@@ -530,7 +530,7 @@ uniform float radius = 0.34;
 varying vec3 lp;
 varying vec3 ln;
 varying vec3 tint;
-const vec2 CROWN[7] = vec2[](vec2(-0.380, 0.253), vec2(-0.430, -0.253), vec2(-0.190, -0.025), vec2(0.0, -0.380), vec2(0.190, -0.025), vec2(0.430, -0.253), vec2(0.380, 0.253));
+const vec2 CROWN[7] = vec2[](vec2(-0.456, 0.340), vec2(-0.516, -0.267), vec2(-0.228, 0.006), vec2(0.000, -0.419), vec2(0.228, 0.006), vec2(0.516, -0.267), vec2(0.456, 0.340));
 float crown_d(vec2 p) {
 	float d = dot(p - CROWN[0], p - CROWN[0]);
 	float s = 1.0;
@@ -563,10 +563,10 @@ void fragment() {
 	if (abs(ln.y) > 0.9) {
 		vec2 p = vec2(lp.x * sign(ln.y), lp.z) / radius;   // 눕힌 코인 면 위 자리 (반지름 1), 위쪽이 -z
 		float aa = fwidth(p.x) * 1.2;
-		float sh = 1.0 - smoothstep(-aa, aa, crown_d(p - vec2(0.03, 0.045)));
+		float hi = 1.0 - smoothstep(-aa, aa, crown_d(p - vec2(0.035, 0.05)));
 		float cr = 1.0 - smoothstep(-aa, aa, crown_d(p));
-		col = mix(col, base * 0.62, sh);
-		col = mix(col, mix(base, vec3(1.0, 0.93, 0.55), 0.6), cr);
+		col = mix(col, mix(base, vec3(1.0, 0.95, 0.65), 0.55), hi);   // 오른쪽 아래 밝은 턱 (새긴 느낌)
+		col = mix(col, base * vec3(0.62, 0.48, 0.30), cr);   // 진한 금색 왕관
 	}
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
