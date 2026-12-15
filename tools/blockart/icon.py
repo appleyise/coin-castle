@@ -19,7 +19,8 @@ so = bpy.data.objects.new("sun", sun); so.rotation_euler = (math.radians(45), 0,
 M.PAL["grass_g"] = (0.42, 0.75, 0.30)
 M.PAL["tint"] = (0.30, 0.45, 0.85); M.PAL["tint_dk"] = (0.18, 0.28, 0.60)
 def put(name, loc, rz=0, s=1.0):
-    ob = M.ALL[name]().build(loc); ob.rotation_euler.z = math.radians(rz); ob.scale = (s, s, s); return ob
+    fn = M.coin_icon if name == "coin" else M.ALL[name]   # v0.12.3: 그림 속 코인은 새긴 선 왕관 코인
+    ob = fn().build(loc); ob.rotation_euler.z = math.radians(rz); ob.scale = (s, s, s); return ob
 if not trans:
     M.Model("g").box((40, 40, 0.3), (0, 10, -0.15), "grass_g", bevel=0).build()
 def flat(loc, s=0.28, rz=0):

@@ -763,3 +763,27 @@ ALL = {"grass_tuft": grass_tuft, "flowers": flowers, "mushroom": mushroom, "curb
     "fence_wood": fence_wood, "wall_half": wall_half, "wall_gold": wall_gold,
     "tree_round": tree_round, "tree_tall": tree_tall, "pine": pine, "bush": bush, "rock": rock, "coin": coin,
 }
+
+
+# 스토어 그림·앱 아이콘용 코인 (v0.12.3, 시안 F): 게임 coin + 앞뒤 면에 새긴 선 왕관.
+# 게임(art/block/coin.glb)은 왕관을 셰이더(COIN_SHADER)로 칠하므로 이 모형은 내보내지 않는다(ALL에 없음, icon.py만 씀).
+# 꼭짓점은 game_base.gd COIN_CROWN(코인 반지름 1, 위가 -)과 같다. 선 굵기 반지름의 0.14, 오른쪽 아래 밝은 턱 0.035.
+CROWN_F = [(-0.570, 0.475), (-0.645, -0.284), (-0.285, 0.058), (0.0, -0.474), (0.285, 0.058), (0.645, -0.284), (0.570, 0.475)]
+PAL["crown_dk"] = (0.70, 0.40, 0.06)
+PAL["crown_hi"] = (1.00, 0.86, 0.44)
+
+
+def coin_icon():
+    m = coin()
+    m.name = "coin_icon"
+    R, cz, w = 0.5, 0.5, 0.14 * 0.5
+    for side in (-1, 1):   # -1 = 앞면(-Y), 1 = 뒷면(+Y). 뒷면은 좌우를 뒤집어 보는 사람 기준으로 같게
+        for color, off, lift in (("crown_hi", (0.035, 0.035), 0.004), ("crown_dk", (0.0, 0.0), 0.008)):
+            pts = [(side * -1 * (x + off[0]) * R if side == 1 else (x + off[0]) * R, cz - (y + off[1]) * R) for x, y in CROWN_F]
+            y0 = side * (0.11 + lift / 2)
+            for i in range(len(pts)):
+                (x1, z1), (x2, z2) = pts[i], pts[(i + 1) % len(pts)]
+                L = math.hypot(x2 - x1, z2 - z1)
+                m.box((L, lift + 0.002, w), ((x1 + x2) / 2, y0, (z1 + z2) / 2), color, ry=-math.degrees(math.atan2(z2 - z1, x2 - x1)), bevel=0)
+                m.cyl((w, lift + 0.002, w), (x1, y0, z1), color, seg=12, bevel=0)
+    return m
