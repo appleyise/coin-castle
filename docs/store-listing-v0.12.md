@@ -47,7 +47,7 @@
 - 인터넷 없이도 플레이 가능
 - 광고 없음, 결제 없음
 
-**출시 노트 (비공개 테스트 v0.13.4, 500자):**
+**출시 노트 (비공개 테스트 v0.13.5, 500자):**
 비공개 테스트에 참여해 주셔서 고맙습니다!
 - 보통 판의 적이 조금 느려졌어요
 - 증원 칸: 밀릴 때 코인 30부터 병사들을 20초 동안 불러요
@@ -93,7 +93,7 @@ Spend gems on sharper swings, faster feet, knights, a sturdier town hall, faster
 - Plays offline
 - No ads, no in-app purchases
 
-**Release notes (closed test v0.13.4):**
+**Release notes (closed test v0.13.5):**
 Thanks for joining the closed test!
 - Enemies are slightly slower on normal stages
 - Reinforcements: call soldiers for 20 seconds, starting at 30 coins

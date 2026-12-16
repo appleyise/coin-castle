@@ -342,7 +342,7 @@ func _build_shared_resources() -> void:
 	mat_vcol = _vcol_mat(Color(1, 1, 1))
 	mesh_debris = BoxMesh.new()
 	mesh_debris.size = Vector3(0.2, 0.2, 0.2)
-	mesh_debris.material = _mat(Color(0.72, 0.05, 0.10))
+	mesh_debris.material = _mat(Color(0.93, 0.87, 0.74))   # v0.13.5: 빨강 → 먼지색. 피로 보일 수 있어서 (등급 설문에 "선혈 없음"으로 답함)
 	mesh_spark = BoxMesh.new()
 	mesh_spark.size = Vector3(0.16, 0.16, 0.16)
 	mesh_spark.material = _unshaded(Color(1.0, 0.92, 0.4))

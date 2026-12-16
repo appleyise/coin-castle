@@ -1922,7 +1922,7 @@ func _draw_flashes(delta: float) -> void:
 	flash_mm.visible_instance_count = drawn
 
 
-## 작은 조각들이 한 번에 튀었다가 떨어진다 (mesh_debris = 빨간 파편, mesh_spark = 노란 불꽃)
+## 작은 조각들이 한 번에 튀었다가 떨어진다 (mesh_debris = 먼지색 파편, mesh_spark = 노란 불꽃)
 func _spawn_debris(pos: Vector3, amount: int, mesh: Mesh) -> void:
 	var ps := CPUParticles3D.new()
 	ps.mesh = mesh
