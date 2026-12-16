@@ -778,12 +778,19 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	if show_next:
 		first = _make_button("다음 스테이지", _start_stage.bind(current_stage + 1), false)
 		col.add_child(first)
+	# v0.13.7: 강화를 한 번도 안 산 사람이 지면 "강화하러 가기"가 맨 위 금색. 그다음부터는 "다시 하기"가 금색이다
+	var go_up: Button = null
+	if hint.contains("추천 강화"):
+		go_up = _make_button("", _go_upgrades, false)
+		_button_rich(go_up, "%s 강화하러 가기" % _img("gem", 36), 30)
+	var teach := go_up != null and _spent_gems() == 0
+	if teach:
+		col.add_child(go_up)
+		first = go_up
 	var retry := _make_button("다시 하기", _start_stage.bind(current_stage), false)
 	col.add_child(retry)
 	_style_button(first if first != null else retry, true)
-	if hint.begins_with("추천"):
-		var go_up := _make_button("", _go_upgrades, false)
-		_button_rich(go_up, "%s 강화하러 가기" % _img("gem", 36), 30)
+	if go_up != null and not teach:
 		col.add_child(go_up)
 	col.add_child(_make_button("스테이지 선택", _go_menu, false))
 	# 이번 판의 강화 단계: 준기님이 결과 화면을 찍어 보내면 어떤 강화로 했는지 알 수 있게 (작게)
@@ -928,17 +935,31 @@ func _make_card(box: VBoxContainer, width: float) -> VBoxContainer:
 
 ## 진 판의 결과 화면에 붙는 강화 권유. stages.gd의 UPGRADE_HINT 순서대로, 아직 끝까지 안 올린 첫 강화를 권한다.
 ## 보석이 모자라면 몇 개 더 필요한지 말한다. 다 올렸으면 빈 문자열.
+## v0.13.7: 강화를 한 번도 안 산 사람에게는 강화가 무엇인지 한 줄로 알리고, 지금 살 수 있는 것(없으면 가장 싼 것)을 권한다.
+## (단비님: 보석 약 580개를 모으고도 강화를 안 삼)
 func _upgrade_hint() -> String:
+	var first_time := _spent_gems() == 0
+	var pick := ""
 	for key in Data.UPGRADE_HINT:
 		var level := int(upgrades.get(key, 0))
 		var costs: Array = Data.UPGRADES[key].costs
 		if level >= costs.size():
 			continue
-		var cost := int(costs[level])
-		if gems >= cost:
-			return "추천 강화  %s %s  %s%d" % [_img(str(Data.UPGRADES[key].icon), 36), Data.UPGRADES[key].short, _img("gem", 28), cost]
-		return "%s%d 더 모으면  %s %s" % [_img("gem", 28), cost - gems, _img(str(Data.UPGRADES[key].icon), 36), Data.UPGRADES[key].short]
-	return ""
+		if not first_time:
+			pick = key
+			break
+		if gems >= int(costs[level]):
+			pick = key
+			break
+		if pick == "" or int(costs[level]) <= int(Data.UPGRADES[pick].costs[int(upgrades.get(pick, 0))]):
+			pick = key
+	if pick == "":
+		return ""
+	var cost := int(Data.UPGRADES[pick].costs[int(upgrades.get(pick, 0))])
+	var what := "%s %s" % [_img(str(Data.UPGRADES[pick].icon), 36), Data.UPGRADES[pick].label if first_time else Data.UPGRADES[pick].short]   # 처음인 사람은 "결제" 같은 줄임말을 모른다
+	if gems >= cost:
+		return ("보석으로 강화하면 더 오래 버틸 수 있습니다\n" if first_time else "") + "추천 강화  %s  %s%d" % [what, _img("gem", 28), cost]
+	return ("보석을 모으면 강화할 수 있습니다\n" if first_time else "") + "%s%d 더 모으면  %s" % [_img("gem", 28), cost - gems, what]
 
 
 func _go_upgrades() -> void:
