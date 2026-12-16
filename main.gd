@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.13.2 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 116              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.13.3 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 117              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -350,6 +350,23 @@ func _draw_icon(n: Node2D, key: String) -> void:
 				n.draw_rect(Rect2(c + r.position * s, r.size * s), stone)
 			n.draw_colored_polygon(roof, Color(0.3, 0.5, 0.95))
 			n.draw_rect(Rect2(c + Vector2(-0.08, 0.16) * s, Vector2(0.16, 0.22) * s), Color(0.45, 0.28, 0.15))
+		"reinforce":   # 증원 (v0.13.3): 위에 작은 회관, 문에서 나오는 파란 병사 셋
+			var rc := c + Vector2(0, -0.15) * s
+			var rparts := [Rect2(-0.36, -0.14, 0.18, 0.42), Rect2(0.18, -0.14, 0.18, 0.42), Rect2(-0.20, 0.0, 0.40, 0.28)]
+			var rroof := PackedVector2Array([rc + Vector2(-0.17, 0.02) * s, rc + Vector2(0, -0.30) * s, rc + Vector2(0.17, 0.02) * s])
+			for r in rparts:
+				n.draw_rect(Rect2(rc + (r.position - Vector2(0.035, 0.035)) * s, (r.size + Vector2(0.07, 0.07)) * s), ink)
+			n.draw_colored_polygon(_grow(rroof, rc + Vector2(0, -0.09) * s, s * 0.05), ink)
+			for r in rparts:
+				n.draw_rect(Rect2(rc + r.position * s, r.size * s), Color(0.82, 0.82, 0.86))
+			n.draw_colored_polygon(rroof, Color(0.3, 0.5, 0.95))
+			for p in [Vector2(-0.29, 0.14), Vector2(0.29, 0.14), Vector2(0, 0.21)]:   # 병사: 가운데가 앞
+				var m: Vector2 = c + p * s
+				n.draw_circle(m, 0.145 * s, ink)
+				n.draw_rect(Rect2(m + Vector2(-0.145, 0.05) * s, Vector2(0.29, 0.22) * s), ink)
+				n.draw_rect(Rect2(m + Vector2(-0.105, 0.08) * s, Vector2(0.21, 0.15) * s), Color(0.22, 0.48, 1.0))
+				n.draw_circle(m, 0.105 * s, Color(1.0, 0.86, 0.70))
+				n.draw_arc(m, 0.075 * s, PI, TAU, 16, Color(0.22, 0.48, 1.0), 0.07 * s)   # 파란 투구
 		"house":   # 집: 빨간 지붕 + 벽 + 문
 			var roof := PackedVector2Array([c + Vector2(-0.40, 0.0) * s, c + Vector2(0, -0.36) * s, c + Vector2(0.40, 0.0) * s])
 			var wall := Rect2(c + Vector2(-0.28, -0.04) * s, Vector2(0.56, 0.40) * s)

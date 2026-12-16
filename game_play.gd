@@ -203,6 +203,13 @@ func _spawn_enemies(delta: float) -> void:
 			_spawn_unit(lane, r.kind, -float(r.spacing) * k, side)   # 음수 = 길 시작점보다 뒤에서 출발 (한 줄로 늘어선다)
 
 
+## 이 판의 적 이동 속도 배수: 보통 판은 NORMAL_ENEMY_SPEED, 어려움 판은 도전 조건, 끝없는 판은 1 (v0.13.3)
+func _enemy_speed_mult() -> float:
+	if not hard and not endless:
+		return float(Data.NORMAL_ENEMY_SPEED)
+	return float(rules.get("speed", 1.0))
+
+
 ## 적 한 마리를 만든다. kind는 stages.gd의 UNITS에 있는 종류 이름.
 func _spawn_unit(lane: Dictionary, kind: String, dist: float, side: float) -> void:
 	if enemies.size() >= MAX_ENEMIES:
@@ -212,7 +219,7 @@ func _spawn_unit(lane: Dictionary, kind: String, dist: float, side: float) -> vo
 	var e := {
 		"lane": lane, "dist": dist, "seg": 1, "hp": hp, "max_hp": hp,
 		"side": side, "phase": randf_range(0.0, TAU), "flash": 0.0, "slow": 0.0,
-		"speed": float(unit.speed) * float(rules.get("speed", 1.0)), "boss": false, "dead": false,
+		"speed": float(unit.speed) * _enemy_speed_mult(), "boss": false, "dead": false,
 		"kind": kind, "ki": unit_kinds.find(kind), "unit": unit, "hp_mult": float(unit.hp_mult), "shape": unit.shape,
 		"big": unit.has("big"),       # 투석기가 먼저 노린다
 		"turns": unit.has("extra"),   # 방패·말처럼 앞뒤가 있는 모형은 가는 방향을 본다
@@ -231,7 +238,7 @@ func _spawn_boss(lane_idx: int) -> void:
 	var e := {
 		"lane": lane, "dist": 0.0, "seg": 1, "hp": hp, "max_hp": hp,
 		"side": 0.0, "phase": 0.0, "flash": 0.0, "slow": 0.0,
-		"speed": BOSS_SPEED * float(rules.get("speed", 1.0)), "boss": true, "dead": false,
+		"speed": BOSS_SPEED * _enemy_speed_mult(), "boss": true, "dead": false,
 		"kind": "boss", "ki": -1, "unit": {}, "hp_mult": 1.0, "shape": Vector3.ONE,
 		"big": true, "turns": false,
 		"pos": _lane_pos(lane, 0.0, 0.0), "scale": Vector3.ONE, "node": node,
@@ -1066,8 +1073,8 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		icon_key = "rate"
 		tile_color = Color(0.5, 1.0, 0.6, 0.6)
 		text_color = Color(0.55, 1.0, 0.6)
-	elif kind == "reinforce":   # v0.12.0 증원 칸: 병영 그림, 파란 칸
-		icon_key = "tower_barracks"
+	elif kind == "reinforce":   # v0.12.0 증원 칸, 파란 칸. v0.13.3: 병영 탑과 같은 그림이라 헷갈려서 "회관에서 나오는 병사" + 시계 20으로
+		icon_key = "reinforce"
 		tile_color = Color(0.45, 0.65, 1.0, 0.6)
 		text_color = Color(0.6, 0.8, 1.0)
 	elif kind == "house":
@@ -1112,6 +1119,8 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		label.no_depth_test = true
 	root.add_child(label)
 	_center_plot_row(root.get_child(3) as Sprite3D, label)
+	if kind == "reinforce":
+		_add_plot_seconds(root, int(Data.REINFORCE.seconds))
 	plots.append({
 		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,
 		"stand": 0.0,   # 왕이 이 칸에 연속으로 서 있은 시간(초)
@@ -1119,6 +1128,25 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		"armed": kind == "build",   # 강화·전체 칸은 한 번 칸 밖으로 나갔다 와야 결제가 시작된다
 		"kind": kind, "type": type, "tower": tower,
 	})
+
+
+## 잠깐만 있다 사라지는 칸(증원): 윗줄 아이콘을 왼쪽으로 밀고 오른쪽에 시계 + 초를 넣는다 (v0.13.3)
+func _add_plot_seconds(root: Node3D, seconds: int) -> void:
+	var icon := root.get_child(2) as Sprite3D
+	icon.position.x = -PLOT_SECONDS_X
+	icon.pixel_size *= PLOT_SECONDS_ICON
+	root.add_child(_plot_icon("time", PLOT_FLAT_ICON * 0.5, Vector3(PLOT_SECONDS_X, PLOT_FLAT_Y, -PLOT_FLAT_ICON_Z - 0.36), true))
+	var sec := Label3D.new()
+	sec.text = str(seconds)
+	sec.font = font
+	sec.font_size = 72
+	sec.outline_size = 20
+	sec.pixel_size = PLOT_FLAT_TEXT * 0.62
+	sec.position = Vector3(PLOT_SECONDS_X, PLOT_FLAT_Y, -PLOT_FLAT_ICON_Z + 0.36)
+	sec.rotation.x = -PI * 0.5
+	sec.scale = Vector3(1, PLOT_FLAT_STRETCH, 1)
+	sec.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(sec)
 
 
 ## 칸 아랫줄(코인 아이콘 + 값)을 글자 폭에 맞춰 가운데로 (v0.89). 윗줄 아이콘(x = 0)과 가운데가 맞는다
@@ -2036,8 +2064,9 @@ func _spawn_reinforcements() -> void:
 	_add_soldiers(group, int(r.soldiers))
 	for s in soldiers:
 		if is_same(s.tower, group):
-			s.node.position = home + Vector3(cos(s.angle), 0.0, sin(s.angle)) * float(r.ring) + Vector3(0, 0.5, 0)
-	_spawn_flash(home + Vector3(0, 0.3, 0), float(r.ring) + 2.0, Color(0.45, 0.65, 1.0, 0.7), true)
+			# v0.13.3: 자리에서 뿅 나타나지 않고 회관 문 앞에서 뛰어나온다
+			s.node.position = hall + (home - hall) * 0.4 + Vector3(cos(s.angle), 0.0, sin(s.angle)) * 1.0 + Vector3(0, 0.5, 0)
+	_spawn_flash(hall + (home - hall) * 0.4 + Vector3(0, 0.3, 0), float(r.ring) + 2.0, Color(0.45, 0.65, 1.0, 0.7), true)
 	snd_build.pitch_scale = 1.3
 	_play(snd_build)
 

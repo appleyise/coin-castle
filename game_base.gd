@@ -378,6 +378,8 @@ const PLOT_FLAT_ICON := 1.2         # 눕힌 칸 아이콘 한 변(m)
 const PLOT_FLAT_ICON_Z := 0.62       # 아이콘 가운데가 칸 가운데보다 화면 위(-z)로 이만큼
 const PLOT_FLAT_ROW_Z := 0.78        # 코인·값 줄이 칸 가운데보다 화면 아래(+z)로 이만큼
 const PLOT_FLAT_TEXT := 0.014       # 눕힌 값 글자 크기(글자 1px = m). 줄이 칸 안쪽보다 넓으면 _center_plot_row가 줄인다
+const PLOT_SECONDS_X := 0.72         # v0.13.3 증원 칸: 그림은 왼쪽, 시계+초는 오른쪽으로 이만큼
+const PLOT_SECONDS_ICON := 1.15      # 증원 그림은 다른 칸 아이콘보다 이만큼 크게 (회관 + 병사 셋이 들어간다)
 const PLOT_FLAT_STRETCH := 1.3       # 눕힌 것은 비스듬히 보여 납작해지므로 화면 세로 방향으로 이만큼 늘린다
 const PLOT_SIZE := 2.6                # 칸 한 변(m). 갈래 칸 자리 찾기 등 배치 계산용
 const DECOR_CANOPY := 0.6             # v0.13.0: 나무 자리(줄기) 반지름 바깥으로 잎이 퍼지는 만큼(m). 갈래 칸이 나무와 이만큼 더 떨어진다
@@ -386,7 +388,7 @@ const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
 const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게
 const PLOT_INNER_TINT := 0.15         # 칸 안쪽에 섞는 칸 종류 색
-const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown", "trophy"]   # 코드로 그리는 아이콘 (_draw_icon)
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown", "trophy", "reinforce"]   # 코드로 그리는 아이콘 (_draw_icon)
 # 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
 const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
 const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
