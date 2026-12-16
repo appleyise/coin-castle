@@ -244,6 +244,7 @@ const PLAY_LOG_PATH := "user://playlog.txt"   # 판 기록 (v0.96, 폰 안에만
 const PLAY_LOG_MAX := 400                    # 이보다 많으면 오래된 줄부터 지운다
 # v0.97 판 기록 구글 시트 전송: 구글 시트에 붙인 Apps Script 웹 앱 주소(…/exec). 비어 있으면 보내지 않는다 (받는 쪽 코드: tools/sheet_log.gs)
 const LOG_URL := "https://script.google.com/macros/s/AKfycbxc3nupZUmmDs5YVLunJwN41rZ5QBvjxKvfluNgwR2un2M4_EpbD9-u5g8iJw73MWUw/exec"   # 2026-12-14 준기님 배포 (amesroom 쪽 시트, 버전 1)
+const PRIVACY_URL := "https://flash-fight-130.notion.site/Coin-Castle-Privacy-Policy-434dd3eea54b81498685f9677b29c0b9"   # v0.13.4: 설정 화면 "개인정보처리방침". 플레이 스토어가 앱 안에도 링크를 두라고 한다
 const LOG_QUEUE_PATH := "user://log_queue.json"   # 아직 못 보낸 판 기록 (인터넷이 없을 때 쌓아 둔다)
 const LOG_QUEUE_MAX := 300
 const NICK_MAX := 12                               # 닉네임 최대 글자 수

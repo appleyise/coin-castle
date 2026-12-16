@@ -1173,6 +1173,9 @@ func _build_settings_page(box: VBoxContainer, back: Callable) -> void:
 		copy_btn.text = "복사했어요! 카톡에 붙여 넣으세요")
 	box.add_child(copy_btn)
 	box.add_child(_gap(8))
+	# v0.13.4: 개인정보처리방침 (폰 브라우저로 연다)
+	box.add_child(_make_button("개인정보처리방침", func() -> void: OS.shell_open(PRIVACY_URL), false))
+	box.add_child(_gap(8))
 	box.add_child(_make_button("돌아가기", back, false))
 
 
