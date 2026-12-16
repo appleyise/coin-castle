@@ -458,7 +458,7 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	_add_ready_dot(trophy.get_child(0) as Button, _achieve_ready_count())
 	bottom.add_child(trophy)
 	box.add_child(bottom)
-	if cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
+	if _is_test_build() and cheat_taps >= 5 and _unlocked_count() < Data.STAGES.size():
 		var cheat := _make_button("전부 열기 + 보석 (테스트용)", _unlock_all, false)
 		cheat.custom_minimum_size = Vector2(480, 56)
 		cheat.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1193,6 +1193,11 @@ func _toggle_sound() -> void:
 	sound_on = not sound_on
 	AudioServer.set_bus_mute(0, not sound_on)
 	_save_progress()
+
+
+## 테스트 버전인가 (VERSION에 "Test"가 있나). 공개 버전은 "v1.0.0"처럼 적으므로 테스트용 버튼이 저절로 빠진다 (v0.13.9)
+func _is_test_build() -> bool:
+	return _version().contains("Test")
 
 
 ## 홈 화면 맨 아래 버전 글자를 5번 누르면 "전부 열기 + 보석 (테스트용)" 버튼이 나타난다

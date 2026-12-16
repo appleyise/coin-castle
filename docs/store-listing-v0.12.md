@@ -103,4 +103,4 @@ Your nickname and match results are sent to the developer after each game. Tell 
 
 ## 확인할 것
 - "인터넷 없이도 플레이 가능": 판 기록 전송은 인터넷이 있을 때만이고 게임은 없이도 됨 → 맞음. 데이터 보안 양식은 store-listing.md의 "수집함" 답 그대로.
-- 정식 출시 전에 스크린샷의 "v0.12.4 Test" 글자 빼고 다시 찍기, 테스트용 "전부 열기" 버튼 빼기.
+- 정식 출시용 스크린샷(Test 글자 없음)은 docs/research-release/store-v1.0/. 테스트용 "전부 열기" 버튼은 VERSION에서 Test를 빼면 저절로 빠진다(v0.13.9).
