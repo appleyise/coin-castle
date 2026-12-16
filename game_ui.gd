@@ -1047,7 +1047,8 @@ func _rules_lines(full: bool) -> String:
 
 # ───────────── 첫 판 안내 ─────────────
 ## 1-1을 아직 못 깬 사람에게만, 화면 아래쪽에 지금 할 일을 한 가지씩 보여준다.
-## 보여주기만 하고 게임 진행에는 손대지 않는다 (봇 결과가 안 바뀐다).
+## v0.13.8: 왕을 움직이기 전에는 시간이 멈춰 있고(`_process`, 봇은 그대로), 화살표가 적 → 코인 → 칸을 차례로 가리킨다.
+## (단비님 첫 판: 처치 0, 탑 0으로 42초에 짐. 정민님: 1-1에서 3번 짐)
 func _start_tutorial() -> void:
 	tut_step = 0
 	tut_timer = 0.0
@@ -1073,24 +1074,62 @@ func _start_tutorial() -> void:
 	tut_arrow.visible = false
 	tut_finger = _make_circle(64.0, Color(1, 1, 1, 0.75))
 	hud_layer.add_child(tut_finger)
-	_set_tutorial_text()
+	tut_label.text = _tutorial_text()
 
 
-func _set_tutorial_text() -> void:
-	var texts := [
-		"화면을 누른 채 끌면\n그 방향으로 왕이 움직입니다",
-		"적에게 다가가면 왕이 알아서 벱니다\n떨어진 코인을 주우세요",
-		"숫자가 적힌 칸 위에 서 있으면\n코인을 내고 탑을 짓습니다",
-		"탑 옆의 '강화' 칸을 밟으면 더 세집니다\n시간이 끝날 때까지 회관을 지키세요",
-	]
-	tut_label.text = texts[tut_step]
+## 지금 단계에서 화살표가 가리킬 자리. 없으면 Vector3.INF
+## 살 것이 있으면 그 칸, 코인이 모자라면 가장 가까운 코인, 코인도 없으면 적 (한 번도 "할 일 없음"이 없게)
+func _tutorial_target() -> Vector3:
+	var buy := -1
+	if tut_step == 3 or tut_step == 4:
+		buy = _cheapest_plot("build")
+	elif tut_step == 5:
+		buy = _cheapest_plot("upgrade")
+	elif tut_step == 6:   # 글이 사라진 뒤에도 이 판이 끝날 때까지, 살 수 있게 된 칸은 화살표로 알린다 (짓기를 멈춰서 60~75초에 지던 것)
+		for kind in ["build", "upgrade", "branch"]:
+			var k := _cheapest_plot(kind)
+			if k != -1 and (buy == -1 or int(plots[k].left) < int(plots[buy].left)):
+				buy = k
+	if buy != -1 and coins >= int(plots[buy].left):
+		tut_buying = true
+	elif buy == -1 or coins <= 0:
+		tut_buying = false   # 내던 중에는 다 낼 때까지 칸을 계속 가리킨다
+	if buy != -1 and tut_buying:
+		return plots[buy].pos
+	if tut_step == 0 or tut_step > 5:
+		return Vector3.INF
+	if tut_step > 1:
+		var at := Vector3.INF
+		for c in coin_list:
+			if at == Vector3.INF or king.position.distance_squared_to(c.pos) < king.position.distance_squared_to(at):
+				at = c.pos
+		if at != Vector3.INF:
+			return at
+	# 회관에 가장 가까이 온 적. 아직 없으면 적이 나오는 길 입구
+	var best := -1
+	for i in enemies.size():
+		if best == -1 or float(enemies[i].lane.total) - float(enemies[i].dist) < float(enemies[best].lane.total) - float(enemies[best].dist):
+			best = i
+	return enemies[best].pos if best != -1 else lanes[0].pts[0]
 
 
-## 가장 싼 건설 칸 (안내 화살표가 가리킬 곳). 없으면 -1.
-func _cheapest_build_plot() -> int:
+func _tutorial_text() -> String:
+	var t := _cheapest_plot("build")
+	match tut_step:
+		0: return "화면을 누른 채 끌면\n그 방향으로 왕이 움직입니다"
+		1: return "노란 화살표를 따라 적에게 가세요\n가까이 가면 왕이 알아서 벱니다"
+		2: return "적이 떨어뜨린 코인을 주우세요" + ("\n%d / %d" % [mini(coins, int(plots[t].left)), int(plots[t].left)] if t != -1 else "")
+		3: return "화살표가 가리키는 칸 위에 서 있으세요\n코인을 내고 탑을 짓습니다"
+		4: return "탑은 혼자서 적을 쏩니다\n코인을 모아 탑을 더 지으세요  %d / %d" % [towers.size(), TUT_TOWERS]
+		5: return "초록 화살표가 뜬 탑에 붙어 서 있으면\n코인을 내고 탑이 더 세집니다"
+	return "코인이 모이는 대로 계속 짓고 올리세요\n시간이 끝날 때까지 회관을 지키면 이깁니다"
+
+
+## 종류가 kind인 가장 싼 칸 (안내 화살표가 가리킬 곳). 없으면 -1.
+func _cheapest_plot(kind: String) -> int:
 	var best := -1
 	for i in plots.size():
-		if plots[i].kind == "build" and (best == -1 or int(plots[i].left) < int(plots[best].left)):
+		if plots[i].kind == kind and (best == -1 or int(plots[i].left) < int(plots[best].left)):
 			best = i
 	return best
 
@@ -1100,7 +1139,6 @@ func _update_tutorial(delta: float) -> void:
 		return
 	tut_timer += delta
 	var next := false
-	var target := _cheapest_build_plot()
 	if tut_step == 0:
 		# 손가락 흉내: 화면 아래쪽에서 좌우로 오간다
 		var vp := get_viewport().get_visible_rect().size
@@ -1108,24 +1146,31 @@ func _update_tutorial(delta: float) -> void:
 		tut_finger.position = Vector2(vp.x * 0.5 + sin(tut_timer * 2.5) * 110.0, vp.y * 0.60) - tut_finger.size * 0.5
 		next = king.position.distance_to(tut_start) > 3.0
 	elif tut_step == 1:
-		next = not towers.is_empty() or (target != -1 and coins >= int(plots[target].left))
+		next = kills > 0
 	elif tut_step == 2:
-		tut_arrow.visible = target != -1 and towers.is_empty()
-		if tut_arrow.visible:
-			_place_pickup_arrow(tut_arrow, plots[target].pos, tut_timer)
+		var t := _cheapest_plot("build")
+		next = not towers.is_empty() or t == -1 or coins >= int(plots[t].left)
+	elif tut_step == 3:
 		next = not towers.is_empty()
+	elif tut_step == 4:
+		next = towers.size() >= TUT_TOWERS or _cheapest_plot("build") == -1
+	elif tut_step == 5:
+		next = towers.any(func(t): return int(t.level) > 1) or tut_timer > 12.0
 	else:
-		next = tut_timer > 7.0
-	if not next:
-		return
-	tut_finger.visible = false
-	tut_arrow.visible = false
-	tut_timer = 0.0
-	tut_step += 1
-	if tut_step > 3:
-		_end_tutorial()
-	else:
-		_set_tutorial_text()
+		tut_label.visible = tut_timer < 8.0
+	if next:
+		tut_finger.visible = false
+		tut_timer = 0.0
+		tut_step += 1
+	tut_target = _tutorial_target()
+	tut_arrow.visible = tut_target != Vector3.INF
+	if tut_arrow.visible:
+		_place_pickup_arrow(tut_arrow, tut_target, tut_timer)
+		if tut_label.visible and tut_label.get_global_rect().grow(30.0).has_point(tut_arrow.position):
+			tut_arrow.position.y = tut_label.get_global_rect().position.y - 36.0   # 글상자를 가리지 않게 바로 위로
+	var text := _tutorial_text()
+	if tut_label.text != text:
+		tut_label.text = text
 
 
 func _end_tutorial() -> void:

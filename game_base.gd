@@ -194,6 +194,7 @@ const PLOT_PAY_ACCEL := 3.0        # 서 있는 1초마다 속도가 300%씩 더
 const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 시작된다 (지나가다 코인이 새지 않게)
 const PLOT_REARM_DELAY := 1.0       # 방금 산 자리에 새로 생긴 칸(강화·전체 칸): 안 나가고 이만큼 더 서 있으면 이어서 결제한다 (v0.13.6, 단비님). 바로 떠나면 코인이 안 나간다
 const PLOT_REARM_KINDS := ["upgrade", "star", "rate"]   # 갈래(고르는 칸)와 증원(한 번에 하나씩 부르는 칸)은 나갔다 와야 한다
+const TUT_TOWERS := 3               # 첫 판 안내: 탑을 이만큼 지을 때까지 "더 지으세요"를 보여 준다 (v0.13.8)
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
 const TOWER_STONE := [Color(0.96, 0.90, 0.82), Color(1.0, 1.0, 1.0), Color(1.0, 0.92, 0.66)]   # 탑의 돌("stone*" 재질) 색에 곱하는 단계별 색 (나무빛, 돌, 금빛)
 const TOWER_BLOCK_SCALE := 1.75    # v0.88 블록 탑 모형(폭 약 1.25m) 배수
@@ -773,7 +774,9 @@ var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자
 var refund_armed := false       # 보석 되돌리기: 한 번 누르면 확인 상태, 한 번 더 누르면 실행
 
 # 첫 판 안내 (1-1을 아직 못 깬 사람에게만). 단계: 0 움직이기 -> 1 코인 줍기 -> 2 칸에 서기 -> 3 강화 안내 -> 끝(-1)
-var tut_step := -1
+var tut_step := -1                # 첫 판 안내 단계 0~6 (-1 = 안내 없음)
+var tut_target := Vector3.INF      # 안내 화살표가 가리키는 자리
+var tut_buying := false            # 안내: 지금 칸에 코인을 내는 중 (화살표가 칸과 코인 사이를 오락가락하지 않게)
 var tut_timer := 0.0
 var tut_start := Vector3.ZERO      # 안내를 시작할 때 왕이 있던 자리 (움직였는지 보려고)
 var tut_label: Label

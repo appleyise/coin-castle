@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.13.7 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 121              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.13.8 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 122              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -1047,6 +1047,16 @@ func _process(delta: float) -> void:
 			_draw_flashes(delta)
 		return
 	var perf_t0 := Time.get_ticks_usec()   # --perf: 이 프레임 게임 코드 시작 시각
+	if tut_step == 0 and not test_bot:   # v0.13.8 첫 판: 왕을 움직여 볼 때까지 시간도 적도 멈춰 있는다
+		if notice_timer > 0.0:
+			notice_timer -= delta
+			if notice_timer <= 0.0:
+				lbl_center.visible = false
+		_move_king(delta)
+		_update_camera(delta)
+		_update_hud()
+		_update_tutorial(delta)
+		return
 	elapsed += delta
 	if test_shot_at >= 0.0 and elapsed >= test_shot_at:
 		test_shot_at = -1.0
