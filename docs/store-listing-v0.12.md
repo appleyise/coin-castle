@@ -47,11 +47,11 @@
 - 인터넷 없이도 플레이 가능
 - 광고 없음, 결제 없음
 
-**출시 노트 (비공개 테스트 v0.12.4, 500자):**
+**출시 노트 (비공개 테스트 v0.13.3, 500자):**
 비공개 테스트에 참여해 주셔서 고맙습니다!
-- 증원 칸: 밀릴 때 코인을 내고 병사를 불러요
-- 공격력·공격 속도 칸 값이 완만하게 올라요
-- 둥근 왕관 금화와 새 아이콘
+- 보통 판의 적이 조금 느려졌어요
+- 증원 칸: 밀릴 때 코인 30부터 병사들을 20초 동안 불러요
+- 포기해도 버틴 만큼 보석을 받아요
 - 업적 12개, 끝없는 판 카드 고르기
 판이 끝나면 결과가 자동으로 개발자에게 전달돼요(닉네임·판 결과만). 불편한 점이나 너무 쉽거나 어려운 판이 있으면 알려 주세요.
 
@@ -93,11 +93,11 @@ Spend gems on sharper swings, faster feet, knights, a sturdier town hall, faster
 - Plays offline
 - No ads, no in-app purchases
 
-**Release notes (closed test v0.12.4):**
+**Release notes (closed test v0.13.3):**
 Thanks for joining the closed test!
-- Reinforcements: pay coins to call soldiers when you're overrun
-- Attack and attack-speed plots now get pricier more gently
-- New round crown coins and app icon
+- Enemies are slightly slower on normal stages
+- Reinforcements: call soldiers for 20 seconds, starting at 30 coins
+- Give up any time and keep the gems you earned
 - 12 achievements and card picks in endless mode
 Your nickname and match results are sent to the developer after each game. Tell us if a stage feels too easy or too hard!
 
