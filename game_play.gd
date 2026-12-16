@@ -1125,7 +1125,8 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,
 		"stand": 0.0,   # 왕이 이 칸에 연속으로 서 있은 시간(초)
 		"acc": 0.0,     # 아직 코인 1개가 못 된 소수점 누적분
-		"armed": kind == "build",   # 강화·전체 칸은 한 번 칸 밖으로 나갔다 와야 결제가 시작된다
+		"armed": kind == "build",   # 강화·전체 칸은 칸 밖으로 나갔다 오거나, 그대로 PLOT_REARM_DELAY초 더 서 있어야 결제가 시작된다 (v0.13.6)
+		"rearm": 0.0,   # armed가 아닌 칸 위에 서 있은 시간(초)
 		"kind": kind, "type": type, "tower": tower,
 	})
 
@@ -1213,9 +1214,13 @@ func _update_plots(delta: float) -> void:
 		var on_plot: bool = absf(king.position.x - p.pos.x) < PLOT_DRAW_SIZE * 0.5 and absf(king.position.z - p.pos.z) < PLOT_DRAW_SIZE * 0.5
 		if not on_plot:
 			p.armed = true
+			p.rearm = 0.0
 			p.stand = 0.0
 			p.acc = 0.0
 			continue
+		if not p.armed and PLOT_REARM_KINDS.has(p.kind):
+			p.rearm += delta
+			p.armed = p.rearm >= PLOT_REARM_DELAY
 		if not p.armed or coins <= 0:
 			continue
 		# 오래 서 있을수록 초당 빠져나가는 코인 수가 늘어난다
