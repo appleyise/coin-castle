@@ -206,10 +206,10 @@ void fragment() {
 
 
 ## 오른쪽 위 작은 지도 (v0.15.0, 단비님: 갈림길이 몇 개였는지, 내가 어디 있는지 모르겠다). 길·회관·탑·적·왕을 점으로 그린다.
-## 첫 판(안내가 나오는 1-1)에는 없다. 누르는 입력은 그대로 조이스틱으로 간다
+## 1-1을 처음 할 때(안내가 나오는 판)만 없다 (v0.22.1: 깬 뒤의 1-1·어려움·끝없음에는 보인다). 누르는 입력은 그대로 조이스틱으로 간다
 func _build_minimap() -> void:
 	minimap = null
-	if current_stage == 0:
+	if current_stage == 0 and cleared == 0 and not hard and not endless:
 		return
 	var span := Vector2(bounds_max.x - bounds_min.x, bounds_max.z - bounds_min.z)
 	var pad := 8.0
