@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.16.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 127              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.17.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 128              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -45,6 +45,7 @@ func _ready() -> void:
 			# v0.99: --shot으로 찍을 땐 홈 화면이 가려지지 않게 닉네임 창을 띄우지 않는다 (창을 찍으려면 --nick)
 			if nickname == "" and (test_shot_path == "" or "--nick" in OS.get_cmdline_user_args()):
 				_show_nickname_dialog(true)   # v0.97: 처음 켤 때 닉네임
+			_check_update()
 			_flush_log_queue(Callable())   # 지난번에 못 보낸 판 기록
 		_keep_materials_soon()   # v0.80: 월드를 바꿔 장면을 다시 읽어도 셰이더를 다시 번역하지 않게
 		_warm_in_menu()   # v0.81: 홈에 있는 동안 판에 쓸 것을 조금씩 미리 그린다
@@ -675,6 +676,8 @@ func _parse_test_args() -> void:
 			test_quit = true
 		elif arg.begins_with("--upgrades="):
 			test_upgrades = int(arg.substr(11))
+		elif arg.begins_with("--fakeupdate="):   # 새 버전 안내 창 보기 (v0.17.0)
+			update_code = int(arg.substr(13))
 		elif arg.begins_with("--page="):
 			menu_page = arg.substr(7)
 		elif arg.begins_with("--giveupat="):
@@ -727,6 +730,46 @@ func _parse_test_args() -> void:
 		test_mode = true
 		current_stage = clampi(start, 0, Data.STAGES.size() - 1)
 		show_menu = false
+
+
+## 플레이 스토어에 새 버전이 나왔는지 물어본다 (v0.17.0, 준기님). 켤 때 한 번, 플레이에서 받은 앱(AAB, 기능 표시 "play")에서만.
+## 구글이 승인해서 이 폰이 실제로 받을 수 있는 버전만 알려 준다. 답이 오면 홈 화면에 안내 창을 띄운다 (_show_update)
+func _check_update() -> void:
+	if not update_asked:
+		update_asked = true
+		_ask_update()
+	if update_checker == null:
+		return
+	for i in 20:   # 최대 10초 기다린다. 그사이 판을 시작하면 다음에 홈에 올 때 이어서 본다
+		await get_tree().create_timer(0.5).timeout
+		var got: Variant = update_checker.call("result") if update_checker != null else 0
+		if got != null and int(got) < 0:
+			continue
+		update_checker = null
+		if got != null and int(got) > VERSION_CODE:
+			update_code = int(got)
+		break
+	if _should_show_update() and menu_page == "stages" and not menu_popup and nickname != "":
+		_show_menu_page("stages", menu_world)   # 홈을 보고 있으면 바로, 아니면 다음에 홈에 올 때
+
+
+## 자바 쪽에 확인을 시킨다. 부르는 동안만 표시 파일을 두어, 혹시 여기서 게임이 꺼지면 이 버전에서는 다시 부르지 않는다
+func _ask_update() -> void:
+	if not OS.has_feature("play") or not Engine.has_singleton("AndroidRuntime"):
+		return
+	if FileAccess.file_exists(UPDATE_FLAG_PATH) and FileAccess.get_file_as_string(UPDATE_FLAG_PATH) == str(VERSION_CODE):
+		return
+	var flag := FileAccess.open(UPDATE_FLAG_PATH, FileAccess.WRITE)
+	if flag == null:
+		return
+	flag.store_string(str(VERSION_CODE))
+	flag.close()
+	var checker: Object = JavaClassWrapper.wrap("com.amesroom.coincastle.UpdateCheck")
+	if checker != null:
+		checker.call("start", Engine.get_singleton("AndroidRuntime").call("getActivity"))
+		checker.call("result")
+		update_checker = checker
+	DirAccess.remove_absolute(UPDATE_FLAG_PATH)
 
 
 ## 화면을 그림 파일로 저장하고 종료한다 (창을 띄워서 실행해야 한다. --headless에서는 그림이 없다)

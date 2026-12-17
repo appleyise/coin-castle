@@ -395,11 +395,19 @@ func _star_icons(n: int, size: int) -> String:
 ## 홈 화면. menu_page에 따라 스테이지 고르기 쪽이나 강화 쪽을 그린다.
 ## 쪽을 바꿀 때는 장면을 다시 읽지 않고 이 화면만 지우고 다시 그린다 (_show_menu_page).
 func _build_menu() -> void:
+	menu_popup = false
+	if menu_page == "stages" and _should_show_update():
+		menu_popup = true
+		_make_overlay(Color(0, 0, 0, 0.5))
+		_show_update(_show_menu_page.bind("stages", menu_world))
+		return
 	if menu_page == "stages" and _should_show_news():
+		menu_popup = true
 		_make_overlay(Color(0, 0, 0, 0.5))
 		_show_news(news_seen, _show_menu_page.bind("stages", menu_world))
 		return
 	if menu_page == "stages" and _should_tip_upgrade():
+		menu_popup = true
 		_make_overlay(Color(0, 0, 0, 0))
 		_show_upgrade_tip(_show_menu_page.bind("stages", menu_world))
 		return
@@ -868,6 +876,25 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	# 이번 판의 강화 단계: 준기님이 결과 화면을 찍어 보내면 어떤 강화로 했는지 알 수 있게 (작게)
 	col.add_child(_gap(4))
 	col.add_child(_centered_rich(_upgrade_summary(), 22, Color(0.86, 0.78, 0.66)))
+
+
+## 새 버전 안내 (v0.17.0, 준기님): 켤 때마다 한 번. 억지로 막지 않는다 ("나중에"를 누르면 그대로 한다)
+func _should_show_update() -> bool:
+	return update_code > 0 and not update_later and not test_bot
+
+
+func _show_update(next: Callable) -> void:
+	menu_layer.queue_free()
+	var col := _make_card(_make_overlay(Color(0, 0, 0, 0.5)), 600)
+	col.add_child(_centered_label("새 버전이 나왔어요!", 48, Color(1.0, 0.86, 0.25)))
+	col.add_child(_centered_label("플레이 스토어에서 업데이트해 주세요.\n진행 기록은 그대로 남아요", 30, Color(1, 1, 1)))
+	col.add_child(_gap(8))
+	var go := _make_button("업데이트하러 가기", func() -> void: OS.shell_open(STORE_URL), false)
+	_style_button(go, true)
+	col.add_child(go)
+	col.add_child(_make_button("나중에", func() -> void:
+		update_later = true
+		next.call(), false))
 
 
 ## 새 소식 (v0.16.0, 준기님): 업데이트한 뒤 홈에 처음 오면 안 본 소식을 한 번 보여 준다. 처음 까는 사람에게는 안 보인다. 설정에서 다시 볼 수 있다

@@ -50,6 +50,10 @@ static var show_menu := true    # true면 홈 화면을 띄운다
 static var menu_world := 0      # 홈 화면에서 보고 있는 월드 (0부터)
 static var menu_page := "stages"   # 홈 화면 안의 쪽: "stages" = 스테이지 고르기, "upgrades" = 강화, "settings" = 설정 (v0.44)
 static var menu_pick := -1       # 홈 화면에서 고른 스테이지 (-1 = 이 월드에서 다음에 할 판을 저절로 고른다, v0.50)
+static var update_code := 0      # v0.17.0: 플레이 스토어에 나온 새 버전의 versionCode (0 = 없음·모름). 게임을 켤 때 한 번 물어본다. 테스트: --fakeupdate
+static var update_asked := false
+static var update_checker: Object = null   # 답을 기다리는 동안의 자바 쪽 (장면을 다시 읽어도 이어서 기다린다)
+static var update_later := false # "나중에"를 눌렀다 (이번에 켜 둔 동안만)
 static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른 횟수. 5번 누르면 "전부 열기"가 나타난다 (데모에서는 숨겨 둔다)
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
@@ -253,6 +257,8 @@ const PLAY_LOG_PATH := "user://playlog.txt"   # 판 기록 (v0.96, 폰 안에만
 const PLAY_LOG_MAX := 400                    # 이보다 많으면 오래된 줄부터 지운다
 # v0.97 판 기록 구글 시트 전송: 구글 시트에 붙인 Apps Script 웹 앱 주소(…/exec). 비어 있으면 보내지 않는다 (받는 쪽 코드: tools/sheet_log.gs)
 const LOG_URL := "https://script.google.com/macros/s/AKfycbxc3nupZUmmDs5YVLunJwN41rZ5QBvjxKvfluNgwR2un2M4_EpbD9-u5g8iJw73MWUw/exec"   # 2026-12-14 준기님 배포 (amesroom 쪽 시트, 버전 1)
+const STORE_URL := "market://details?id=com.amesroom.coincastle"
+const UPDATE_FLAG_PATH := "user://update_check.flag"   # 새 버전 확인 중에 게임이 꺼졌으면 남는다 → 그 버전에서는 다시 묻지 않는다
 const PRIVACY_URL := "https://flash-fight-130.notion.site/Coin-Castle-Privacy-Policy-434dd3eea54b81498685f9677b29c0b9"   # v0.13.4: 설정 화면 "개인정보처리방침". 플레이 스토어가 앱 안에도 링크를 두라고 한다
 const LOG_QUEUE_PATH := "user://log_queue.json"   # 아직 못 보낸 판 기록 (인터넷이 없을 때 쌓아 둔다)
 const LOG_QUEUE_MAX := 300
@@ -603,6 +609,7 @@ var cleared := 0               # 앞에서부터 깬 스테이지 수 (다음 �
 var gems := 0                  # 영구 재화
 var test_unlock := false        # v0.9.3: 테스트용 "전부 열기"를 눌렀다 → 어려움 판·단계를 별 없이 연다 ([settings] test_unlock, 옛 파일엔 없음 = false)
 var upgrade_tip := false       # v0.14.0: "왕을 강화해 보세요" 창을 이미 보여 줬다 ([settings] upgrade_tip)
+var menu_popup := false        # 홈에 창(새 소식·강화 안내·업데이트)이 떠 있다
 var news_seen := 0             # v0.16.0: 마지막으로 새 소식을 본 VERSION_CODE ([settings] news_seen, 옛 저장에는 없다 = 0 = 전부 보여 줌)
 var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
 var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 받은 별 (0~3)

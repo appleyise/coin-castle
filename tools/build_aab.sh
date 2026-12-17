@@ -46,6 +46,14 @@ if [ ! -f android/build/build.gradle ]; then
   echo "Gradle 템플릿 설치: android/build"
 fi
 
+# v0.17.0: 새 버전이 나왔는지 구글 플레이에 물어보는 코드(tools/android/UpdateCheck.java)와 그 라이브러리를 넣는다
+J=android/build/src/main/java/com/amesroom/coincastle
+mkdir -p "$J"
+cp tools/android/UpdateCheck.java "$J/"
+DEP='    implementation "com.google.android.play:app-update:2.1.0"'
+grep -qF 'com.google.android.play:app-update' android/build/build.gradle \
+  || sed -i "0,/^dependencies {/s||dependencies {\n$DEP|" android/build/build.gradle
+
 mkdir -p build
 rm -f build/coin-castle.aab
 "$G" --headless --path . --export-release "Android AAB" build/coin-castle.aab 2>&1 \
