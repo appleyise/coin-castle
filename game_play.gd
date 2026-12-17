@@ -461,8 +461,7 @@ func _kill_enemy(idx: int, hit_from: Vector3) -> void:
 		_drop_pickup(p, kind)
 		if endless:
 			_offer_perks()   # v0.10.0: 보스마다 카드 3장 중 하나
-	for k in coin_count:
-		_drop_coin(p)
+	_drop_coins(p, coin_count)
 	var away := Vector3(p.x - hit_from.x, 0.0, p.z - hit_from.z)
 	if away.length() > 0.05:
 		away = away.normalized()
@@ -518,43 +517,71 @@ func _priority_in_range(from: Vector3, max_range: float, what: String) -> int:
 
 # ───────────── 코인 ─────────────
 func _drop_coin(pos: Vector3) -> void:
-	if coin_list.size() >= MAX_COINS_ON_GROUND:
-		_absorb_oldest_coin()
-	coin_serial += 1
-	coin_list.append({
-		"pos": Vector3(pos.x, 0.5, pos.z),
-		"vel": Vector3(randf_range(-2.6, 2.6), randf_range(5.0, 7.5), randf_range(-2.6, 2.6)),
-		"landed": false,
-		"age": 0.0,
-		"basis": Basis(Vector3.UP, coin_serial * 1.7),   # 코인마다 다른 각도에서 돌기 시작한다
-		"jit": Vector3(cos(coin_serial * 2.4), 0.0, sin(coin_serial * 2.4)) * 0.13,   # 무더기 안에서 살짝 어긋나게 (난수를 쓰지 않는다)
-		"tier": 0,
-		"value": 1,
-	})
+	_drop_coins(pos, 1)
 
 
-## 바닥 코인이 MAX_COINS_ON_GROUND개로 꽉 차면 가장 오래된 코인을 없애되, 그 값은 가장 가까운 코인에 더한다.
-## 값이 단계 기준을 넘으면 그 코인이 큰 코인으로 바뀐다. 보통·어려움 판에서는 코인 값이 절대 안 사라진다.
+## 한자리에 코인 n개를 떨어뜨린다. v0.18.1: 넘치는 코인을 한 개씩이 아니라 한꺼번에 정리한다. 끝없는 판 후반에는 적 하나가
+## 수백 개를 떨어뜨려서, 한 개마다 500개를 훑는 것이 게임 계산의 대부분이었다 (단비님: 폰이 겁나 뜨거움)
+func _drop_coins(pos: Vector3, n: int) -> void:
+	var count := mini(n, MAX_COINS_ON_GROUND)
+	var over := coin_list.size() + count - MAX_COINS_ON_GROUND
+	var extra := n - count   # 개수로는 못 떨어뜨린 값
+	if over > 0:
+		extra += _absorb_oldest_coins(over)
+	if endless:
+		extra = 0   # 끝없는 판은 넘친 값을 버린다 (_absorb_oldest_coins 설명)
+	for k in count:
+		coin_serial += 1
+		var value := 1 + extra / count + (1 if k < extra % count else 0)
+		coin_list.append({
+			"pos": Vector3(pos.x, 0.5, pos.z),
+			"vel": Vector3(randf_range(-2.6, 2.6), randf_range(5.0, 7.5), randf_range(-2.6, 2.6)),
+			"landed": false,
+			"age": 0.0,
+			"basis": Basis(Vector3.UP, coin_serial * 1.7),   # 코인마다 다른 각도에서 돌기 시작한다
+			"jit": Vector3(cos(coin_serial * 2.4), 0.0, sin(coin_serial * 2.4)) * 0.13,   # 무더기 안에서 살짝 어긋나게 (난수를 쓰지 않는다)
+			"tier": _coin_tier(value),
+			"value": value,
+		})
+
+
+## 바닥 코인이 MAX_COINS_ON_GROUND개로 꽉 차면 가장 오래된 코인 over개를 없애되, 그 값은 가장 가까운 남은 코인에 더한다.
+## 값이 단계 기준을 넘으면 그 코인이 큰 코인으로 바뀐다. 남은 코인이 없으면 값을 돌려준다(새로 떨어지는 코인에 나눠 담는다).
+## 보통·어려움 판에서는 코인 값이 절대 안 사라진다.
 ## v0.18.0 (단비님 "시간 지나면 사라지는 게 맞죠?"): 전에는 8m 안에 "이미 떨어진" 코인이 없으면 값이 그냥 사라졌다.
 ## 적이 몰리면 500개가 전부 공중에 떠 있어서, 3-5 봇 판에서 코인 5만 개 중 3만 6천 개가 없어졌다. 이제 공중의 코인에도 더한다.
 ## 끝없는 판만 예전대로 사라진다: 후반에 수백만 개가 떨어져서, 다 남기면 코인이 30만 개 쌓이고 끝나지 않는다 (봇 2-2 확인)
-func _absorb_oldest_coin() -> void:
-	var old: Dictionary = coin_list.pop_front()
-	var best: Dictionary = coin_list[0]
-	var best_d := INF
-	for c in coin_list:
-		if endless and not c.landed:
+func _absorb_oldest_coins(over: int) -> int:
+	var groups := {}   # 없앨 코인을 COIN_MERGE_CELL 칸끼리 묶는다: 칸 -> [첫 코인 자리, 값 합, 떨어진 코인 자리들]
+	for i in over:
+		var old: Dictionary = coin_list[i]
+		var key := floori(old.pos.x / COIN_MERGE_CELL) * 4096 + floori(old.pos.z / COIN_MERGE_CELL)
+		if not groups.has(key):
+			groups[key] = [old.pos, 0, []]
+		groups[key][1] += int(old.value)
+		if old.landed:
+			groups[key][2].append(old.pos)
+	coin_list = coin_list.slice(over)
+	var homes: Array = coin_list.filter(func(c): return c.landed) if endless else coin_list
+	var left := 0
+	for key in groups:
+		var g: Array = groups[key]
+		var best: Variant = null
+		var best_d := COIN_ABSORB_RANGE * COIN_ABSORB_RANGE if endless else INF
+		for c in homes:
+			var d: float = g[0].distance_squared_to(c.pos)
+			if d < best_d:
+				best_d = d
+				best = c
+		if best == null:
+			left += int(g[1])
 			continue
-		var d: float = old.pos.distance_squared_to(c.pos)
-		if d < best_d:
-			best_d = d
-			best = c
-	if endless and best_d >= COIN_ABSORB_RANGE * COIN_ABSORB_RANGE:
-		return
-	if old.landed and best_d < COIN_ABSORB_RANGE * COIN_ABSORB_RANGE:
-		_fly_merge(old.pos, best.pos)
-	best.value += old.value
-	best.tier = _coin_tier(best.value)
+		if best_d < COIN_ABSORB_RANGE * COIN_ABSORB_RANGE:
+			for at in g[2]:
+				_fly_merge(at, best.pos)
+		best.value += g[1]
+		best.tier = _coin_tier(best.value)
+	return left
 
 
 ## 코인 값 -> COIN_TIERS 번호 (값이 그 단계의 value 이상인 가장 큰 단계)

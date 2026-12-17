@@ -164,7 +164,7 @@ const KING_START_OFFSET := Vector3(-4, 0, 3.5)   # 왕 시작 자리 = 길 끝�
 const COIN_PULL_SPEED := 10.0      # 끌려오는 코인의 처음 빠르기(m/s). 왕이 더 빠르면 왕 속도 x1.6 (v0.94)
 const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 끌려온다 (직접 걸어가서 먹는다). 강화 전 값, 실제로는 coin_pull_range
 const COIN_PICKUP_RANGE := 0.8
-const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인의 값을 옆 코인에 더한다 (_absorb_oldest_coin)
+const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인의 값을 옆 코인에 더한다 (_absorb_oldest_coins)
 
 # 보스가 떨구는 아이템 (셋 중 하나가 랜덤으로 나온다. v0.95 자석 추가)
 const PICKUP_RANGE := 1.3          # 아이템을 줍는 거리
