@@ -405,7 +405,7 @@ const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
 const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게
 const PLOT_INNER_TINT := 0.15         # 칸 안쪽에 섞는 칸 종류 색
-const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown", "trophy", "rain"]   # 코드로 그리는 아이콘 (_draw_icon)
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown", "trophy", "rain", "dragon"]   # 코드로 그리는 아이콘 (_draw_icon)
 # 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
 const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
 const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
@@ -445,6 +445,17 @@ const RAIN_FALL := 0.32           # 화살이 하늘에서 땅까지 떨어지�
 const RAIN_STICK := 0.35          # 땅에 꽂혀 있는 시간(초)
 const RAIN_FROM := Vector3(-3.5, 15.0, -2.5)   # 떨어질 자리에서 이만큼 떨어진 하늘에서 온다
 const RAIN_ARROW := 1.35          # 화살 모형(길이 1.9m) 크기
+const DRAGON_HEIGHT := 5.0        # 드래곤이 나는 높이(m) (v0.20.0)
+const DRAGON_SCALE := 0.85
+const DRAGON_SIDE := 3.2          # 왕을 가리지 않게 맵 가운데 쪽으로 이만큼 비껴 난다
+const DRAGON_FAST := 36.0         # 왕에게서 먼 곳을 나는 속도(m/초)
+const DRAGON_SLOW := 12.0         # 왕 둘레 DRAGON_NEAR m 안에서 나는 속도. 화면에 보이는 동안은 천천히
+const DRAGON_NEAR := 16.0
+const DRAGON_REACH := 5.0         # 불이 드래곤보다 이만큼 앞(아래쪽)에 떨어진다
+const DRAGON_HINT := 8.0          # 칸이 열린 뒤 화살표로 가리키는 시간(초)
+const FLAME_SLOTS := 420          # 동시에 보이는 길 불꽃 수의 한도
+const FLAME_GAP := 1.5            # 길에 불꽃이 서는 간격(m)
+const BREATH_PUFFS := 26          # 드래곤 입에서 땅까지 이어지는 불덩이 수
 const DEATH_SECONDS := 0.17        # 쓰러진 적이 튕겨 오르며 사라지는 시간
 const FLASH_SECONDS := 0.18        # 섬광이 커지며 사라지는 시간
 const FX_NONE := Color(0, 0, 0, 0) # 적 한 마리의 표시 상태 (셰이더로 넘어간다): 평소
@@ -658,6 +669,15 @@ var rains: Array = []          # 내리는 중인 화살비 {center, wave, t}
 var rain_falls: Array = []     # 떨어지는 화살 {to, t}  t = 떨어지기 시작한 뒤 지난 초 (음수 = 아직)
 var rain_mm: MultiMesh
 var rain_rng := RandomNumberGenerator.new()   # 화살 자리만 정한다 (판의 난수를 안 건드리게)
+var dragon_bought := 0         # 드래곤 칸을 산 횟수 (v0.20.0)
+var dragon_open := false       # 드래곤 칸이 열렸는가 (코인을 Data.DRAGON.open개 모으면)
+var dragon_at := Vector3.INF      # 열린 드래곤 칸의 자리
+var dragon_open_t := 0.0       # 열린 때(초)
+var dragon_arrow: Polygon2D = null
+var dragons: Array = []        # 나는 중이거나 불이 남은 드래곤 {node, wings, x, z, t, left, tick, hit}
+var dragon_flames: Array = []  # 길에 불꽃이 설 자리 [자리, 크기, 박자]
+var flame_mm: MultiMesh
+var breath_mm: MultiMesh
 var houses_built := 0          # 이번 판에 지은 집 수
 var nickname := ""             # v0.97: 판 기록에 같이 보내는 이름 (처음 켤 때 정하고 설정에서 바꾼다)
 var device_id := ""            # v0.97: 기기마다 처음 한 번 만드는 무작위 ID (누가 누군지 가르는 용도, 개인정보 아님)
@@ -1014,6 +1034,7 @@ func _fmt_amount(v: float) -> String:
 @abstract func _give_up_gems() -> int
 @abstract func _rate_pos(s: Dictionary) -> Vector3
 @abstract func _rain_pos(s: Dictionary) -> Vector3
+@abstract func _dragon_pos(s: Dictionary) -> Vector3
 @abstract func _house_spots(s: Dictionary) -> Array
 @abstract func _start_stage(index: int) -> void
 @abstract func _go_menu() -> void

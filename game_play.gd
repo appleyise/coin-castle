@@ -43,8 +43,10 @@ func _bot_goal() -> Vector3:
 			continue   # armed가 false = 방금 지은 탑 위에 서 있어서 아직 결제가 안 되는 강화 칸
 		if p.kind == "house" and (coins < int(p.left) + 150 or hall_hp < hall_max * 0.8):
 			continue   # 봇은 코인이 남아돌고 회관이 멀쩡할 때만 집을 짓는다
-		if p.kind == "rain" and not _bot_hall_in_danger():
+		if p.kind in ["rain", "dragon"] and not _bot_hall_in_danger():
 			continue   # 봇은 회관이 깎였거나 회관 둘레에 적이 몰렸을 때만 화살비를 부른다 (v0.12.0)
+		if p.kind == "dragon":
+			return p.pos   # 위험할 때 살 수 있으면 다른 칸보다 먼저 (v0.20.0)
 		if p.kind == "branch" and int(p.branch) != test_branch:
 			continue   # 갈래는 --branch로 정한 쪽만
 		if best_plot == -1 or int(p.left) < int(plots[best_plot].left):
@@ -1159,6 +1161,10 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		icon_key = "rain"
 		tile_color = Color(0.45, 0.65, 1.0, 0.6)
 		text_color = Color(0.6, 0.8, 1.0)
+	elif kind == "dragon":   # v0.20.0 드래곤 칸, 주황 칸
+		icon_key = "dragon"
+		tile_color = Color(1.0, 0.45, 0.15, 0.6)
+		text_color = Color(1.0, 0.72, 0.35)
 	elif kind == "house":
 		icon_key = "house"
 		tile_color = Color(1.0, 0.80, 0.50, 0.6)
@@ -1203,6 +1209,8 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	_center_plot_row(root.get_child(3) as Sprite3D, label)
 	if kind == "rain":
 		_add_plot_name(root, "화살비", text_color)
+	if kind == "dragon":
+		_add_plot_name(root, "드래곤", text_color)
 	plots.append({
 		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,
 		"stand": 0.0,   # 왕이 이 칸에 연속으로 서 있은 시간(초)
@@ -1305,7 +1313,7 @@ func _update_plots(delta: float) -> void:
 		p.stand += delta
 		if p.stand < PLOT_PAY_DELAY:
 			continue
-		p.acc += delta * PLOT_PAY_RATE * pay_mult * (1.0 + PLOT_PAY_ACCEL * (p.stand - PLOT_PAY_DELAY))
+		p.acc += delta * PLOT_PAY_RATE * pay_mult * (float(Data.DRAGON.pay) if p.kind == "dragon" else 1.0) * (1.0 + PLOT_PAY_ACCEL * (p.stand - PLOT_PAY_DELAY))
 		var whole := int(p.acc)
 		p.acc -= float(whole)
 		var n: int = mini(whole, mini(coins, int(p.left)))
@@ -1342,6 +1350,11 @@ func _update_plots(delta: float) -> void:
 			rain_bought += 1
 			_start_rain(p.pos)
 			_make_plot(p.pos, int(p.cost) + int(Data.RAIN.cost_step), "rain", "", null)
+			continue
+		if p.kind == "dragon":
+			dragon_bought += 1
+			_start_dragon()
+			_make_plot(p.pos, int(p.cost) + int(Data.DRAGON.cost_step), "dragon", "", null)
 			continue
 		if p.kind == "rate":
 			rate_bonus += 1
@@ -2068,6 +2081,19 @@ func _house_spots(s: Dictionary) -> Array:
 func _rain_pos(s: Dictionary) -> Vector3:
 	if s.has("rain"):
 		return s.rain
+	return _side_spot(s, [])
+
+
+## 드래곤 칸 자리 (v0.20.0): 화살비 칸을 정한 다음 남는 자리. 스테이지에 "dragon"(Vector3)이 있으면 그 자리
+func _dragon_pos(s: Dictionary) -> Vector3:
+	if s.has("dragon"):
+		return s.dragon
+	var r := _rain_pos(s)
+	return _side_spot(s, [Vector2(r.x, r.z)])
+
+
+## 회관 둘레 후보 중 길·다른 칸·왕 시작 자리·회관과 안 겹치는 첫 자리. extra = 더 피할 자리(Vector2)
+func _side_spot(s: Dictionary, extra: Array) -> Vector3:
 	var pts0: Array = s.lanes[0].pts
 	var hall: Vector3 = pts0[pts0.size() - 1]
 	var lo := Vector2(1e9, 1e9)
@@ -2076,7 +2102,7 @@ func _rain_pos(s: Dictionary) -> Vector3:
 		for q in lane.pts:
 			lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.z))
 			hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.z))
-	var taken: Array = []
+	var taken: Array = extra.duplicate()
 	for def in s.plots:
 		lo.x = minf(lo.x, float(def[0]))
 		hi.x = maxf(hi.x, float(def[0]))
@@ -2193,6 +2219,157 @@ func _land_rain_wave(center: Vector3) -> void:
 			_spawn_flash(e.pos + Vector3(0, 0.4, 0), 1.4, Color(1.0, 0.95, 0.7, 0.7), false)
 		_apply_damage(i, maxi(1, ceili(float(e.max_hp) * float(Data.RAIN.boss_share if e.boss else Data.RAIN.share))), e.pos + Vector3(0.3, 0, 0.3), 1)
 	shake = maxf(shake, 0.12)
+
+
+## v0.20.0 드래곤: 맵 위쪽 끝에서 아래쪽 끝으로 날며 불을 뿜는다. 왕 바로 옆을 지나게 왕의 x를 따라간다
+func _start_dragon() -> void:
+	if dragon_flames.is_empty():
+		_lay_dragon_flames()
+	var node := _dragon_node()
+	add_child(node)
+	var z0 := bounds_min.z - 14.0
+	node.position = Vector3(_dragon_x(), DRAGON_HEIGHT, z0)
+	dragons.append({"node": node, "x": _dragon_x(), "z": z0, "t": 0.0, "left": float(Data.DRAGON.burn), "tick": 0.0, "hit": {}})
+	_show_notice("드래곤!", 1.5)
+	snd_boom.pitch_scale = 0.5
+	_play(snd_boom)
+
+
+func _dragon_x() -> float:
+	var mid := (bounds_min.x + bounds_max.x) * 0.5
+	return king.position.x + (DRAGON_SIDE if king.position.x < mid else -DRAGON_SIDE)
+
+
+## 길을 따라 불꽃이 설 자리를 한 번만 정한다
+func _lay_dragon_flames() -> void:
+	var seen := {}   # 길이 합쳐진 구간에 두 번 세우지 않는다
+	for lane in lanes:
+		var pts: PackedVector3Array = lane.pts
+		for i in range(1, pts.size()):
+			var n := maxi(1, int(pts[i - 1].distance_to(pts[i]) / FLAME_GAP))
+			for k in n:
+				var at := pts[i - 1].lerp(pts[i], float(k) / n)
+				var cell := Vector2i(roundi(at.x), roundi(at.z))
+				if seen.has(cell):
+					continue
+				seen[cell] = true
+				at += Vector3(rain_rng.randf_range(-1.0, 1.0), 0.0, rain_rng.randf_range(-1.0, 1.0))
+				dragon_flames.append([at, rain_rng.randf_range(0.8, 1.5), rain_rng.randf() * TAU])
+
+
+func _update_dragon(delta: float) -> void:
+	if not dragon_open and coins >= int(Data.DRAGON.open):
+		dragon_open = true
+		var at := _dragon_pos(stage)
+		if at != Vector3.INF:
+			dragon_at = at
+			dragon_open_t = elapsed
+			_make_plot(at, int(Data.DRAGON.cost), "dragon", "", null)
+			_spawn_flash(at + Vector3(0, 0.3, 0), 5.0, Color(1.0, 0.55, 0.2, 0.7), true)
+			_show_notice("드래곤 칸이 열렸어요\n코인을 내면 맵 전체에 불을 뿜어요", 2.5)
+	_update_dragon_arrow()
+	if dragons.is_empty():
+		return
+	var end_z := bounds_max.z + 16.0
+	var flames := 0
+	var puffs := 0
+	for i in range(dragons.size() - 1, -1, -1):
+		var d: Dictionary = dragons[i]
+		d.t += delta
+		var flying: bool = d.node != null
+		if flying:
+			d.z += delta * (DRAGON_SLOW if absf(float(d.z) - king.position.z) < DRAGON_NEAR else DRAGON_FAST)
+			d.x = lerpf(d.x, _dragon_x(), clampf(delta * 2.5, 0.0, 1.0))
+			_pose_dragon(d)
+			puffs = _draw_breath(d, puffs)
+			shake = maxf(shake, 0.06)
+		else:
+			d.left -= delta
+		var front: float = float(d.z) + DRAGON_REACH
+		_dragon_hit(d, front, delta)
+		# 길 위의 불꽃: 드래곤이 지나간 곳만, 꺼질 때는 작아진다
+		var fade := clampf(float(d.left) / 0.8, 0.0, 1.0)
+		for f in dragon_flames:
+			var at: Vector3 = f[0]
+			if at.z > front or flames >= FLAME_SLOTS:
+				continue
+			var size: float = float(f[1]) * fade * clampf((front - at.z) / 2.5, 0.2, 1.0)
+			var lick := 1.0 + 0.28 * sin(elapsed * 13.0 + float(f[2]))
+			flame_mm.set_instance_transform(flames, Transform3D(Basis(Vector3.UP, float(f[2]) + elapsed * 2.0).scaled(Vector3(size, size * lick, size)), at))
+			flames += 1
+		if flying and float(d.z) > end_z:
+			(d.node as Node3D).queue_free()
+			d.node = null
+		elif not flying and float(d.left) <= 0.0:
+			dragons.remove_at(i)
+	if dragons.is_empty():
+		flames = 0   # 마지막 불이 꺼진 프레임: 다음부터는 여기까지 안 오므로 지금 지운다
+	flame_mm.visible_instance_count = flames
+	breath_mm.visible_instance_count = puffs
+
+
+## 드래곤 칸이 화면 밖이면 주황 화살표로 가리킨다: 열린 뒤 DRAGON_HINT초, 그리고 값을 낼 코인이 모였을 때. 한 번 사면 자리를 아니까 끝
+func _update_dragon_arrow() -> void:
+	if dragon_at == Vector3.INF or hud_layer == null:
+		return
+	var want: bool = dragon_bought == 0 and (elapsed - dragon_open_t < DRAGON_HINT or coins >= int(Data.DRAGON.cost)) and not _on_screen(dragon_at)
+	if not want:
+		if dragon_arrow != null:
+			dragon_arrow.queue_free()
+			dragon_arrow = null
+		return
+	if dragon_arrow == null:
+		dragon_arrow = _make_pickup_arrow(Color(1.0, 0.55, 0.15))
+	_place_pickup_arrow(dragon_arrow, dragon_at, elapsed)
+
+
+## 불에 맞는 적: 앞머리(front)가 지나가는 순간 한 번 크게, 그 뒤 불이 남은 동안 tick초마다 조금씩
+func _dragon_hit(d: Dictionary, front: float, delta: float) -> void:
+	d.tick += delta
+	var burn: bool = d.tick >= float(Data.DRAGON.tick)
+	if burn:
+		d.tick -= float(Data.DRAGON.tick)
+	var from: float = d.get("front", -1e9)   # 지난 프레임의 앞머리
+	d.front = front
+	for i in range(enemies.size() - 1, -1, -1):
+		var e: Dictionary = enemies[i]
+		var z: float = e.pos.z
+		if z > front:
+			continue
+		var share := 0.0
+		if z > from - 1.0 and d.node != null and not (e.boss and d.hit.has(e.node)):   # 적도 조금씩 움직이니 1m 겹쳐 본다
+			share = float(Data.DRAGON.boss_share if e.boss else Data.DRAGON.share)
+			if e.boss:
+				d.hit[e.node] = true   # 보스는 안 죽으니 한 번만 맞게 적어 둔다
+		elif burn:
+			share = float(Data.DRAGON.burn_boss if e.boss else Data.DRAGON.burn_share)
+		if share > 0.0:
+			_apply_damage(i, maxi(1, ceili(float(e.max_hp) * share)), e.pos + Vector3(0, 0, -0.5), 1)
+
+
+## 나는 모습: 날갯짓 + 조금 위아래로
+func _pose_dragon(d: Dictionary) -> void:
+	var node := d.node as Node3D
+	var beat := sin(float(d.t) * 9.0)
+	node.position = Vector3(d.x, DRAGON_HEIGHT + 0.35 * beat, d.z)
+	(node.get_child(1) as Node3D).rotation.z = 0.15 + 0.5 * beat
+	(node.get_child(2) as Node3D).rotation.z = -0.15 - 0.5 * beat
+
+
+## 입에서 땅까지 이어지는 불덩이. 입 쪽은 작고 노랗고, 땅 쪽은 크고 주황이다
+func _draw_breath(d: Dictionary, n: int) -> int:
+	var mouth := Vector3(d.x, DRAGON_HEIGHT - 0.2, float(d.z) + 3.9 * DRAGON_SCALE)
+	for k in BREATH_PUFFS:
+		if n >= breath_mm.instance_count:
+			return n
+		var u := fmod(float(d.t) * 2.2 + float(k) / BREATH_PUFFS, 1.0)
+		var a := k * 2.4
+		var spread := u * u * 2.6
+		var at := mouth.lerp(Vector3(d.x, 0.4, float(d.z) + DRAGON_REACH + 3.0), u) + Vector3(cos(a) * spread, sin(a) * spread * 0.25, sin(a) * spread * 0.5)
+		breath_mm.set_instance_transform(n, Transform3D(Basis().scaled(Vector3.ONE * lerpf(0.22, 0.75, u)), at))
+		breath_mm.set_instance_color(n, Color(1.0, lerpf(0.92, 0.36, u), lerpf(0.45, 0.06, u)))
+		n += 1
+	return n
 
 
 ## 집 한 채를 세운다. 다음 집 자리가 남았으면 그 칸을 연다.

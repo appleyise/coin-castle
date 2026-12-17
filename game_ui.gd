@@ -259,6 +259,10 @@ func _draw_minimap(k: float, pad: float) -> void:
 	var hall: Vector2 = at.call(lanes[0].pts[lanes[0].pts.size() - 1])
 	minimap.draw_rect(Rect2(hall - Vector2(8, 8), Vector2(16, 16)), Color(1, 1, 1))
 	minimap.draw_rect(Rect2(hall - Vector2(6, 6), Vector2(12, 12)), Color(0.20, 0.45, 0.95))
+	if dragon_at != Vector3.INF:   # 드래곤 칸 (v0.20.0): 주황 마름모
+		var dq: Vector2 = at.call(dragon_at)
+		for r in [[8.0, Color(0.10, 0.08, 0.05)], [5.5, Color(1.0, 0.55, 0.15)]]:
+			minimap.draw_colored_polygon(PackedVector2Array([dq + Vector2(0, -r[0]), dq + Vector2(r[0], 0), dq + Vector2(0, r[0]), dq + Vector2(-r[0], 0)]), r[1])
 	var me: Vector2 = at.call(king.position)
 	minimap.draw_circle(me, 8.5, Color(0.10, 0.08, 0.05))
 	minimap.draw_circle(me, 6.5, Color(1.0, 0.82, 0.15))

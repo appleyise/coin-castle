@@ -394,10 +394,94 @@ func _build_shared_resources() -> void:
 	var rain_mat := _vcol_mat(Color(1, 1, 1))
 	rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rain_mm = _make_multimesh(_rain_arrow_mesh(), RAIN_SLOTS, rain_mat, false, false, false)
+	var fire_mat := _vcol_mat(Color(1, 1, 1))   # 드래곤 불 (v0.20.0)
+	fire_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_mm = _make_multimesh(_flame_mesh(), FLAME_SLOTS, fire_mat, false, false, false)
+	var breath_mat := _unshaded(Color(1, 1, 1))
+	breath_mat.vertex_color_use_as_albedo = true
+	breath_mat.vertex_color_is_srgb = true
+	breath_mm = _make_multimesh(mesh_ball, BREATH_PUFFS * 2, breath_mat, false, true, false)
 
 
 ## 그리기 묶음(MultiMesh)을 만들어 장면에 넣는다. capacity = 한 번에 그릴 수 있는 최대 개수.
 ## 처음에는 0개를 그린다. 그릴 때 set_instance_transform으로 자리를 적고 visible_instance_count로 개수를 정한다.
+## 길 위 불꽃 하나 (v0.20.0): 주황 큰 불 + 노란 속불 + 곁불 둘. 아래가 원점
+func _flame_mesh() -> ArrayMesh:
+	var cone := func(r: float, h: float) -> CylinderMesh:
+		var m := CylinderMesh.new()
+		m.top_radius = 0.0
+		m.bottom_radius = r
+		m.height = h
+		m.radial_segments = 5
+		m.rings = 1
+		return m
+	return _compose([
+		[cone.call(0.50, 1.7), Vector3(0, 0.85, 0), Color(1.0, 0.42, 0.08)],
+		[cone.call(0.36, 1.0), Vector3(0.48, 0.5, 0.1), Color(1.0, 0.30, 0.06)],
+		[cone.call(0.34, 0.9), Vector3(-0.42, 0.45, -0.2), Color(1.0, 0.34, 0.06)],
+		[cone.call(0.34, 1.0), Vector3(0.0, 0.5, 0.32), Color(1.0, 0.86, 0.25)],
+	])
+
+
+## 드래곤 (v0.20.0): 코드로 만든 블록 드래곤. 앞이 +z(카메라 쪽). 자식 0 = 몸, 1·2 = 오른·왼 날개(날갯짓은 _pose_dragon)
+func _dragon_node() -> Node3D:
+	var root := Node3D.new()
+	root.scale = Vector3.ONE * DRAGON_SCALE
+	var blue := Color(0.16, 0.48, 0.92)
+	var deep := Color(0.10, 0.30, 0.68)
+	var cream := Color(1.0, 0.88, 0.58)
+	var gold := Color(1.0, 0.74, 0.16)
+	var dark := Color(0.06, 0.06, 0.10)
+	var box := func(x: float, y: float, z: float) -> BoxMesh:
+		var m := BoxMesh.new()
+		m.size = Vector3(x, y, z)
+		return m
+	var parts: Array = [
+		[box.call(1.7, 1.4, 3.0), Vector3(0, 0, 0), blue],
+		[box.call(1.3, 0.3, 2.8), Vector3(0, -0.75, 0), cream],
+		[box.call(1.0, 1.0, 1.0), Vector3(0, 0.25, 1.8), blue],      # 목
+		[box.call(1.5, 1.2, 1.4), Vector3(0, 0.6, 2.8), blue],       # 머리
+		[box.call(1.1, 0.5, 0.9), Vector3(0, 0.5, 3.8), blue],       # 윗주둥이
+		[box.call(0.95, 0.22, 0.8), Vector3(0, -0.02, 3.65), cream], # 아래턱
+		[box.call(0.16, 0.16, 0.1), Vector3(0.3, 0.66, 4.28), dark],
+		[box.call(0.16, 0.16, 0.1), Vector3(-0.3, 0.66, 4.28), dark],
+		[box.call(0.4, 0.42, 0.2), Vector3(0.48, 0.98, 3.48), Color(1, 1, 1)],
+		[box.call(0.4, 0.42, 0.2), Vector3(-0.48, 0.98, 3.48), Color(1, 1, 1)],
+		[box.call(0.2, 0.28, 0.1), Vector3(0.42, 0.96, 3.60), dark],
+		[box.call(0.2, 0.28, 0.1), Vector3(-0.42, 0.96, 3.60), dark],
+		[box.call(0.26, 0.8, 0.26), Vector3(0.5, 1.55, 2.4), gold],  # 뿔
+		[box.call(0.26, 0.8, 0.26), Vector3(-0.5, 1.55, 2.4), gold],
+		[box.call(1.1, 0.95, 1.3), Vector3(0, 0.05, -2.1), blue],    # 꼬리
+		[box.call(0.75, 0.65, 1.3), Vector3(0, 0.1, -3.3), blue],
+		[box.call(0.45, 0.4, 1.2), Vector3(0, 0.15, -4.4), blue],
+		[box.call(1.1, 0.2, 0.7), Vector3(0, 0.15, -5.2), gold],
+		[box.call(0.5, 0.6, 0.6), Vector3(0.65, -0.95, 0.9), deep],  # 발
+		[box.call(0.5, 0.6, 0.6), Vector3(-0.65, -0.95, 0.9), deep],
+		[box.call(0.5, 0.6, 0.6), Vector3(0.65, -0.95, -0.9), deep],
+		[box.call(0.5, 0.6, 0.6), Vector3(-0.65, -0.95, -0.9), deep],
+	]
+	for k in 5:   # 등 가시
+		parts.append([box.call(0.25, 0.45, 0.45), Vector3(0, 0.85 - 0.1 * maxf(0.0, k - 2.0), 1.1 - 0.95 * k), gold])
+	var mat := _vcol_mat(Color(1, 1, 1))
+	var body := MeshInstance3D.new()
+	body.mesh = _compose(parts)
+	body.material_override = mat
+	root.add_child(body)
+	for side in [1.0, -1.0]:
+		var wing := MeshInstance3D.new()
+		wing.mesh = _compose([
+			[box.call(2.4, 0.22, 0.35), Vector3(1.2 * side, 0, 0.95), deep],
+			[box.call(2.2, 0.22, 0.30), Vector3(3.4 * side, 0, 0.65), deep],
+			[box.call(2.2, 0.12, 2.1), Vector3(1.2 * side, 0, -0.2), Color(0.40, 0.72, 1.0)],
+			[box.call(1.2, 0.12, 1.6), Vector3(2.9 * side, 0, -0.1), Color(0.40, 0.72, 1.0)],
+			[box.call(0.9, 0.12, 1.0), Vector3(3.95 * side, 0, 0.1), Color(0.40, 0.72, 1.0)],
+		])
+		wing.material_override = mat
+		wing.position = Vector3(0.75 * side, 0.5, 0.2)
+		root.add_child(wing)
+	return root
+
+
 ## 화살비 화살 한 대 (v0.14.0): 갈색 대 + 흰 촉 + 파란 깃. 앞(-z)이 촉
 func _rain_arrow_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -634,7 +718,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 	blocked.append([Vector2(stage.star.x, stage.star.z), DECOR_CLEAR_PLOT])
 	blocked.append([Vector2(stage.star.x, stage.star.z + DECOR_CLEAR_PLOT_NEAR), DECOR_CLEAR_PLOT])
 	# v0.13.0 (준기님 폰: 공속 칸 위에 나무): 저절로 놓이는 공속·증원·집 칸 자리도 비운다
-	var auto_spots: Array = [_rate_pos(stage), _rain_pos(stage)]
+	var auto_spots: Array = [_rate_pos(stage), _rain_pos(stage), _dragon_pos(stage)]
 	auto_spots.append_array(_house_spots(stage))
 	for a in auto_spots:
 		blocked.append([Vector2(a.x, a.z), DECOR_CLEAR_PLOT])
