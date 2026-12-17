@@ -164,7 +164,7 @@ const KING_START_OFFSET := Vector3(-4, 0, 3.5)   # 왕 시작 자리 = 길 끝�
 const COIN_PULL_SPEED := 10.0      # 끌려오는 코인의 처음 빠르기(m/s). 왕이 더 빠르면 왕 속도 x1.6 (v0.94)
 const COIN_PULL_RANGE := 1.6       # 이 안에 들어온 코인만 왕에게 끌려온다 (직접 걸어가서 먹는다). 강화 전 값, 실제로는 coin_pull_range
 const COIN_PICKUP_RANGE := 0.8
-const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인이 사라진다
+const MAX_COINS_ON_GROUND := 500   # 넘치면 가장 오래된 코인의 값을 옆 코인에 더한다 (_absorb_oldest_coin)
 
 # 보스가 떨구는 아이템 (셋 중 하나가 랜덤으로 나온다. v0.95 자석 추가)
 const PICKUP_RANGE := 1.3          # 아이템을 줍는 거리
@@ -308,7 +308,10 @@ const COIN_TIERS := [
 ]
 const COIN_MERGE_AGE := 0.6        # 떨어진 지 이만큼 지난 코인만 합친다 (떨어지자마자 사라지면 어색하다)
 const COIN_MERGE_EVERY := 0.25    # 합칠 코인을 이 간격(초)마다 찾는다
-const COIN_ABSORB_RANGE := 8.0     # 코인이 꽉 찼을 때 가장 오래된 코인의 값을 이 거리 안 코인에 더한다(m)
+const MERGE_FX_TIME := 0.35        # 합쳐지는 코인이 큰 코인 자리로 날아가는 시간 (v0.18.0, 단비님: 코인이 시간이 지나면 사라지는 줄 알았다)
+const MERGE_FX_MAX := 120          # 한꺼번에 날아가는 개수 한도
+const GAIN_POP_EVERY := 0.25       # 큰 코인을 주우면 이 간격으로 모아 왕 위에 "+10"을 띄운다
+const COIN_ABSORB_RANGE := 8.0     # 코인이 꽉 차서 합칠 때 날아가는 모습을 보여 줄 거리(m). 더 멀면 값만 옮긴다
 # 울타리 등급: 양쪽 탑의 단계 중 낮은 쪽을 따른다 (1단계 나무 말뚝, 2단계 돌벽, 3단계 금빛 성벽).
 # model = KayKit 조각(art/kaykit/village/), thick·height = 두께·높이(m), tint = 모형 색에 곱하는 색, post = 회관 울타리 모서리 기둥 색
 # v0.66: Kenney 조각으로 바꿈 (research-kenney-swap.md). "/"가 든 이름은 res://art/ 아래 파일 경로, 아니면 KayKit 마을 모형
@@ -610,6 +613,10 @@ var gems := 0                  # 영구 재화
 var test_unlock := false        # v0.9.3: 테스트용 "전부 열기"를 눌렀다 → 어려움 판·단계를 별 없이 연다 ([settings] test_unlock, 옛 파일엔 없음 = false)
 var upgrade_tip := false       # v0.14.0: "왕을 강화해 보세요" 창을 이미 보여 줬다 ([settings] upgrade_tip)
 var menu_popup := false        # 홈에 창(새 소식·강화 안내·업데이트)이 떠 있다
+var merge_fx: Array = []       # 큰 코인으로 합쳐지며 날아가는 코인 [{from, to, t, color 단계}]
+var gain_pop := 0              # 아직 안 띄운 큰 코인 값
+var gain_pop_cd := 0.0
+var coin_tip := false          # v0.18.0: "코인은 합쳐진다" 안내를 이미 봤다 ([settings] coin_tip)
 var news_seen := 0             # v0.16.0: 마지막으로 새 소식을 본 VERSION_CODE ([settings] news_seen, 옛 저장에는 없다 = 0 = 전부 보여 줌)
 var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
 var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 받은 별 (0~3)

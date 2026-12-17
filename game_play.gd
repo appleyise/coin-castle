@@ -533,20 +533,26 @@ func _drop_coin(pos: Vector3) -> void:
 	})
 
 
-## 바닥 코인이 MAX_COINS_ON_GROUND개로 꽉 차면 가장 오래된 코인을 없애되, 그 값은 COIN_ABSORB_RANGE 안의 가장 가까운
-## 바닥 코인에 더한다 (v0.57, 그 전엔 그냥 사라졌다). 값이 단계 기준을 넘으면 그 코인이 큰 코인으로 바뀐다.
+## 바닥 코인이 MAX_COINS_ON_GROUND개로 꽉 차면 가장 오래된 코인을 없애되, 그 값은 가장 가까운 코인에 더한다.
+## 값이 단계 기준을 넘으면 그 코인이 큰 코인으로 바뀐다. 보통·어려움 판에서는 코인 값이 절대 안 사라진다.
+## v0.18.0 (단비님 "시간 지나면 사라지는 게 맞죠?"): 전에는 8m 안에 "이미 떨어진" 코인이 없으면 값이 그냥 사라졌다.
+## 적이 몰리면 500개가 전부 공중에 떠 있어서, 3-5 봇 판에서 코인 5만 개 중 3만 6천 개가 없어졌다. 이제 공중의 코인에도 더한다.
+## 끝없는 판만 예전대로 사라진다: 후반에 수백만 개가 떨어져서, 다 남기면 코인이 30만 개 쌓이고 끝나지 않는다 (봇 2-2 확인)
 func _absorb_oldest_coin() -> void:
 	var old: Dictionary = coin_list.pop_front()
-	var best: Variant = null
-	var best_d := COIN_ABSORB_RANGE * COIN_ABSORB_RANGE
+	var best: Dictionary = coin_list[0]
+	var best_d := INF
 	for c in coin_list:
-		if c.landed:
-			var d: float = old.pos.distance_squared_to(c.pos)
-			if d < best_d:
-				best_d = d
-				best = c
-	if best == null:
-		return   # 가까이에 코인이 없으면 그냥 사라진다
+		if endless and not c.landed:
+			continue
+		var d: float = old.pos.distance_squared_to(c.pos)
+		if d < best_d:
+			best_d = d
+			best = c
+	if endless and best_d >= COIN_ABSORB_RANGE * COIN_ABSORB_RANGE:
+		return
+	if old.landed and best_d < COIN_ABSORB_RANGE * COIN_ABSORB_RANGE:
+		_fly_merge(old.pos, best.pos)
 	best.value += old.value
 	best.tier = _coin_tier(best.value)
 
@@ -855,6 +861,8 @@ func _update_coins(delta: float) -> void:
 			var d := pos.distance_to(target)
 			if d < COIN_PICKUP_RANGE:
 				coin_list.remove_at(i)
+				if tier > 0:
+					gain_pop += int(c.value)
 				_gain_coins(int(c.value), true)
 				continue
 			elif d < coin_pull_range or magnet_left > 0.0 or c.get("pull", false):
@@ -906,6 +914,17 @@ func _update_coins(delta: float) -> void:
 		var at: Vector3 = (f.from as Vector3).lerp(f.to, t) + Vector3(0, sin(PI * t) * PAY_FX_ARC, 0)
 		coin_mm.set_instance_transform(drawn, Transform3D(Basis(Vector3.UP, f.spin).scaled(Vector3.ONE * PAY_FX_SIZE), at))
 		drawn += 1
+	for i in range(merge_fx.size() - 1, -1, -1):   # 합쳐지는 코인
+		var f: Dictionary = merge_fx[i]
+		f.t += delta / MERGE_FX_TIME
+		if f.t >= 1.0 or drawn >= MAX_COINS_ON_GROUND:
+			merge_fx.remove_at(i)
+			continue
+		var ft: float = f.t
+		var fp: Vector3 = (f.from as Vector3).lerp(f.to, ft * ft) + Vector3(0, 0.3 + sin(PI * ft) * 1.1, 0)
+		coin_mm.set_instance_transform(drawn, Transform3D(Basis.IDENTITY, fp))
+		drawn += 1
+	_update_gain_pop(delta)
 	coin_mm.visible_instance_count = drawn
 	pile_mm.visible_instance_count = piled
 	big_coin_mm.visible_instance_count = big
@@ -936,10 +955,16 @@ func _merge_coins() -> void:
 				idx[n + k].gone = true
 			n += COIN_MERGE_COUNT
 			var p := sum / COIN_MERGE_COUNT
-			made.append([Vector3((floori(p.x / PILE_CELL) + 0.5) * PILE_CELL, 0.25, (floori(p.z / PILE_CELL) + 0.5) * PILE_CELL), value])
+			var to := Vector3((floori(p.x / PILE_CELL) + 0.5) * PILE_CELL, 0.25, (floori(p.z / PILE_CELL) + 0.5) * PILE_CELL)
+			for k in COIN_MERGE_COUNT:
+				_fly_merge(idx[n - COIN_MERGE_COUNT + k].pos, to)
+			made.append([to, value])
 	if made.is_empty():
 		return
 	coin_list = coin_list.filter(func(c): return not c.has("gone"))
+	if not coin_tip and not test_bot and not endless and current_stage > 0 and king.position.distance_to(made[0][0]) < 10.0 and notice_timer <= 0.0:
+		coin_tip = true
+		_show_notice("코인은 사라지지 않아요!\n10개가 파란 코인 하나로 합쳐져요", 4.0)
 	for m in made:
 		coin_serial += 1
 		coin_list.append({
@@ -949,6 +974,36 @@ func _merge_coins() -> void:
 		})
 		var t := _coin_tier(m[1])
 		_spawn_flash(m[0] + Vector3(0, 0.3, 0), 0.9 * float(COIN_TIERS[t].size), COIN_TIERS[t].color, true)
+
+
+## 합쳐지는 코인 한 개가 from에서 to로 포물선을 그리며 날아간다 (보기만, 값은 이미 합쳐졌다)
+func _fly_merge(from: Vector3, to: Vector3) -> void:
+	if merge_fx.size() < MERGE_FX_MAX:
+		merge_fx.append({"from": from, "to": to, "t": 0.0})
+
+
+## 큰 코인을 주웠을 때 왕 머리 위에 "+10"처럼 떠오르는 숫자. GAIN_POP_EVERY초 동안 주운 값을 모아서 띄운다
+func _update_gain_pop(delta: float) -> void:
+	gain_pop_cd -= delta
+	if gain_pop <= 0 or gain_pop_cd > 0.0:
+		return
+	gain_pop_cd = GAIN_POP_EVERY
+	var l := Label3D.new()
+	l.text = "+%d" % gain_pop
+	l.font = font
+	l.font_size = 96 if gain_pop >= 100 else 76
+	l.outline_size = 24
+	l.pixel_size = 0.012
+	l.modulate = COIN_TIERS[_coin_tier(gain_pop)].color
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	add_child(l)
+	l.position = king.position + Vector3(0, 3.0, 0)
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", l.position.y + 1.6, 0.7)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.25).set_delay(0.45)
+	tw.tween_callback(l.queue_free)
+	gain_pop = 0
 
 
 func _gain_coins(n: int, with_sound: bool) -> void:
