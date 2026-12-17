@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.13.9 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 123              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.14.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 124              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -91,9 +91,9 @@ func _ready() -> void:
 		_make_plot(Vector3(def[0], 0, def[1]), int(def[2]), "build", str(def[3]), null)
 	_make_plot(stage.star, STAR_COST, "star", "", null)
 	_make_plot(_rate_pos(stage), RATE_COST, "rate", "", null)
-	var reinforce_at := _reinforce_pos(stage)   # v0.12.0 증원 칸
-	if reinforce_at != Vector3.INF:
-		_make_plot(reinforce_at, int(Data.REINFORCE.cost), "reinforce", "", null)
+	var rain_at := _rain_pos(stage)   # 화살비 칸
+	if rain_at != Vector3.INF:
+		_make_plot(rain_at, int(Data.RAIN.cost), "rain", "", null)
 	house_spots = _house_spots(stage)
 	if not house_spots.is_empty():
 		_make_plot(house_spots[0], HOUSE_COSTS[0], "house", "", null)
@@ -132,10 +132,10 @@ func _ready() -> void:
 	if "--make-icons" in OS.get_cmdline_user_args():
 		_make_icons()
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--reinforceat="):   # 테스트용 (v0.12.0): 몇 초 뒤 증원을 한 번 부른다 (사진 찍기)
-			get_tree().create_timer(float(arg.substr(14))).timeout.connect(func() -> void:
+		if arg.begins_with("--rainat="):   # 테스트용 (v0.14.0): 몇 초 뒤 왕 자리에서 화살비를 한 번 부른다 (사진 찍기)
+			get_tree().create_timer(float(arg.substr(9))).timeout.connect(func() -> void:
 				if playing:
-					_spawn_reinforcements())
+					_start_rain(king.position))
 	if "--perkcards" in OS.get_cmdline_user_args():
 		# 테스트용 (v0.10.0): 끝없는 판에서 1.5초 뒤 카드 두 장을 미리 고른 채(HUD 줄) 카드 창을 띄우고, --shot이 있으면 찍고 끈다
 		get_tree().create_timer(1.5, true).timeout.connect(func() -> void:
@@ -350,23 +350,20 @@ func _draw_icon(n: Node2D, key: String) -> void:
 				n.draw_rect(Rect2(c + r.position * s, r.size * s), stone)
 			n.draw_colored_polygon(roof, Color(0.3, 0.5, 0.95))
 			n.draw_rect(Rect2(c + Vector2(-0.08, 0.16) * s, Vector2(0.16, 0.22) * s), Color(0.45, 0.28, 0.15))
-		"reinforce":   # 증원 (v0.13.3): 위에 작은 회관, 문에서 나오는 파란 병사 셋
-			var rc := c + Vector2(0, -0.15) * s
-			var rparts := [Rect2(-0.36, -0.14, 0.18, 0.42), Rect2(0.18, -0.14, 0.18, 0.42), Rect2(-0.20, 0.0, 0.40, 0.28)]
-			var rroof := PackedVector2Array([rc + Vector2(-0.17, 0.02) * s, rc + Vector2(0, -0.30) * s, rc + Vector2(0.17, 0.02) * s])
-			for r in rparts:
-				n.draw_rect(Rect2(rc + (r.position - Vector2(0.035, 0.035)) * s, (r.size + Vector2(0.07, 0.07)) * s), ink)
-			n.draw_colored_polygon(_grow(rroof, rc + Vector2(0, -0.09) * s, s * 0.05), ink)
-			for r in rparts:
-				n.draw_rect(Rect2(rc + r.position * s, r.size * s), Color(0.82, 0.82, 0.86))
-			n.draw_colored_polygon(rroof, Color(0.3, 0.5, 0.95))
-			for p in [Vector2(-0.29, 0.14), Vector2(0.29, 0.14), Vector2(0, 0.21)]:   # 병사: 가운데가 앞
-				var m: Vector2 = c + p * s
-				n.draw_circle(m, 0.145 * s, ink)
-				n.draw_rect(Rect2(m + Vector2(-0.145, 0.05) * s, Vector2(0.29, 0.22) * s), ink)
-				n.draw_rect(Rect2(m + Vector2(-0.105, 0.08) * s, Vector2(0.21, 0.15) * s), Color(0.22, 0.48, 1.0))
-				n.draw_circle(m, 0.105 * s, Color(1.0, 0.86, 0.70))
-				n.draw_arc(m, 0.075 * s, PI, TAU, 16, Color(0.22, 0.48, 1.0), 0.07 * s)   # 파란 투구
+		"rain":   # 화살비 (v0.14.0): 비스듬히 내리꽂히는 화살 셋
+			var d := Vector2(0.34, 0.94).normalized()
+			var side := Vector2(-d.y, d.x)
+			for pass_ink in [true, false]:
+				for tip in [Vector2(-0.16, 0.24), Vector2(0.13, 0.42), Vector2(0.37, 0.20)]:
+					var g := 0.05 if pass_ink else 0.0
+					var a: Vector2 = c + (tip - d * 0.50) * s
+					var b: Vector2 = c + (tip - d * 0.14) * s
+					var end: Vector2 = c + (tip + d * g * 1.6) * s
+					n.draw_line(a - d * g * s, b, ink if pass_ink else Color(0.80, 0.56, 0.32), (0.075 + g * 2.0) * s)
+					n.draw_colored_polygon(PackedVector2Array([end, c + (tip - d * (0.22 + g) + side * (0.125 + g * 1.5)) * s, c + (tip - d * (0.22 + g) - side * (0.125 + g * 1.5)) * s]), ink if pass_ink else Color(0.90, 0.93, 1.0))
+					for sgn in [-1.0, 1.0]:   # 깃
+						var f0 := a + d * 0.03 * s
+						n.draw_line(f0, f0 + (side * sgn * 0.11 - d * 0.10) * s, ink if pass_ink else Color(0.35, 0.62, 1.0), (0.065 + g * 2.0) * s)
 		"house":   # 집: 빨간 지붕 + 벽 + 문
 			var roof := PackedVector2Array([c + Vector2(-0.40, 0.0) * s, c + Vector2(0, -0.36) * s, c + Vector2(0.40, 0.0) * s])
 			var wall := Rect2(c + Vector2(-0.28, -0.04) * s, Vector2(0.56, 0.40) * s)
@@ -770,12 +767,12 @@ func _validate_stages() -> void:
 		spots.append(["star", Vector2(s.star.x, s.star.z)])
 		var rp := _rate_pos(s)
 		spots.append(["rate", Vector2(rp.x, rp.z)])
-		var rfp := _reinforce_pos(s)   # v0.12.0 증원 칸
+		var rfp := _rain_pos(s)   # 화살비 칸
 		if rfp == Vector3.INF:
 			print("  %s: 증원 칸 자리를 못 찾았다" % _stage_id(si))
 			problems += 1
 		else:
-			spots.append(["reinforce", Vector2(rfp.x, rfp.z)])
+			spots.append(["rain", Vector2(rfp.x, rfp.z)])
 		var hs := _house_spots(s)
 		if hs.size() < HOUSE_COSTS.size():
 			print("  %s: 집 자리를 %d개밖에 못 찾았다" % [_stage_id(si), hs.size()])
@@ -795,7 +792,7 @@ func _validate_stages() -> void:
 					var b := Vector2(pts[i].x, pts[i].z)
 					var q := Geometry2D.get_closest_point_to_segment(spot[1], a, b)
 					best = minf(best, q.distance_to(spot[1]))
-			if best > PLOT_MAX_FROM_PATH and not spot[0] in ["star", "rate", "reinforce"]:
+			if best > PLOT_MAX_FROM_PATH and not spot[0] in ["star", "rate", "rain"]:
 				print("  %s: %s 칸이 길에서 %.1f나 떨어져 있다 (%.1f 이하로)" % [_stage_id(si), spot[0], best, PLOT_MAX_FROM_PATH])
 				problems += 1
 			if best < 2.8:
@@ -893,6 +890,7 @@ func _load_progress() -> void:
 	# v0.90 왕 겉모습 (옛 파일에는 없다 = 0, 기본 푸른 망토). 열렸는지는 아래 어려움 별을 읽은 뒤에 본다
 	king_look = clampi(int(cfg.get_value("settings", "king_look", 0)), 0, KING_LOOKS.size() - 1)
 	test_unlock = bool(cfg.get_value("settings", "test_unlock", false))
+	upgrade_tip = bool(cfg.get_value("settings", "upgrade_tip", false))
 	nickname = str(cfg.get_value("settings", "nickname", ""))   # v0.97부터. 옛 파일에는 없다 (= 처음 켤 때 묻는다)
 	device_id = str(cfg.get_value("meta", "device_id", ""))
 	if device_id == "":   # 전역 난수를 건드리지 않게 Crypto로 만든다 (--seed 판이 안 바뀐다)
@@ -954,6 +952,7 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "king_look", king_look)
 	cfg.set_value("settings", "nickname", nickname)
 	cfg.set_value("settings", "test_unlock", test_unlock)
+	cfg.set_value("settings", "upgrade_tip", upgrade_tip)
 	cfg.set_value("meta", "device_id", device_id)
 	for i in endless_best:
 		cfg.set_value("endless", str(i), endless_best[i])
@@ -1102,6 +1101,7 @@ func _process(delta: float) -> void:
 	_king_attack(delta)
 	_towers_attack(delta)
 	_update_patches(delta)
+	_update_rain(delta)
 	_update_soldiers(delta)
 	_update_knights(delta)
 	_update_healers(delta)
@@ -1264,7 +1264,7 @@ func _end_game(won: bool) -> void:
 	if test_mode:
 		print(("RESULT %s won=%s stars=%d hall=%d/%d time=%d/%d kills=%d towers=%d levels=%d star=%d rate=%d houses=%d reinf=%d coins_left=%d gems=%d" % [
 				_stage_id(current_stage), won, (_star_count() if won else 0), hall_hp, hall_max, int(elapsed), int(stage.time), kills,
-				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, reinforce_bought, coins, earned]) + ((" endless=1 perks=%s" % _perk_summary()) if endless else "") + (" hard=1" if hard else "") + ((" tier=%d" % hard_tier) if hard and hard_tier > 1 else ""))
+				towers.size(), _total_tower_levels(), tower_bonus, rate_bonus, houses_built, rain_bought, coins, earned]) + ((" endless=1 perks=%s" % _perk_summary()) if endless else "") + (" hard=1" if hard else "") + ((" tier=%d" % hard_tier) if hard and hard_tier > 1 else ""))
 		if test_perf and perf.frames > 0:
 			print("PERF %s frames=%d script_ms=%.3f script_max=%.2f frame_ms=%.3f peak_enemies=%d peak_coins=%d peak_draws=%d peak_nodes=%d" % [
 					_stage_id(current_stage), perf.frames, perf.sum_ms / perf.frames, perf.max_ms, perf.frame_sum / maxi(1, perf.frame_n),
@@ -1358,15 +1358,15 @@ func _append_play_log(won: bool, earned: int) -> void:
 			t.month, t.day, t.hour, t.minute, VERSION, _stage_id(current_stage), mode, result,
 			(_star_count() if won else 0), hall_hp, hall_max, int(elapsed), kills, coins, earned, houses_built,
 			towers.size(), "·".join(ups)]
-	if tower_bonus + rate_bonus + reinforce_bought > 0:   # v0.12.0
-		line += " 전체+1:%d 공속%d 증원%d" % [tower_bonus, rate_bonus, reinforce_bought]
+	if tower_bonus + rate_bonus + rain_bought > 0:   # v0.12.0
+		line += " 전체+1:%d 공속%d 화살비%d" % [tower_bonus, rate_bonus, rain_bought]
 	if endless and not perk_order.is_empty():
 		line += " 카드" + _perk_summary()
 	var rec := {"t": "%04d-%02d-%02d %02d:%02d" % [t.year, t.month, t.day, t.hour, t.minute], "ver": VERSION,
 			"stage": _stage_id(current_stage), "mode": mode, "result": result, "stars": (_star_count() if won else 0),
 			"hall": hall_hp, "hall_max": hall_max, "secs": int(elapsed), "kills": kills, "coins": coins, "gems": earned,
 			"houses": houses_built, "towers": towers.size(), "ups": "·".join(ups), "perks": _perk_summary(),
-			"rid": _log_rid(_stage_id(current_stage)), "star": tower_bonus, "rate": rate_bonus, "reinf": reinforce_bought}
+			"rid": _log_rid(_stage_id(current_stage)), "star": tower_bonus, "rate": rate_bonus, "reinf": rain_bought}
 	var q := _read_log_queue()
 	q.append(rec)
 	if q.size() > LOG_QUEUE_MAX:

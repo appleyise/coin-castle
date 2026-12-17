@@ -43,8 +43,8 @@ func _bot_goal() -> Vector3:
 			continue   # armed가 false = 방금 지은 탑 위에 서 있어서 아직 결제가 안 되는 강화 칸
 		if p.kind == "house" and (coins < int(p.left) + 150 or hall_hp < hall_max * 0.8):
 			continue   # 봇은 코인이 남아돌고 회관이 멀쩡할 때만 집을 짓는다
-		if p.kind == "reinforce" and not _bot_hall_in_danger():
-			continue   # 봇은 회관이 깎였거나 회관 둘레에 적이 몰렸을 때만 증원을 부른다 (v0.12.0)
+		if p.kind == "rain" and not _bot_hall_in_danger():
+			continue   # 봇은 회관이 깎였거나 회관 둘레에 적이 몰렸을 때만 화살비를 부른다 (v0.12.0)
 		if p.kind == "branch" and int(p.branch) != test_branch:
 			continue   # 갈래는 --branch로 정한 쪽만
 		if best_plot == -1 or int(p.left) < int(plots[best_plot].left):
@@ -74,18 +74,18 @@ func _bot_goal() -> Vector3:
 	return _king_start(stage)
 
 
-## 봇: 회관이 위험한가 (회관 체력이 깎였거나, 회관 둘레 REINFORCE.reach 안에 적이 BOT_REINFORCE_CROWD마리 넘게 있다)
+## 봇: 회관이 위험한가 (회관 체력이 깎였거나, 회관 둘레 BOT_RAIN_REACH 안에 적이 BOT_RAIN_CROWD마리 넘게 있다)
 func _bot_hall_in_danger() -> bool:
 	if hall_hp < hall_max:
 		return true
 	var pts: PackedVector3Array = lanes[0].pts
 	var hall: Vector3 = pts[pts.size() - 1]
-	var r2: float = float(Data.REINFORCE.reach) * float(Data.REINFORCE.reach)
+	var r2: float = BOT_RAIN_REACH * BOT_RAIN_REACH
 	var n := 0
 	for e in enemies:
 		if hall.distance_squared_to(e.pos) < r2:
 			n += 1
-			if n > BOT_REINFORCE_CROWD:
+			if n > BOT_RAIN_CROWD:
 				return true
 	return false
 
@@ -1073,8 +1073,8 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		icon_key = "rate"
 		tile_color = Color(0.5, 1.0, 0.6, 0.6)
 		text_color = Color(0.55, 1.0, 0.6)
-	elif kind == "reinforce":   # v0.12.0 증원 칸, 파란 칸. v0.13.3: 병영 탑과 같은 그림이라 헷갈려서 "회관에서 나오는 병사" + 시계 20으로
-		icon_key = "reinforce"
+	elif kind == "rain":   # v0.14.0 화살비 칸, 파란 칸. 그림 + 칸 아래 이름 글자
+		icon_key = "rain"
 		tile_color = Color(0.45, 0.65, 1.0, 0.6)
 		text_color = Color(0.6, 0.8, 1.0)
 	elif kind == "house":
@@ -1119,8 +1119,8 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		label.no_depth_test = true
 	root.add_child(label)
 	_center_plot_row(root.get_child(3) as Sprite3D, label)
-	if kind == "reinforce":
-		_add_plot_seconds(root, int(Data.REINFORCE.seconds))
+	if kind == "rain":
+		_add_plot_name(root, "화살비", text_color)
 	plots.append({
 		"pos": pos, "left": cost, "cost": cost, "node": root, "label": label,
 		"stand": 0.0,   # 왕이 이 칸에 연속으로 서 있은 시간(초)
@@ -1131,23 +1131,19 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	})
 
 
-## 잠깐만 있다 사라지는 칸(증원): 윗줄 아이콘을 왼쪽으로 밀고 오른쪽에 시계 + 초를 넣는다 (v0.13.3)
-func _add_plot_seconds(root: Node3D, seconds: int) -> void:
-	var icon := root.get_child(2) as Sprite3D
-	icon.position.x = -PLOT_SECONDS_X
-	icon.pixel_size *= PLOT_SECONDS_ICON
-	root.add_child(_plot_icon("time", PLOT_FLAT_ICON * 0.5, Vector3(PLOT_SECONDS_X, PLOT_FLAT_Y, -PLOT_FLAT_ICON_Z - 0.36), true))
-	var sec := Label3D.new()
-	sec.text = str(seconds)
-	sec.font = font
-	sec.font_size = 72
-	sec.outline_size = 20
-	sec.pixel_size = PLOT_FLAT_TEXT * 0.62
-	sec.position = Vector3(PLOT_SECONDS_X, PLOT_FLAT_Y, -PLOT_FLAT_ICON_Z + 0.36)
-	sec.rotation.x = -PI * 0.5
-	sec.scale = Vector3(1, PLOT_FLAT_STRETCH, 1)
-	sec.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(sec)
+## 칸 아래쪽(화면에서 칸 밑)에 이름 글자: 갈래 칸·화살비 칸
+func _add_plot_name(root: Node3D, text: String, color: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font = font
+	l.font_size = 56
+	l.outline_size = 16
+	l.pixel_size = 0.012
+	l.modulate = color
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = Vector3(0, 0.3, PLOT_DRAW_SIZE * 0.5 + 0.6)   # 위쪽은 아이콘·값 줄
+	root.add_child(l)
 
 
 ## 칸 아랫줄(코인 아이콘 + 값)을 글자 폭에 맞춰 가운데로 (v0.89). 윗줄 아이콘(x = 0)과 가운데가 맞는다
@@ -1260,10 +1256,10 @@ func _update_plots(delta: float) -> void:
 		if p.kind == "house":
 			_build_house(p.pos)
 			continue
-		if p.kind == "reinforce":
-			reinforce_bought += 1
-			_spawn_reinforcements()
-			_make_plot(p.pos, int(p.cost) + int(Data.REINFORCE.cost_step), "reinforce", "", null)
+		if p.kind == "rain":
+			rain_bought += 1
+			_start_rain(p.pos)
+			_make_plot(p.pos, int(p.cost) + int(Data.RAIN.cost_step), "rain", "", null)
 			continue
 		if p.kind == "rate":
 			rate_bonus += 1
@@ -1345,17 +1341,7 @@ func _make_branch_plots(tower: Dictionary, cost: int) -> void:
 		var p: Dictionary = plots.back()
 		p["branch"] = k
 		(p.node.get_child(2) as Sprite3D).texture = _icon(str(list[k].icon))   # 첫 아이콘(무엇을 하는 칸)을 갈래 아이콘으로
-		var name_lbl := Label3D.new()
-		name_lbl.text = str(list[k].label)
-		name_lbl.font = font
-		name_lbl.font_size = 56
-		name_lbl.outline_size = 16
-		name_lbl.pixel_size = 0.012
-		name_lbl.modulate = Color(0.6, 0.9, 1.0)
-		name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		name_lbl.no_depth_test = true
-		name_lbl.position = Vector3(0, 0.3, PLOT_DRAW_SIZE * 0.5 + 0.6)   # 칸 아래쪽(화면에서 칸 밑). 위쪽은 아이콘·값 줄
-		p.node.add_child(name_lbl)
+		_add_plot_name(p.node, str(list[k].label), Color(0.6, 0.9, 1.0))
 
 
 ## 갈래 칸 두 자리: 탑 둘레(BRANCH_PLOT_RINGS)를 돌며 길·다른 칸·회관과 떨어진 자리를 찾는다.
@@ -1844,14 +1830,6 @@ func _update_soldiers(delta: float) -> void:
 		var s: Dictionary = soldiers[si]
 		var node: Node3D = s.node
 		var tower: Dictionary = s.tower
-		if tower.has("until"):   # v0.12.0 증원 무리: 끝나기 blink초 전부터 깜박이다 사라진다 (글자 알림 없이 그림으로)
-			var left: float = float(tower.until) - elapsed
-			if left <= 0.0:
-				_spawn_flash(node.position, 1.2, Color(0.45, 0.65, 1.0, 0.6), true)
-				node.queue_free()
-				soldiers.remove_at(si)
-				continue
-			node.visible = left > float(tower.info.blink) or fmod(left, 0.4) > 0.15
 		var leash: float = tower.info.reach
 		# 0.3초마다 목표를 다시 고른다 (매 프레임 고르면 느리다)
 		s.retarget -= delta
@@ -2004,10 +1982,10 @@ func _house_spots(s: Dictionary) -> Array:
 
 
 ## v0.12.0 증원 칸 자리: 회관 둘레 후보 중 길·다른 칸(탑·전체+1·공속·집)·왕 시작 자리·회관과 안 겹치고 왕이 갈 수 있는 첫 자리.
-## 스테이지에 "reinforce"(Vector3)가 있으면 그 자리
-func _reinforce_pos(s: Dictionary) -> Vector3:
-	if s.has("reinforce"):
-		return s.reinforce
+## 스테이지에 "rain"(Vector3)가 있으면 그 자리
+func _rain_pos(s: Dictionary) -> Vector3:
+	if s.has("rain"):
+		return s.rain
 	var pts0: Array = s.lanes[0].pts
 	var hall: Vector3 = pts0[pts0.size() - 1]
 	var lo := Vector2(1e9, 1e9)
@@ -2058,22 +2036,81 @@ func _bonus_next_cost(cost: int) -> int:
 	return roundi(cost * BONUS_COST_MULT) + BONUS_COST_ADD
 
 
-## v0.12.0 증원: 회관 앞에서 파란 병사 무리가 나와 REINFORCE.seconds초 동안 회관 둘레의 적과 싸운다.
-## 병영 병사(_update_soldiers)를 그대로 쓰고, 산 번마다 따로 된 "병영 아닌 무리"(tower 자리에 넣는 사전)를 만든다
-func _spawn_reinforcements() -> void:
-	var r: Dictionary = Data.REINFORCE
+## v0.14.0 화살비: 칸이나 회관에서 RAIN.reach 안의 모든 적이 RAIN.waves번 맞는다. center = 산 칸의 자리
+func _start_rain(center: Vector3) -> void:
+	rains.append({"center": center, "wave": 0, "t": 0.0})
+	_show_notice("화살비!", 1.2)
+
+
+func _in_rain(at: Vector3, center: Vector3) -> bool:
+	var r2: float = float(Data.RAIN.reach) * float(Data.RAIN.reach)
 	var pts: PackedVector3Array = lanes[0].pts
-	var hall: Vector3 = pts[pts.size() - 1]
-	var home := hall + (pts[pts.size() - 2] - hall).normalized() * float(r.front)   # 회관 앞 (적이 오는 쪽)
-	var group := {"pos": home, "info": r, "level": 1, "ring": float(r.ring), "until": elapsed + float(r.seconds)}
-	_add_soldiers(group, int(r.soldiers))
-	for s in soldiers:
-		if is_same(s.tower, group):
-			# v0.13.3: 자리에서 뿅 나타나지 않고 회관 문 앞에서 뛰어나온다
-			s.node.position = hall + (home - hall) * 0.4 + Vector3(cos(s.angle), 0.0, sin(s.angle)) * 1.0 + Vector3(0, 0.5, 0)
-	_spawn_flash(hall + (home - hall) * 0.4 + Vector3(0, 0.3, 0), float(r.ring) + 2.0, Color(0.45, 0.65, 1.0, 0.7), true)
-	snd_build.pitch_scale = 1.3
-	_play(snd_build)
+	return at.distance_squared_to(center) < r2 or at.distance_squared_to(pts[pts.size() - 1]) < r2
+
+
+func _update_rain(delta: float) -> void:
+	for i in range(rains.size() - 1, -1, -1):
+		var r: Dictionary = rains[i]
+		var t0: float = r.t
+		r.t = t0 + delta
+		# 쏘기: wave번째는 wave x gap초에 하늘에서 출발해 RAIN_FALL초 뒤에 맞는다
+		var gap := float(Data.RAIN.gap)
+		for k in int(Data.RAIN.waves):
+			var go := k * gap
+			if t0 <= go and float(r.t) > go:
+				_launch_rain_wave(r.center)
+			if t0 <= go + RAIN_FALL and float(r.t) > go + RAIN_FALL:
+				_land_rain_wave(r.center)
+		if float(r.t) > int(Data.RAIN.waves) * gap + RAIN_FALL:
+			rains.remove_at(i)
+	# 떨어지는 화살 그리기
+	var drawn := 0
+	var dir := -RAIN_FROM.normalized()
+	var basis := Basis.looking_at(dir, Vector3.RIGHT).scaled(Vector3.ONE * RAIN_ARROW)
+	for i in range(rain_falls.size() - 1, -1, -1):
+		var f: Dictionary = rain_falls[i]
+		f.t += delta
+		if float(f.t) > RAIN_FALL + RAIN_STICK:
+			rain_falls.remove_at(i)
+			continue
+		if float(f.t) < 0.0 or drawn >= RAIN_SLOTS:
+			continue
+		var at: Vector3 = f.to + RAIN_FROM * maxf(0.0, 1.0 - float(f.t) / RAIN_FALL)
+		rain_mm.set_instance_transform(drawn, Transform3D(basis, at))
+		drawn += 1
+	rain_mm.visible_instance_count = drawn
+
+
+## 화살 한 묶음을 하늘에 띄운다 (보기만). 절반은 맞을 적 머리 위, 나머지는 칸 둘레 땅
+func _launch_rain_wave(center: Vector3) -> void:
+	var marks: Array = []
+	for e in enemies:
+		if _in_rain(e.pos, center):
+			marks.append(e.pos)
+	for k in int(Data.RAIN.arrows):
+		var to: Vector3
+		if k % 2 == 0 and not marks.is_empty():
+			to = marks[rain_rng.randi() % marks.size()] + Vector3(rain_rng.randf_range(-0.4, 0.4), 0.5, rain_rng.randf_range(-0.4, 0.4))
+		else:
+			var a := rain_rng.randf() * TAU
+			var d := sqrt(rain_rng.randf()) * float(Data.RAIN.reach) * 0.8
+			to = center + Vector3(cos(a) * d, 0.4, sin(a) * d)
+		rain_falls.append({"to": to, "t": -rain_rng.randf() * 0.12})
+	snd_shoot.pitch_scale = 0.75 + 0.08 * rain_rng.randf()
+	_play(snd_shoot)
+
+
+func _land_rain_wave(center: Vector3) -> void:
+	var hits := 0
+	for i in range(enemies.size() - 1, -1, -1):
+		var e: Dictionary = enemies[i]
+		if not _in_rain(e.pos, center):
+			continue
+		hits += 1
+		if hits % 4 == 0:
+			_spawn_flash(e.pos + Vector3(0, 0.4, 0), 1.4, Color(1.0, 0.95, 0.7, 0.7), false)
+		_apply_damage(i, maxi(1, ceili(float(e.max_hp) * float(Data.RAIN.boss_share if e.boss else Data.RAIN.share))), e.pos + Vector3(0.3, 0, 0.3), 1)
+	shake = maxf(shake, 0.12)
 
 
 ## 집 한 채를 세운다. 다음 집 자리가 남았으면 그 칸을 연다.

@@ -391,10 +391,38 @@ func _build_shared_resources() -> void:
 	flash_mat.vertex_color_use_as_albedo = true
 	flash_mat.vertex_color_is_srgb = true
 	flash_mm = _make_multimesh(mesh_ball, FLASH_SLOTS, flash_mat, false, true, false)
+	var rain_mat := _vcol_mat(Color(1, 1, 1))
+	rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rain_mm = _make_multimesh(_rain_arrow_mesh(), RAIN_SLOTS, rain_mat, false, false, false)
 
 
 ## 그리기 묶음(MultiMesh)을 만들어 장면에 넣는다. capacity = 한 번에 그릴 수 있는 최대 개수.
 ## 처음에는 0개를 그린다. 그릴 때 set_instance_transform으로 자리를 적고 visible_instance_count로 개수를 정한다.
+## 화살비 화살 한 대 (v0.14.0): 갈색 대 + 흰 촉 + 파란 깃. 앞(-z)이 촉
+func _rain_arrow_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box := func(lo: Vector3, hi: Vector3, col: Color) -> void:
+		st.set_color(col)
+		var p := [Vector3(lo.x, lo.y, lo.z), Vector3(hi.x, lo.y, lo.z), Vector3(hi.x, hi.y, lo.z), Vector3(lo.x, hi.y, lo.z),
+				Vector3(lo.x, lo.y, hi.z), Vector3(hi.x, lo.y, hi.z), Vector3(hi.x, hi.y, hi.z), Vector3(lo.x, hi.y, hi.z)]
+		for q in [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]]:
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.add_vertex(p[q[k]])
+	box.call(Vector3(-0.05, -0.05, -0.55), Vector3(0.05, 0.05, 0.85), Color(0.55, 0.34, 0.16))
+	box.call(Vector3(-0.19, -0.03, 0.50), Vector3(0.19, 0.03, 0.90), Color(0.30, 0.55, 1.0))
+	box.call(Vector3(-0.03, -0.19, 0.50), Vector3(0.03, 0.19, 0.90), Color(0.40, 0.65, 1.0))
+	st.set_color(Color(0.95, 0.97, 1.0))
+	var tip := Vector3(0, 0, -1.0)
+	var r := [Vector3(-0.17, -0.17, -0.5), Vector3(0.17, -0.17, -0.5), Vector3(0.17, 0.17, -0.5), Vector3(-0.17, 0.17, -0.5)]
+	for k in 4:
+		for v in [tip, r[(k + 1) % 4], r[k]]:
+			st.add_vertex(v)
+	for k in [0, 1, 2, 0, 2, 3]:
+		st.add_vertex(r[k])
+	return st.commit()
+
+
 func _make_multimesh(mesh: Mesh, capacity: int, material: Material, custom: bool, colors: bool, shadows: bool = true) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -606,7 +634,7 @@ func _scatter_decor(hall_pos: Vector3) -> void:
 	blocked.append([Vector2(stage.star.x, stage.star.z), DECOR_CLEAR_PLOT])
 	blocked.append([Vector2(stage.star.x, stage.star.z + DECOR_CLEAR_PLOT_NEAR), DECOR_CLEAR_PLOT])
 	# v0.13.0 (준기님 폰: 공속 칸 위에 나무): 저절로 놓이는 공속·증원·집 칸 자리도 비운다
-	var auto_spots: Array = [_rate_pos(stage), _reinforce_pos(stage)]
+	var auto_spots: Array = [_rate_pos(stage), _rain_pos(stage)]
 	auto_spots.append_array(_house_spots(stage))
 	for a in auto_spots:
 		blocked.append([Vector2(a.x, a.z), DECOR_CLEAR_PLOT])

@@ -102,6 +102,7 @@ var loading_fill: ColorRect
 const LOADING_BAR_SIZE := Vector2(440, 40)
 static var test_branch := 0       # --branch=N: 봇이 고를 강화 갈래 (v0.76 시험)
 static var test_gems := -1        # --gems=N: 판이 끝날 때 갖고 있던 보석, -1이면 안 씀 (v0.13.7 시험)
+const UPGRADE_TIP_GEMS := 80     # 강화를 한 번도 안 산 사람에게 이만큼 모이면 한 번 알려 준다 (UPGRADE_HINT 첫 항목 "베기" 1단계 값)
 static var test_upgrades := 0
 static var test_upg_overrides := {}   # --upg=키:N 으로 강화 하나만 따로 정한다 (--upgrades보다 우선)
 static var test_rule_overrides := {}  # --rule=hp:2.0 처럼 어려움 판 조건 하나를 바꿔서 돌려볼 때 (값 - 는 빼기)
@@ -241,7 +242,8 @@ const STAR_COST := 300             # "모든 탑 공격력 +1" 첫 가격. 다�
 const RATE_COST := 300             # "모든 탑 공격속도" 첫 가격. 오르는 법은 전체+1 칸과 같다. 칸은 회관을 사이에 두고 전체+1 칸 반대편
 const BONUS_COST_MULT := 1.0       # v0.12.0 전체+1·공속 칸 값 오르는 법 (준기님·혜정님: 후반에 코인이 1만 넘게 남는다). 2배씩이면 300·600·1200·2400…이라 몇 번 못 산다
 const BONUS_COST_ADD := 300        #   지금: 300·600·900·1200… (1만6천이면 열 번 가까이)
-const BOT_REINFORCE_CROWD := 8     # 봇: 회관 둘레 적이 이보다 많으면 증원을 부른다 (v0.12.0)
+const BOT_RAIN_CROWD := 8          # 봇: 회관 둘레 적이 이보다 많으면 화살비를 부른다 (v0.12.0)
+const BOT_RAIN_REACH := 12.0      # 봇: 그 둘레(m)
 const RATE_STEP := 0.10            # 한 번 살 때마다 탑·병사 공격 횟수 +10% (간격 = 원래 간격 / (1 + 0.1 x 산 횟수))
 const HOUSE_COSTS := [150, 250, 400]   # 울타리 안 집: 한 채씩 차례로 열린다 (최대 3채)
 const PLAY_LOG_PATH := "user://playlog.txt"   # 판 기록 (v0.96, 폰 안에만. 설정에서 복사)
@@ -383,8 +385,6 @@ const PLOT_FLAT_ICON := 1.2         # 눕힌 칸 아이콘 한 변(m)
 const PLOT_FLAT_ICON_Z := 0.62       # 아이콘 가운데가 칸 가운데보다 화면 위(-z)로 이만큼
 const PLOT_FLAT_ROW_Z := 0.78        # 코인·값 줄이 칸 가운데보다 화면 아래(+z)로 이만큼
 const PLOT_FLAT_TEXT := 0.014       # 눕힌 값 글자 크기(글자 1px = m). 줄이 칸 안쪽보다 넓으면 _center_plot_row가 줄인다
-const PLOT_SECONDS_X := 0.72         # v0.13.3 증원 칸: 그림은 왼쪽, 시계+초는 오른쪽으로 이만큼
-const PLOT_SECONDS_ICON := 1.15      # 증원 그림은 다른 칸 아이콘보다 이만큼 크게 (회관 + 병사 셋이 들어간다)
 const PLOT_FLAT_STRETCH := 1.3       # 눕힌 것은 비스듬히 보여 납작해지므로 화면 세로 방향으로 이만큼 늘린다
 const PLOT_SIZE := 2.6                # 칸 한 변(m). 갈래 칸 자리 찾기 등 배치 계산용
 const DECOR_CANOPY := 0.6             # v0.13.0: 나무 자리(줄기) 반지름 바깥으로 잎이 퍼지는 만큼(m). 갈래 칸이 나무와 이만큼 더 떨어진다
@@ -393,7 +393,7 @@ const PLOT_RIM := 0.22                # 칸 테두리 두께(m)
 const PLOT_RIM_WHITE := 0.55          # 테두리 = 칸 종류 색을 이만큼 크림색 쪽으로
 const PLOT_INNER_DARK := 0.4          # 칸 안쪽 = 땅색을 이만큼 어둡게
 const PLOT_INNER_TINT := 0.15         # 칸 안쪽에 섞는 칸 종류 색
-const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown", "trophy", "reinforce"]   # 코드로 그리는 아이콘 (_draw_icon)
+const ICON_2D := ["coin", "gem", "star", "upgrade", "rate", "attack", "kills", "enemy_hp", "time", "hall", "house", "lock", "infinity", "gear", "enemy", "pause", "pip", "up_hits", "up_speed", "up_pay", "up_knight", "up_magnet", "crown", "trophy", "rain"]   # 코드로 그리는 아이콘 (_draw_icon)
 # 버튼·창 겉모양 (v0.50, docs/research-ui.md): 아이콘처럼 굵은 어두운 테두리 + 밝은 면 + 아래 두께. 색의 뜻: 금 = 돈·시작, 파랑 = 우리 편, 빨강 = 적·위험
 const UI_INK := Color(0.10, 0.07, 0.05)      # 테두리 (아이콘 테두리와 같은 색)
 const UI_GOLD := Color(1.0, 0.76, 0.18)      # 가장 먼저 누를 버튼 (시작, 다음 스테이지)
@@ -428,6 +428,11 @@ const MUSIC_STAGE := "battle.ogg"       # 판 음악
 const MUSIC_DB := -16.0                 # 음악 볼륨(dB). 효과음보다 작게
 const DYING_SLOTS := 96           # 종류마다 쓰러지는 연출용으로 더 잡아두는 자리
 const FLASH_SLOTS := 160           # 동시에 보이는 섬광 수의 한도
+const RAIN_SLOTS := 420           # 동시에 보이는 화살비 화살 수의 한도 (v0.14.0)
+const RAIN_FALL := 0.32           # 화살이 하늘에서 땅까지 떨어지는 시간(초)
+const RAIN_STICK := 0.35          # 땅에 꽂혀 있는 시간(초)
+const RAIN_FROM := Vector3(-3.5, 15.0, -2.5)   # 떨어질 자리에서 이만큼 떨어진 하늘에서 온다
+const RAIN_ARROW := 1.35          # 화살 모형(길이 1.9m) 크기
 const DEATH_SECONDS := 0.17        # 쓰러진 적이 튕겨 오르며 사라지는 시간
 const FLASH_SECONDS := 0.18        # 섬광이 커지며 사라지는 시간
 const FX_NONE := Color(0, 0, 0, 0) # 적 한 마리의 표시 상태 (셰이더로 넘어간다): 평소
@@ -594,6 +599,7 @@ var playing := false
 var cleared := 0               # 앞에서부터 깬 스테이지 수 (다음 스테이지 하나가 더 열려 있다)
 var gems := 0                  # 영구 재화
 var test_unlock := false        # v0.9.3: 테스트용 "전부 열기"를 눌렀다 → 어려움 판·단계를 별 없이 연다 ([settings] test_unlock, 옛 파일엔 없음 = false)
+var upgrade_tip := false       # v0.14.0: "왕을 강화해 보세요" 창을 이미 보여 줬다 ([settings] upgrade_tip)
 var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
 var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 받은 별 (0~3)
 
@@ -628,7 +634,11 @@ var elapsed := 0.0
 var kills := 0
 var tower_bonus := 0           # 전체+1 칸으로 산 "모든 탑 공격력 +N"
 var rate_bonus := 0            # 공격속도 칸을 산 횟수
-var reinforce_bought := 0      # v0.12.0 증원 칸을 산 횟수 (판 기록·RESULT 줄)
+var rain_bought := 0           # 화살비 칸을 산 횟수 (판 기록·RESULT 줄에서는 예전 이름 reinf 그대로, v0.14.0)
+var rains: Array = []          # 내리는 중인 화살비 {center, wave, t}
+var rain_falls: Array = []     # 떨어지는 화살 {to, t}  t = 떨어지기 시작한 뒤 지난 초 (음수 = 아직)
+var rain_mm: MultiMesh
+var rain_rng := RandomNumberGenerator.new()   # 화살 자리만 정한다 (판의 난수를 안 건드리게)
 var houses_built := 0          # 이번 판에 지은 집 수
 var nickname := ""             # v0.97: 판 기록에 같이 보내는 이름 (처음 켤 때 정하고 설정에서 바꾼다)
 var device_id := ""            # v0.97: 기기마다 처음 한 번 만드는 무작위 ID (누가 누군지 가르는 용도, 개인정보 아님)
@@ -980,7 +990,7 @@ func _fmt_amount(v: float) -> String:
 @abstract func _end_game(won: bool) -> void
 @abstract func _give_up_gems() -> int
 @abstract func _rate_pos(s: Dictionary) -> Vector3
-@abstract func _reinforce_pos(s: Dictionary) -> Vector3
+@abstract func _rain_pos(s: Dictionary) -> Vector3
 @abstract func _house_spots(s: Dictionary) -> Array
 @abstract func _start_stage(index: int) -> void
 @abstract func _go_menu() -> void

@@ -25,8 +25,8 @@
 🏰 8가지 탑
 화살탑, 대포탑, 화염탑, 얼음탑, 투석기, 번개탑, 금고탑, 그리고 병사를 내보내는 병영까지. 탑마다 강화 갈래를 골라 키웁니다.
 
-🛡️ 밀릴 땐 증원!
-적이 회관 앞까지 밀려오면 증원 칸에 코인을 내고 병사들을 불러내세요. 모든 탑을 한꺼번에 키우는 공격력·공격 속도 칸도 있습니다.
+🏹 밀릴 땐 화살비!
+적이 회관 앞까지 밀려오면 화살비 칸에 코인을 내세요. 하늘에서 화살이 쏟아집니다. 모든 탑을 한꺼번에 키우는 공격력·공격 속도 칸도 있습니다.
 
 🗺️ 다섯 월드, 25개 스테이지
 푸른 들판부터 왕도까지 다섯 월드. 갈래길이 열리고 방패병, 기병, 거인, 치료사, 분열병, 그리고 보스가 나타납니다.
@@ -71,8 +71,8 @@ Grab the coins enemies drop, then stand on a priced plot to pay. A tower rises r
 🏰 Eight towers
 Arrow, cannon, fire, frost, catapult, lightning, treasury, and barracks that send soldiers onto the road. Pick an upgrade branch for each tower.
 
-🛡️ Call in reinforcements
-When the enemy reaches your town hall, pay at the reinforcement plot and soldiers rush out. Attack and attack-speed plots power up every tower at once.
+🏹 Call down an arrow rain
+When the enemy reaches your town hall, pay at the arrow rain plot and arrows pour from the sky. Attack and attack-speed plots power up every tower at once.
 
 🗺️ Five worlds, 25 stages
 From green fields to the royal city. New lanes open, and shield bearers, cavalry, giants, healers, splitters and bosses join the fight.

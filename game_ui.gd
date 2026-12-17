@@ -334,6 +334,10 @@ func _star_icons(n: int, size: int) -> String:
 ## 홈 화면. menu_page에 따라 스테이지 고르기 쪽이나 강화 쪽을 그린다.
 ## 쪽을 바꿀 때는 장면을 다시 읽지 않고 이 화면만 지우고 다시 그린다 (_show_menu_page).
 func _build_menu() -> void:
+	if menu_page == "stages" and _should_tip_upgrade():
+		_make_overlay(Color(0, 0, 0, 0))
+		_show_upgrade_tip(_show_menu_page.bind("stages", menu_world))
+		return
 	# 뒤의 마을 장면(_build_menu_scene)을 살짝 어둡게. 강화·설정은 글이 많아 더 어둡게
 	var box := _make_overlay(Color(0, 0, 0, 0.15 if menu_page == "stages" else 0.5))
 	if menu_page == "upgrades":
@@ -451,7 +455,10 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 36)   # v0.11.0: 버튼 4개(강화·왕·설정·업적)라 48에서 줄임
-	bottom.add_child(_round_icon_button("gem", "강화", _show_menu_page.bind("upgrades", menu_world)))
+	var up_btn := _round_icon_button("gem", "강화", _show_menu_page.bind("upgrades", menu_world))
+	if _spent_gems() == 0 and gems >= UPGRADE_TIP_GEMS:
+		_add_ready_dot(up_btn.get_child(0) as Button, 1)   # v0.14.0: 첫 강화를 살 때까지 빨간 점
+	bottom.add_child(up_btn)
 	bottom.add_child(_round_icon_button("crown", "왕", _show_menu_page.bind("king", menu_world)))   # v0.90 왕 꾸미기
 	bottom.add_child(_round_icon_button("gear", "설정", _show_menu_page.bind("settings", menu_world)))
 	var trophy := _round_icon_button("trophy", "업적", _show_menu_page.bind("achieve", menu_world))   # v0.11.0: 받을 업적이 있으면 빨간 점 + 개수
@@ -776,7 +783,7 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	# 가장 먼저 누를 버튼(다음 판이 있으면 "다음 스테이지", 없으면 "다시 하기")을 금색으로
 	var first: Button = null
 	if show_next:
-		first = _make_button("다음 스테이지", _start_stage.bind(current_stage + 1), false)
+		first = _make_button("다음 스테이지", _next_stage, false)
 		col.add_child(first)
 	# v0.13.7: 강화를 한 번도 안 산 사람이 지면 "강화하러 가기"가 맨 위 금색. 그다음부터는 "다시 하기"가 금색이다
 	var go_up: Button = null
@@ -796,6 +803,41 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	# 이번 판의 강화 단계: 준기님이 결과 화면을 찍어 보내면 어떤 강화로 했는지 알 수 있게 (작게)
 	col.add_child(_gap(4))
 	col.add_child(_centered_rich(_upgrade_summary(), 22, Color(0.86, 0.78, 0.66)))
+
+
+## 강화를 한 번도 안 산 사람이 살 만큼 보석을 모았고, 아직 안 알려 줬나 (v0.14.0)
+## 단비님: 강화를 모른 채 맨몸으로 보통 판을 다 깼다. 이기기만 하면 진 화면 안내를 못 본다
+func _should_tip_upgrade() -> bool:
+	return not upgrade_tip and not test_bot and _spent_gems() == 0 and gems >= UPGRADE_TIP_GEMS
+
+
+func _next_stage() -> void:
+	if _should_tip_upgrade():
+		_show_upgrade_tip(_start_stage.bind(current_stage + 1))
+	else:
+		_start_stage(current_stage + 1)
+
+
+## "왕을 강화해 보세요" 창. 버튼을 누르면 저장에 적어 두고 다시는 안 띄운다. later = "나중에"가 할 일
+func _show_upgrade_tip(later: Callable) -> void:
+	var done := func(next: Callable) -> void:
+		upgrade_tip = true
+		_save_progress()
+		next.call()
+	menu_layer.queue_free()
+	var box := _make_overlay(Color(0, 0, 0, 0.6))
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var col := _make_card(box, 600)
+	col.add_child(_centered_label("왕을 강화해 보세요!", 48, Color(1.0, 0.86, 0.25)))
+	col.add_child(_gap(4))
+	col.add_child(_centered_rich("%s %d" % [_img("gem", 72), gems], 60, Color(0.6, 0.85, 1.0)))
+	col.add_child(_gap(4))
+	col.add_child(_centered_rich("판을 하면 모이는 보석으로\n왕과 회관을 영구히 키웁니다", 32, Color(1, 1, 1)))
+	col.add_child(_gap(10))
+	var go := _make_button("강화하러 가기", done.bind(_go_upgrades), false)
+	_style_button(go, true)
+	col.add_child(go)
+	col.add_child(_make_button("나중에", done.bind(later), false))
 
 
 ## 결과 화면의 별 (v0.55): 남은 회관 체력바가 왼쪽부터 차오르고, 별 기준선(STAR_HP_RATIOS, 40%·80%)을 넘을 때
