@@ -603,6 +603,7 @@ var cleared := 0               # 앞에서부터 깬 스테이지 수 (다음 �
 var gems := 0                  # 영구 재화
 var test_unlock := false        # v0.9.3: 테스트용 "전부 열기"를 눌렀다 → 어려움 판·단계를 별 없이 연다 ([settings] test_unlock, 옛 파일엔 없음 = false)
 var upgrade_tip := false       # v0.14.0: "왕을 강화해 보세요" 창을 이미 보여 줬다 ([settings] upgrade_tip)
+var news_seen := 0             # v0.16.0: 마지막으로 새 소식을 본 VERSION_CODE ([settings] news_seen, 옛 저장에는 없다 = 0 = 전부 보여 줌)
 var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
 var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 받은 별 (0~3)
 

@@ -395,6 +395,10 @@ func _star_icons(n: int, size: int) -> String:
 ## 홈 화면. menu_page에 따라 스테이지 고르기 쪽이나 강화 쪽을 그린다.
 ## 쪽을 바꿀 때는 장면을 다시 읽지 않고 이 화면만 지우고 다시 그린다 (_show_menu_page).
 func _build_menu() -> void:
+	if menu_page == "stages" and _should_show_news():
+		_make_overlay(Color(0, 0, 0, 0.5))
+		_show_news(news_seen, _show_menu_page.bind("stages", menu_world))
+		return
 	if menu_page == "stages" and _should_tip_upgrade():
 		_make_overlay(Color(0, 0, 0, 0))
 		_show_upgrade_tip(_show_menu_page.bind("stages", menu_world))
@@ -866,8 +870,50 @@ func _build_end_overlay(r: Dictionary, show_next: bool) -> void:
 	col.add_child(_centered_rich(_upgrade_summary(), 22, Color(0.86, 0.78, 0.66)))
 
 
+## 새 소식 (v0.16.0, 준기님): 업데이트한 뒤 홈에 처음 오면 안 본 소식을 한 번 보여 준다. 처음 까는 사람에게는 안 보인다. 설정에서 다시 볼 수 있다
+func _should_show_news() -> bool:
+	if test_bot or int(Data.NEWS[0].code) <= news_seen:
+		return false
+	if cleared == 0 and gems == 0 and _spent_gems() == 0:
+		news_seen = int(Data.NEWS[0].code)   # 처음 하는 사람: 바뀐 것이 뭔지 모르니 건너뛴다
+		_save_progress()
+		return false
+	return true
+
+
+## since보다 새 소식만 보여 준다 (0 = 전부). 닫으면 next
+func _show_news(since: int, next: Callable) -> void:
+	menu_layer.queue_free()
+	var box := _make_overlay(Color(0, 0, 0, 0.5))
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS   # 일시정지 안의 설정에서도 눌리게
+	var col := _make_card(box, 620)
+	col.add_child(_centered_label("새 소식", 48, Color(1.0, 0.86, 0.25)))
+	for n in Data.NEWS:
+		if int(n.code) <= since:
+			break
+		col.add_child(_centered_label(str(n.ver), 24, Color(0.85, 0.80, 0.72)))
+		for line in n.lines:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 18)
+			var pic := TextureRect.new()
+			pic.texture = _icon(str(line[0]))
+			pic.custom_minimum_size = Vector2(64, 64)
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			row.add_child(pic)
+			row.add_child(_make_label(str(line[1]), 28, Color(1, 1, 1)))
+			col.add_child(row)
+	col.add_child(_gap(6))
+	var ok := _make_button("확인", func() -> void:
+		news_seen = maxi(news_seen, int(Data.NEWS[0].code))
+		_save_progress()
+		next.call(), false)
+	_style_button(ok, true)
+	col.add_child(ok)
+
+
 ## 강화를 한 번도 안 산 사람이 살 만큼 보석을 모았고, 아직 안 알려 줬나 (v0.14.0)
-## 단비님: 강화를 모른 채 맨몸으로 보통 판을 다 깼다. 이기기만 하면 진 화면 안내를 못 본다
+## 단비님: 4-1까지 강화를 한 번도 안 샀다. 이기기만 하면 진 화면 안내를 못 본다
 func _should_tip_upgrade() -> bool:
 	return not upgrade_tip and not test_bot and _spent_gems() == 0 and gems >= UPGRADE_TIP_GEMS
 
@@ -1350,10 +1396,24 @@ func _build_settings_page(box: VBoxContainer, back: Callable) -> void:
 		copy_btn.text = "복사했어요! 카톡에 붙여 넣으세요")
 	box.add_child(copy_btn)
 	box.add_child(_gap(8))
-	# v0.13.4: 개인정보처리방침 (폰 브라우저로 연다)
-	box.add_child(_make_button("개인정보처리방침", func() -> void: OS.shell_open(PRIVACY_URL), false))
+	# 새 소식(v0.16.0)과 개인정보처리방침(v0.13.4, 폰 브라우저로 연다)은 한 줄에 나란히 (세로가 짧은 화면에서 넘치지 않게)
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 12)
+	box.add_child(pair)
+	for b: Button in [_make_button("새 소식", _show_news.bind(0, _reopen_settings.bind(back)), false), _make_button("개인정보처리방침", func() -> void: OS.shell_open(PRIVACY_URL), false)]:
+		b.custom_minimum_size.x = 0
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pair.add_child(b)
 	box.add_child(_gap(8))
 	box.add_child(_make_button("돌아가기", back, false))
+
+
+## 새 소식을 닫으면 보던 설정으로 돌아온다 (홈에서 열었으면 홈 설정, 판을 멈추고 열었으면 그 설정)
+func _reopen_settings(back: Callable) -> void:
+	if back == Callable(_leave_settings_home):
+		_show_menu_page("settings", menu_world)
+	else:
+		_pause_settings()
 
 
 func _leave_settings_home() -> void:
