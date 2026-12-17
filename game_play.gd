@@ -116,7 +116,7 @@ func _king_attack(delta: float) -> void:
 	king_slash.position = Vector3(0, KING_SLASH_Y, 0)
 	king_slash_t = 0.0
 	king_slash.visible = true
-	var killed := _damage_area(king.position, KING_RANGE, _hp_level(), king_hits, 1)
+	var killed := _damage_area(king.position, KING_RANGE, _hp_level(false), king_hits, 1)
 	_spawn_flash(king.position + Vector3(0, 0.3, 0), KING_RANGE, Color(0.75, 0.9, 1.0, 0.3), true)
 	if killed > 0:
 		_spawn_debris(king.position + Vector3(0, 0.5, 0), 3 + killed * 2, mesh_debris)
@@ -128,12 +128,13 @@ func _king_attack(delta: float) -> void:
 
 # ───────────── 적 ─────────────
 ## 지금 나오는 쫄몹의 체력
-func _hp_level() -> int:
+## late = false: 왕·기사·횃불의 피해 (v0.22.0). 끝없는 판 후반에 더 오르는 몫은 빼서, 늦게까지 버티면 왕도 한 방에 못 벤다 (1-1을 왕과 기사만으로 24분 버텼다)
+func _hp_level(late: bool = true) -> int:
 	var level := int(stage.hp_start) + int(elapsed / float(stage.hp_ramp))
 	if endless and elapsed > float(stage.time):
 		# 끝없는 판: 원래 스테이지 시간을 넘기면 넘긴 시간의 제곱으로 더 오른다 (언젠가는 반드시 무너지게)
-		var over := (elapsed - float(stage.time)) / ENDLESS_RAMP
-		level += int(over * over)
+		var over := elapsed - float(stage.time)
+		level += int(maxf(pow(over / ENDLESS_RAMP, 2.0), pow(over / ENDLESS_RAMP_LATE, 4.0) if late else 0.0))
 	if rules.has("hp"):
 		level = ceili(level * float(rules.hp))   # 어려움 판. 왕·기사·횃불 피해도 이 값이라 쫄몹은 여전히 한 방. 탑만 힘들어진다
 	return level
@@ -771,7 +772,7 @@ func _update_pickups(delta: float) -> void:
 		torch_tick -= delta
 		if torch_tick <= 0.0:
 			torch_tick = TORCH_TICK
-			var killed := _damage_area(king.position, TORCH_RADIUS, _hp_level(), 999, 1)
+			var killed := _damage_area(king.position, TORCH_RADIUS, _hp_level(false), 999, 1)
 			_spawn_flash(king.position + Vector3(0, 0.2, 0), TORCH_RADIUS, Color(1.0, 0.45, 0.08, 0.45), true)
 			if killed > 0:
 				_spawn_debris(king.position + Vector3(0, 0.5, 0), 3 + killed, mesh_debris)
@@ -829,7 +830,7 @@ func _update_knights(delta: float) -> void:
 			var idx := _index_of(kn.target)
 			if idx != -1:
 				var p: Vector3 = kn.target.pos
-				if _apply_damage(idx, _hp_level(), node.position, 1):
+				if _apply_damage(idx, _hp_level(false), node.position, 1):
 					_spawn_debris(p, 4, mesh_debris)
 				else:
 					_spawn_debris(p, 2, mesh_spark)

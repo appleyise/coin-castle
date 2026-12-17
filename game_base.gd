@@ -271,6 +271,7 @@ const ENDLESS_BOSS_GAP := 35.0         # 끝없는 판: 적힌 보스가 다 나
 const ENDLESS_GEM_KNEE := 1.5          # 끝없는 판 보석: 진 판과 같은 식(버틴 시간 / 스테이지 시간). 이 비율까지는 그대로, 넘은 만큼은 ENDLESS_GEM_SLOPE배로 천천히 는다 (v0.13.2, 전엔 여기서 멈췄다)
 const ENDLESS_GEM_SLOPE := 0.5         # 꺾인 뒤 느는 속도. 상한은 없다
 const ENDLESS_RAMP := 15.0             # 끝없는 판: 스테이지 시간을 넘긴 뒤 적 체력이 (넘긴 초 / 이 값)의 제곱만큼 더 오른다
+const ENDLESS_RAMP_LATE := 56.0        # 끝없는 판 후반 (v0.22.0): (넘긴 초 / 이 값)의 네제곱이 위 제곱보다 커지면(넘긴 지 209초쯤) 그쪽을 쓴다. 강화를 다 한 사람도 10분쯤에는 밀리게
 
 const FIRE_SECONDS := 2.5          # 불바닥이 남는 시간
 const FIRE_TICK := 0.5             # 불바닥이 피해를 주는 간격
