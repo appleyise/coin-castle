@@ -2445,9 +2445,36 @@ func _offer_perks() -> void:
 	if offers.is_empty():
 		return
 	if test_bot:
+		if test_perk != "":
+			_force_perk(test_perk)
+			return
 		_apply_perk(offers[randi() % offers.size()])
 		return
 	_show_perk_cards(offers)
+
+
+## --perk=key: 봇이 보스를 잡을 때마다 늘 같은 카드를 받는다 (카드 세기 비교, v0.21.0). 탑 카드는 많이 지은 종류부터 돌아가며, "none" = 아무것도 안 받음
+func _force_perk(key: String) -> void:
+	for d in Data.ENDLESS_PERKS:
+		if str(d.key) != key:
+			continue
+		if not d.get("tower", false):
+			_apply_perk({"id": key, "def": d, "type": "", "icon": str(d.icon)})
+			return
+		var counts := {}
+		for t in towers:
+			if str(t.info.get("mode", "")) in ["coins", "soldiers"] or (d.has("need") and float(t.info.get(str(d.need), 0.0)) <= 0.0):
+				continue
+			counts[t.type] = int(counts.get(t.type, 0)) + 1
+		var best := ""
+		var score := -1.0
+		for type in counts:
+			var s := float(counts[type]) / (1.0 + _perk_sum(str(d.stat), type) / float(d.value))
+			if s > score:
+				score = s
+				best = type
+		if best != "":
+			_apply_perk({"id": "%s:%s" % [d.stat, best], "def": d, "type": best, "icon": "tower_" + best})
 
 
 ## 후보 카드를 모아 무게대로 겹치지 않게 뽑는다. 한 장 = {"id", "def", "type"(탑 카드만), "icon", "label"}
@@ -2464,7 +2491,10 @@ func _perk_offers() -> Array:
 	var pool: Array = []    # [카드, 무게]
 	for d in Data.ENDLESS_PERKS:
 		if not d.get("tower", false):
-			pool.append([{"id": str(d.key), "def": d, "type": "", "icon": str(d.icon), "label": str(d.label)}, 1])
+			var card := {"id": str(d.key), "def": d, "type": "", "icon": str(d.icon), "label": str(d.label)}
+			if d.has("gift"):
+				card.show = "+%d" % _perk_gift(d)
+			pool.append([card, 1])
 			continue
 		for type in types:
 			var info: Dictionary = Data.TOWERS[type]
@@ -2489,6 +2519,11 @@ func _perk_offers() -> Array:
 	return picked
 
 
+## 코인 카드가 줄 코인 (v0.21.0): 지금 가진 코인의 gift배, 적어도 gift_min
+func _perk_gift(d: Dictionary) -> int:
+	return maxi(int(d.gift_min), int(coins * float(d.gift)))
+
+
 ## 고른 카드를 판에 적용하고 기록한다 (탑 카드는 _perk_sum으로 쏠 때마다 본다)
 func _apply_perk(c: Dictionary) -> void:
 	var d: Dictionary = c.def
@@ -2499,7 +2534,7 @@ func _apply_perk(c: Dictionary) -> void:
 	if d.has("heal"):
 		hall_hp = mini(hall_max, hall_hp + ceili(hall_max * float(d.heal)))
 	if d.has("gift"):
-		coins += int(d.gift)
+		coins += _perk_gift(d)
 	var id: String = c.id
 	if not perks.has(id):
 		perk_order.append(id)

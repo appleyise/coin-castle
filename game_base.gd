@@ -104,7 +104,8 @@ var mat_checked := {}          # _keep_materials가 이미 본 재질 (같은 �
 var loading_layer: CanvasLayer = null   # 로딩 화면 (v0.81)
 var loading_fill: ColorRect
 const LOADING_BAR_SIZE := Vector2(440, 40)
-static var test_branch := 0       # --branch=N: 봇이 고를 강화 갈래 (v0.76 시험)
+static var test_perk := ""             # --perk= : 봇이 늘 받는 끝없음 카드 (_force_perk)
+var test_branch := 0       # --branch=N: 봇이 고를 강화 갈래 (v0.76 시험)
 static var test_gems := -1        # --gems=N: 판이 끝날 때 갖고 있던 보석, -1이면 안 씀 (v0.13.7 시험)
 const UPGRADE_TIP_GEMS := 80     # 강화를 한 번도 안 산 사람에게 이만큼 모이면 한 번 알려 준다 (UPGRADE_HINT 첫 항목 "베기" 1단계 값)
 static var test_upgrades := 0

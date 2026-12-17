@@ -144,6 +144,10 @@ const UNITS := {
 # 게임 안 "새 소식" (v0.16.0). 새것을 맨 위에. code = 그 버전의 VERSION_CODE (저장된 news_seen보다 크면 홈에서 한 번 보여 준다).
 # 플레이하는 사람이 바로 알아챌 것만 짧게 적는다. 고칠 것이 작은 버그뿐이면 안 적어도 된다. 줄 = [아이콘, 글]
 const NEWS := [
+	{"code": 133, "ver": "v0.21.0", "lines": [
+		["upgrade", "끝없는 판 카드의 세기를\n고르게 맞췄어요"],
+		["coin", "코인 카드는 이제 가진 코인의\n절반을 더 줘요"],
+	]},
 	{"code": 132, "ver": "v0.20.0", "lines": [
 		["dragon", "코인을 1500개 모으면\n드래곤 칸이 열려요"],
 		["kills", "코인 3000개를 내면 드래곤이\n맵 전체에 불을 뿜어요"],
@@ -186,22 +190,24 @@ const UPGRADE_HINT := ["king_hits", "knights", "hall_hp", "pay_speed", "start_co
 # 준기님(2026-12-14): "탑을 다 올리면 공격력·공속 칸밖에 할 게 없다, 로그라이크로". 숫자는 대략이고 해 본 뒤 맞춘다.
 # tower = true: 그 판에 칸이 있는 탑 종류마다 한 장씩 후보 (쏘는 탑만, 금고·병영은 빠진다). label의 %s에 탑 이름.
 #   stat은 탑 쪽에서 보는 값: dmg(피해 x(1+합)), rate(공격 간격 ÷(1+합)), reach(사거리 x(1+합)), blast(폭발 범위 x(1+합), need의 값이 0보다 큰 탑만)
-# add_var: 판 안 값에 value만큼 더한다. knights: 기사를 더 부른다. heal: 회관 최대 체력의 비율만큼 채운다. gift: 코인을 바로 준다.
+# add_var: 판 안 값에 value만큼 더한다. knights: 기사를 더 부른다. heal: 회관 최대 체력의 비율만큼 채운다. gift: 가진 코인의 이 비율만큼 코인을 바로 준다(gift_min보다 적으면 gift_min. 카드에는 받을 코인 수를 적는다).
 # show: 카드에 크게 보이는 숫자. badge: 탑 그림 옆에 붙는 작은 그림(없으면 "")
+# v0.21.0(준기님: 강화가 너무 세고 코인은 가치가 없다): 봇이 한 카드만 계속 받게 해 재 보니(--perk=) 카드 없이 버틴 시간보다 공격력 +46%, 공속 +36%,
+# 코인·베기·자석은 0~2%였다. 센 것은 낮추고 약한 것은 올렸다.
 const ENDLESS_PERKS := [
-	{"key": "dmg", "tower": true, "stat": "dmg", "label": "%s탑 공격력", "badge": "attack", "value": 0.25, "show": "+25%"},
-	{"key": "rate", "tower": true, "stat": "rate", "label": "%s탑 공격 속도", "badge": "rate", "value": 0.20, "show": "+20%"},
-	{"key": "reach", "tower": true, "stat": "reach", "label": "%s탑 사거리", "badge": "", "value": 0.15, "show": "+15%"},
+	{"key": "dmg", "tower": true, "stat": "dmg", "label": "%s탑 공격력", "badge": "attack", "value": 0.10, "show": "+10%"},
+	{"key": "rate", "tower": true, "stat": "rate", "label": "%s탑 공격 속도", "badge": "rate", "value": 0.08, "show": "+8%"},
+	{"key": "reach", "tower": true, "stat": "reach", "label": "%s탑 사거리", "badge": "", "value": 0.25, "show": "+25%"},
 	{"key": "blast", "tower": true, "stat": "blast", "need": "blast", "label": "%s탑 폭발 범위", "badge": "", "value": 0.25, "show": "+25%"},
-	{"key": "king_speed", "label": "왕 이동 속도", "icon": "up_speed", "add_var": "king_speed", "value": 0.6, "show": "+0.6"},
-	{"key": "king_hits", "label": "한 번에 베는 적", "icon": "up_hits", "add_var": "king_hits", "value": 1, "show": "+1"},
-	{"key": "coin_reach", "label": "코인 끌어오기", "icon": "up_magnet", "add_var": "coin_pull_range", "value": 0.6, "show": "+0.6m"},
-	{"key": "knight", "label": "기사", "icon": "up_knight", "knights": 1, "show": "+1"},
+	{"key": "king_speed", "label": "왕 이동 속도", "icon": "up_speed", "add_var": "king_speed", "value": 1.0, "show": "+1.0"},
+	{"key": "king_hits", "label": "한 번에 베는 적", "icon": "up_hits", "add_var": "king_hits", "value": 4, "show": "+4"},
+	{"key": "coin_reach", "label": "코인 끌어오기", "icon": "up_magnet", "add_var": "coin_pull_range", "value": 2.0, "show": "+2m"},
+	{"key": "knight", "label": "기사", "icon": "up_knight", "knights": 2, "show": "+2"},
 	{"key": "heal", "label": "회관 회복", "icon": "hall", "heal": 0.3, "show": "+30%"},
-	{"key": "gift", "label": "코인", "icon": "coin", "gift": 80, "show": "+80"},
+	{"key": "gift", "label": "코인", "icon": "coin", "gift": 0.5, "gift_min": 500, "show": ""},
 ]
 const ENDLESS_PERK_PICKS := 3           # 한 번에 보여 주는 카드 수
-const ENDLESS_PERK_BUILT_WEIGHT := 3    # 이 판에 지은 탑 종류의 카드는 이만큼 자주 나온다 (안 지은 종류·탑 아닌 카드는 1)
+const ENDLESS_PERK_BUILT_WEIGHT := 2    # 이 판에 지은 탑 종류의 카드는 이만큼 자주 나온다 (안 지은 종류·탑 아닌 카드는 1)
 
 # ───────────── 화살비 칸 (v0.14.0, 전에는 증원 칸 v0.12.0) ─────────────
 # 회관 근처에 판마다 저절로 놓이는 칸. 값을 다 내면 하늘에서 화살이 waves번 쏟아져(gap초 간격), 칸이나 회관에서 reach 안의 모든 적이 맞는다.

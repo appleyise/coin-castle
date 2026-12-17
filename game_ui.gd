@@ -1823,7 +1823,7 @@ func _perk_card(c: Dictionary) -> Button:
 	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(name_l)
 	var have := int(perks[c.id].n) if perks.has(c.id) else 0
-	var num := _make_label(str(c.def.show) + ("\n(%d장)" % have if have > 0 else ""), 50, Color(0.85, 0.45, 0.05))
+	var num := _make_label(str(c.get("show", c.def.show)) + ("\n(%d장)" % have if have > 0 else ""), 50, Color(0.85, 0.45, 0.05))
 	num.add_theme_constant_override("outline_size", 0)
 	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
