@@ -9,6 +9,7 @@
 | 기기 ID | 처음 켤 때 앱이 만드는 무작위 12자리 16진수. 폰 고유번호(IMEI·광고 ID 등)가 아니다 | `main.gd` `device_id` (Crypto 난수) |
 | 닉네임 | 처음 켤 때 사용자가 직접 입력, 설정에서 바꿈 | `main.gd` `_show_nickname_dialog` |
 | 판 기록 | 판 시각, 버전, 스테이지, 모드, 결과, 별, 회관 체력, 버틴 초, 처치 수, 남은 코인, 보석, 집, 탑, 강화 단계 | `tools/sheet_log.gs` KEYS |
+| 켠 기록 | 게임을 켠 날짜·시각과 버전, 하루 한 번 (v0.19.0) | `main.gd` `_log_open` |
 | 보내는 곳 | 개발자의 구글 시트(Apps Script 웹 앱), HTTPS | `game_base.gd` `LOG_URL` |
 | 지금 상태 | **v0.9.1 Test(2026-12-14)부터 `LOG_URL`이 들어가 보낸다.** 봇·테스트 판(`test_mode`)은 안 보낸다 | `game_base.gd` `LOG_URL` |
 | 그 밖 | 광고·분석 SDK·위치·연락처·사진 접근 없음. 저장은 폰 안 `user://save.cfg` | |

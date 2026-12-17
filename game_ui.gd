@@ -1736,6 +1736,8 @@ func _show_nickname_dialog(first: bool) -> void:
 			return
 		nickname = nick
 		_save_progress()
+		_log_open()
+		_flush_log_queue(Callable())
 		layer.queue_free()
 		if menu_page == "settings" and menu_layer != null:
 			_show_menu_page("settings", menu_world)   # 설정 화면의 닉네임 글자를 새로

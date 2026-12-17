@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.18.1 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 130              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.19.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 131              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -46,6 +46,7 @@ func _ready() -> void:
 			if nickname == "" and (test_shot_path == "" or "--nick" in OS.get_cmdline_user_args()):
 				_show_nickname_dialog(true)   # v0.97: 처음 켤 때 닉네임
 			_check_update()
+			_log_open()
 			_flush_log_queue(Callable())   # 지난번에 못 보낸 판 기록
 		_keep_materials_soon()   # v0.80: 월드를 바꿔 장면을 다시 읽어도 셰이더를 다시 번역하지 않게
 		_warm_in_menu()   # v0.81: 홈에 있는 동안 판에 쓸 것을 조금씩 미리 그린다
@@ -935,6 +936,7 @@ func _load_progress() -> void:
 	test_unlock = bool(cfg.get_value("settings", "test_unlock", false))
 	upgrade_tip = bool(cfg.get_value("settings", "upgrade_tip", false))
 	news_seen = int(cfg.get_value("settings", "news_seen", 0))
+	open_logged = str(cfg.get_value("settings", "open_logged", ""))
 	coin_tip = bool(cfg.get_value("settings", "coin_tip", false))
 	nickname = str(cfg.get_value("settings", "nickname", ""))   # v0.97부터. 옛 파일에는 없다 (= 처음 켤 때 묻는다)
 	device_id = str(cfg.get_value("meta", "device_id", ""))
@@ -999,6 +1001,7 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "test_unlock", test_unlock)
 	cfg.set_value("settings", "upgrade_tip", upgrade_tip)
 	cfg.set_value("settings", "news_seen", news_seen)
+	cfg.set_value("settings", "open_logged", open_logged)
 	cfg.set_value("settings", "coin_tip", coin_tip)
 	cfg.set_value("meta", "device_id", device_id)
 	for i in endless_best:
@@ -1428,6 +1431,25 @@ func _append_play_log(won: bool, earned: int) -> void:
 		f.store_string("\n".join(lines) + "\n")
 
 
+## 게임을 켠 것도 시트에 한 줄 남긴다 (v0.19.0, 준기님: 깔고 한 판도 안 끝낸 테스터가 보이게). 모드 "켜기", 판 숫자는 비어 있다.
+## 날짜·버전·닉네임이 같으면 한 번만. 닉네임을 정하기 전에는 남기지 않는다 (정하면 _show_nickname_dialog가 다시 부른다)
+func _log_open() -> void:
+	if test_mode or nickname == "":
+		return
+	var t := Time.get_datetime_dict_from_system()
+	var key := "%04d-%02d-%02d %s %s" % [t.year, t.month, t.day, VERSION, nickname]
+	if open_logged == key:
+		return
+	open_logged = key
+	_save_progress()
+	var q := _read_log_queue()
+	q.append({"t": "%04d-%02d-%02d %02d:%02d" % [t.year, t.month, t.day, t.hour, t.minute], "ver": VERSION,
+			"stage": "-", "mode": "켜기", "result": "-", "rid": _log_rid("open")})
+	if q.size() > LOG_QUEUE_MAX:
+		q = q.slice(q.size() - LOG_QUEUE_MAX)
+	_write_log_queue(q)
+
+
 func _read_play_log() -> Array:
 	var out: Array = []
 	if not FileAccess.file_exists(PLAY_LOG_PATH):
@@ -1480,13 +1502,13 @@ func _flush_log_queue(on_done: Callable) -> void:
 		sent_ids[str(r.rid)] = true
 	log_http = HTTPRequest.new()
 	log_http.timeout = LOG_TIMEOUT
+	log_http.max_redirects = 0   # 넘겨주는 주소는 _log_confirm이 따로 읽는다
 	add_child(log_http)
 	log_sending = q.size()
-	log_busy_until = Time.get_ticks_msec() + int(LOG_TIMEOUT * 1000.0) + 5000
+	log_busy_until = Time.get_ticks_msec() + int(LOG_TIMEOUT * 2000.0) + 5000
 	var body := JSON.stringify({"id": device_id, "nick": nickname, "rows": q})
-	log_http.request_completed.connect(func(res: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
-		# Apps Script는 받은 뒤 다른 주소로 넘긴다(302). 넘긴 곳까지 따라가 200이면 성공
-		var ok := res == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 400
+	log_http.request_completed.connect(func(_r: int, code: int, h: PackedStringArray, _b: PackedByteArray) -> void:
+		var ok: bool = await _log_confirm(code, h)
 		var sent := 0
 		if ok:   # 보낸 줄만 지운다 (그 사이 새로 쌓인 줄은 남긴다)
 			var keep: Array = []
@@ -1509,6 +1531,29 @@ func _flush_log_queue(on_done: Callable) -> void:
 		log_busy_until = 0
 		if on_done.is_valid():
 			on_done.call(0, false)
+
+
+## Apps Script는 줄을 적은 뒤 답을 다른 주소로 넘긴다(302). 그 주소를 GET으로 읽어 {"ok":true}면 성공이다 (v0.19.0).
+## 전에는 HTTPRequest가 알아서 따라가게 뒀는데, 본문을 그대로 들고 가서 400이 왔다. 시트에는 적혔는데 실패로 알고
+## 홈에 올 때마다 쌓인 기록을 전부 다시 보냈다 (시트 쪽은 rid로 걸러서 겹치지 않았다)
+func _log_confirm(code: int, headers: PackedStringArray) -> bool:
+	if code != 302:
+		return false
+	var to := ""
+	for line in headers:
+		if line.to_lower().begins_with("location:"):
+			to = line.substr(9).strip_edges()
+	if not to.begins_with("https://script.googleusercontent.com/"):
+		return false
+	var req := HTTPRequest.new()
+	req.timeout = LOG_TIMEOUT
+	add_child(req)
+	if req.request(to) != OK:
+		req.queue_free()
+		return false
+	var got: Array = await req.request_completed
+	req.queue_free()
+	return got[0] == HTTPRequest.RESULT_SUCCESS and got[1] == 200 and (got[3] as PackedByteArray).get_string_from_utf8().contains("\"ok\":true")
 
 
 ## 판 기록 한 줄의 고유 id: 기기 id + 지금 시각(밀리초) + 스테이지 + 작은 난수

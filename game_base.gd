@@ -617,6 +617,7 @@ var merge_fx: Array = []       # 큰 코인으로 합쳐지며 날아가는 코�
 var gain_pop := 0              # 아직 안 띄운 큰 코인 값
 var gain_pop_cd := 0.0
 var coin_tip := false          # v0.18.0: "코인은 합쳐진다" 안내를 이미 봤다 ([settings] coin_tip)
+var open_logged := ""          # v0.19.0: 마지막으로 "켜기"를 기록한 날짜·버전·닉네임 ([settings] open_logged, 옛 저장에는 없다)
 var news_seen := 0             # v0.16.0: 마지막으로 새 소식을 본 VERSION_CODE ([settings] news_seen, 옛 저장에는 없다 = 0 = 전부 보여 줌)
 var upgrades := {}             # 강화 이름 -> 단계 (stages.gd의 UPGRADES)
 var stars := {}                # 스테이지 번호(0부터) -> 가장 많이 받은 별 (0~3)
@@ -1006,6 +1007,7 @@ func _fmt_amount(v: float) -> String:
 @abstract func _show_notice(text: String, seconds: float) -> void
 @abstract func _hint_shared_plots() -> void
 @abstract func _read_play_log() -> Array
+@abstract func _log_open() -> void
 @abstract func _flush_log_queue(on_done: Callable) -> void
 @abstract func _log_queue_size() -> int
 @abstract func _end_game(won: bool) -> void
