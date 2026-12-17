@@ -172,7 +172,8 @@ const MAGNET_SECONDS := 4.0        # 자석: 이 시간 동안 맵의 모든 코
 const PICKUP_FLOAT := 2.2          # 아이템이 떠 있는 높이(m). 바닥에 두면 탑·나무에 가려서 공중에 띄운다 (v0.95, 준기님)
 
 # 회관 위험 알림 (v0.95, 준기님: 반대 길에서 오는 적을 놓쳐 회관이 많이 깎였다)
-const HALL_DANGER_DIST := 12.0     # 적이 회관까지 이 거리(m) 안이고 화면 밖이면 빨간 화살표로 가리킨다
+const HALL_DANGER_TIME := 5.0      # 적이 회관에 닿기까지 이 시간(초) 안이고 화면 밖이면 빨간 화살표로 가리킨다 (v0.15.1, 그 전엔 12m라 빠른 적은 2초 전에야 떴다)
+const HALL_DANGER_LEAD := 3.0      # 왕이 멀리 있으면 더 일찍: 왕이 회관까지 뛰어가는 시간 + 이만큼(초) (단비님: 쫓아가면 이미 늦다)
 const HALL_DANGER_COLOR := Color(1.0, 0.15, 0.15)
 const HALL_ALARM_GAP := 1.0        # 회관 맞는 경보음 최소 간격(초)
 
@@ -779,6 +780,7 @@ var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다:
 var hud_layer: CanvasLayer
 var minimap: Control = null      # 오른쪽 위 작은 지도 (v0.15.0)
 var minimap_t := 0.0
+var danger_spots: Array = []    # 회관이 위험한 길마다 맨 앞 적의 자리 (작은 지도에서 깜박인다)
 var lbl_coins: RichTextLabel     # 오른쪽 위 코인 (v0.48: 아이콘을 글 안에 넣으려고 RichTextLabel)
 var lbl_info: RichTextLabel
 var lbl_rules: RichTextLabel     # v0.94: 어려움 판 조건을 왼쪽 위 알약 아래에 판 내내 보여 준다 (준기님 "조건을 제대로 못 읽었다")

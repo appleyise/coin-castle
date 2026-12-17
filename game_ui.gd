@@ -253,6 +253,9 @@ func _draw_minimap(k: float, pad: float) -> void:
 		if not seen.has(cell):
 			seen[cell] = true
 			minimap.draw_rect(Rect2(q - Vector2(2, 2), Vector2(4, 4)), Color(0.95, 0.15, 0.12))
+	for d in danger_spots:   # 회관이 곧 맞을 길: 빨간 고리가 커졌다 작아진다 (v0.15.1)
+		var beat := 0.5 + 0.5 * sin(elapsed * 10.0)
+		minimap.draw_arc(at.call(d), 8.0 + 5.0 * beat, 0.0, TAU, 20, Color(1.0, 0.25, 0.2), 3.5, true)
 	var hall: Vector2 = at.call(lanes[0].pts[lanes[0].pts.size() - 1])
 	minimap.draw_rect(Rect2(hall - Vector2(8, 8), Vector2(16, 16)), Color(1, 1, 1))
 	minimap.draw_rect(Rect2(hall - Vector2(6, 6), Vector2(12, 12)), Color(0.20, 0.45, 0.95))

@@ -2141,14 +2141,19 @@ func _update_hall_alert(delta: float) -> void:
 			(hall_vignette.material as ShaderMaterial).set_shader_parameter("a", hall_flash)
 	if hud_layer == null:
 		return
-	var front: Dictionary = {}   # 길 -> [회관까지 남은 거리, 자리]
+	var front: Dictionary = {}   # 길 -> [회관까지 남은 시간(초), 자리]
+	var hall: Vector3 = lanes[0].pts[lanes[0].pts.size() - 1]
+	var limit := maxf(HALL_DANGER_TIME, king.position.distance_to(hall) / king_speed + HALL_DANGER_LEAD)
 	for e in enemies:
 		var lane: Dictionary = e.lane
-		var rem: float = lane.total - e.dist
-		if rem < HALL_DANGER_DIST:
+		var rem: float = (lane.total - e.dist) / maxf(0.1, e.speed)
+		if rem < limit:
 			var key: int = lane.idx
 			if not front.has(key) or rem < float(front[key][0]):
 				front[key] = [rem, e.pos]
+	danger_spots.clear()
+	for key in front:
+		danger_spots.append(front[key][1])
 	for li in lanes.size():
 		var lane: Dictionary = lanes[li]
 		var show := front.has(li) and not _on_screen(front[li][1])
