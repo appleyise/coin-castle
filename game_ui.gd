@@ -190,6 +190,8 @@ void fragment() {
 	pause.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause.add_theme_constant_override("icon_max_width", 40)
 
+	_build_minimap()
+
 	lbl_center = _make_label("", 36, Color(1, 1, 1))
 	lbl_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -201,6 +203,62 @@ void fragment() {
 	joy_knob = _make_circle(70.0, Color(1, 1, 1, 0.55))
 	hud_layer.add_child(joy_ring)
 	hud_layer.add_child(joy_knob)
+
+
+## 오른쪽 위 작은 지도 (v0.15.0, 단비님: 갈림길이 몇 개였는지, 내가 어디 있는지 모르겠다). 길·회관·탑·적·왕을 점으로 그린다.
+## 첫 판(안내가 나오는 1-1)에는 없다. 누르는 입력은 그대로 조이스틱으로 간다
+func _build_minimap() -> void:
+	minimap = null
+	if current_stage == 0:
+		return
+	var span := Vector2(bounds_max.x - bounds_min.x, bounds_max.z - bounds_min.z)
+	var pad := 8.0
+	var k := minf((MINIMAP_SIZE.x - pad * 2.0) / span.x, (MINIMAP_SIZE.y - pad * 2.0) / span.y)
+	minimap = Control.new()
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.clip_contents = true
+	var sz := span * k + Vector2.ONE * pad * 2.0
+	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	minimap.offset_left = -16.0 - sz.x
+	minimap.offset_right = -16.0
+	minimap.offset_top = 204.0 + _safe_top()
+	minimap.offset_bottom = minimap.offset_top + sz.y
+	minimap.draw.connect(_draw_minimap.bind(k, pad))
+	hud_layer.add_child(minimap)
+
+
+func _draw_minimap(k: float, pad: float) -> void:
+	var at := func(p: Vector3) -> Vector2:
+		return Vector2(p.x - bounds_min.x, p.z - bounds_min.z) * k + Vector2.ONE * pad
+	minimap.draw_style_box(_round_box(Color(0.08, 0.10, 0.12, 0.62), 14, 0), Rect2(Vector2.ZERO, minimap.size))
+	# 길: 아직 안 열린 길은 흐리게
+	for open in [false, true]:
+		for lane in lanes:
+			if (elapsed >= float(lane.open_at)) != open:
+				continue
+			var line := PackedVector2Array()
+			for p in lane.pts:
+				line.append(at.call(p))
+			minimap.draw_polyline(line, Color(0.93, 0.84, 0.62, 0.95 if open else 0.35), 6.0, true)
+	for t in towers:
+		minimap.draw_circle(at.call(t.pos), 3.5, Color(0.55, 0.85, 1.0))
+	# 적: 많을 때는 500마리라 같은 자리(3px 칸)는 한 번만 찍는다
+	var seen := {}
+	for e in enemies:
+		var q: Vector2 = at.call(e.pos)
+		if e.boss:
+			minimap.draw_circle(q, 6.0, Color(0.75, 0.10, 0.85))
+			continue
+		var cell := Vector2i(q / 3.0)
+		if not seen.has(cell):
+			seen[cell] = true
+			minimap.draw_rect(Rect2(q - Vector2(2, 2), Vector2(4, 4)), Color(0.95, 0.15, 0.12))
+	var hall: Vector2 = at.call(lanes[0].pts[lanes[0].pts.size() - 1])
+	minimap.draw_rect(Rect2(hall - Vector2(8, 8), Vector2(16, 16)), Color(1, 1, 1))
+	minimap.draw_rect(Rect2(hall - Vector2(6, 6), Vector2(12, 12)), Color(0.20, 0.45, 0.95))
+	var me: Vector2 = at.call(king.position)
+	minimap.draw_circle(me, 8.5, Color(0.10, 0.08, 0.05))
+	minimap.draw_circle(me, 6.5, Color(1.0, 0.82, 0.15))
 
 
 ## 판 안의 작은 버튼 (오른쪽 위 기준 위치). 누르는 입력은 조이스틱으로 가지 않는다.
@@ -1040,6 +1098,9 @@ func _new_is_tower(what: String) -> bool:
 
 
 func _update_hud() -> void:
+	if minimap != null and absf(elapsed - minimap_t) >= MINIMAP_GAP:
+		minimap_t = elapsed
+		minimap.queue_redraw()
 	if perk_dirty:
 		_refresh_perk_row()
 	lbl_coins.scale = Vector2.ONE * (1.0 + 0.3 * hud_pop)

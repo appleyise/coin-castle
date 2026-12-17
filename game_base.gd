@@ -193,6 +193,8 @@ const BRANCH_PLOT_OFFSET := Vector3(1.8, 0, 2.3)   # 빈 자리를 못 찾았을
 const PLOT_PAY_RATE := 30.0        # 칸에 처음 올라섰을 때 초당 빠져나가는 코인 수
 const PLOT_PAY_ACCEL := 3.0        # 서 있는 1초마다 속도가 300%씩 더해진다
 const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 시작된다 (지나가다 코인이 새지 않게)
+const MINIMAP_SIZE := Vector2(150, 200)   # 작은 지도의 가장 큰 크기(px). 맵 모양에 맞춰 한쪽이 줄어든다 (v0.15.0, 단비님)
+const MINIMAP_GAP := 0.15           # 이 초마다 다시 그린다
 const PLOT_REARM_DELAY := 1.0       # 방금 산 자리에 새로 생긴 칸(강화·전체 칸): 안 나가고 이만큼 더 서 있으면 이어서 결제한다 (v0.13.6, 단비님). 바로 떠나면 코인이 안 나간다
 const PLOT_REARM_KINDS := ["upgrade", "star", "rate"]   # 갈래(고르는 칸)와 증원(한 번에 하나씩 부르는 칸)은 나갔다 와야 한다
 const TUT_TOWERS := 3               # 첫 판 안내: 탑을 이만큼 지을 때까지 "더 지으세요"를 보여 준다 (v0.13.8)
@@ -775,6 +777,8 @@ var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다:
 
 # HUD
 var hud_layer: CanvasLayer
+var minimap: Control = null      # 오른쪽 위 작은 지도 (v0.15.0)
+var minimap_t := 0.0
 var lbl_coins: RichTextLabel     # 오른쪽 위 코인 (v0.48: 아이콘을 글 안에 넣으려고 RichTextLabel)
 var lbl_info: RichTextLabel
 var lbl_rules: RichTextLabel     # v0.94: 어려움 판 조건을 왼쪽 위 알약 아래에 판 내내 보여 준다 (준기님 "조건을 제대로 못 읽었다")
