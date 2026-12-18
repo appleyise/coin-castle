@@ -820,6 +820,8 @@ var achieve_stats := {}           # v0.11.0 업적용 누적 값 (stages.gd ACHI
 var achieve_claimed := {}         # v0.11.0 보석을 받은 업적 key -> true. 저장 파일 [achieve]
 var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
 var weekly_best := {}             # v0.25.0: 주간 도전 최고 기록: 주 번호 -> 버틴 초. 저장 파일 [weekly]
+var daily_day := ""                # v0.25.2: 오늘의 첫 판 보석 x2를 받은 날 ("2026-12-18"). 저장 [settings] daily_day, 옛 파일엔 없음 = 아직 안 받음
+const DAILY_GEM_MULT := 2
 static var test_week := -1        # --weekly=n: 이 주의 도전으로 (시험용)
 static var rank_data := {}        # v0.25.1: 주간 순위 (시트 doGet 답). week·n·rank·top + at(받은 시각 ms)
 static var rank_busy := false
@@ -1127,3 +1129,8 @@ func _week_left_text() -> String:
 
 func _weekly_open() -> bool:
 	return cleared >= Data.WEEKLY_OPEN_CLEARED or test_unlock
+
+
+## v0.25.2 오늘의 첫 판 보석 x2: 오늘(폰 시각 기준) 아직 안 받았나
+func _daily_ready() -> bool:
+	return daily_day != Time.get_date_string_from_system()

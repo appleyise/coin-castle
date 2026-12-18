@@ -532,6 +532,7 @@ func _build_stage_part(box: VBoxContainer) -> void:
 		hard_tier = _default_tier(menu_pick)   # v0.89: 고른 단계가 이 판에서 아직 안 열렸으면
 	box.add_child(_stage_map(first))
 	box.add_child(_stage_card(menu_pick))
+	_add_daily_tag(box)
 	var go := _make_button("시작", _start_stage.bind(menu_pick), not _stage_playable(menu_pick) or (hard and not _hard_tier_open(menu_pick, hard_tier)))
 	_style_button(go, true)
 	go.custom_minimum_size = Vector2(520, 112)
@@ -2062,6 +2063,7 @@ func _build_weekly_part(box: VBoxContainer) -> void:
 	var open := _weekly_open()
 	if not open:
 		box.add_child(_centered_rich("%s 보통 판 1-5를 깨면 열려요" % _img("lock", 28), 26, Color(1, 1, 1)))
+	_add_daily_tag(box)
 	var go := _make_button("시작", _start_weekly, not open)
 	_style_button(go, true)
 	go.custom_minimum_size = Vector2(520, 112)
@@ -2134,3 +2136,17 @@ func _fetch_rank() -> void:
 	if http.request("%s?week=%d&secs=%d" % [LOG_URL, wk, int(weekly_best.get(wk, 0))]) != OK:
 		rank_busy = false
 		http.queue_free()
+
+
+## v0.25.2 시작 버튼 바로 위: 오늘 첫 판 보석 x2가 남아 있으면 금색 알약 (준기님: 시작 버튼 근처에 보여야)
+func _add_daily_tag(box: VBoxContainer) -> void:
+	if not _daily_ready():
+		return
+	var tag := _make_rich(28, Color(0.35, 0.2, 0.02))
+	tag.add_theme_constant_override("outline_size", 0)
+	tag.fit_content = true
+	tag.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tag.text = "%s 오늘 첫 판 보석 x%d" % [_img("gem", 30), DAILY_GEM_MULT]
+	tag.add_theme_stylebox_override("normal", _round_box(Color(1.0, 0.86, 0.35), 24, 10))
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(tag)

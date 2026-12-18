@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.25.1 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 141              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.25.2 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 142              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -1013,6 +1013,7 @@ func _load_progress() -> void:
 	news_seen = int(cfg.get_value("settings", "news_seen", 0))
 	open_logged = str(cfg.get_value("settings", "open_logged", ""))
 	coin_tip = bool(cfg.get_value("settings", "coin_tip", false))
+	daily_day = str(cfg.get_value("settings", "daily_day", ""))
 	nickname = str(cfg.get_value("settings", "nickname", ""))   # v0.97부터. 옛 파일에는 없다 (= 처음 켤 때 묻는다)
 	device_id = str(cfg.get_value("meta", "device_id", ""))
 	if device_id == "":   # 전역 난수를 건드리지 않게 Crypto로 만든다 (--seed 판이 안 바뀐다)
@@ -1082,6 +1083,7 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "news_seen", news_seen)
 	cfg.set_value("settings", "open_logged", open_logged)
 	cfg.set_value("settings", "coin_tip", coin_tip)
+	cfg.set_value("settings", "daily_day", daily_day)
 	cfg.set_value("meta", "device_id", device_id)
 	for i in endless_best:
 		cfg.set_value("endless", str(i), endless_best[i])
@@ -1296,6 +1298,8 @@ func _give_up_gems() -> int:
 	var earned := _lose_gems_base()
 	if houses_built > 0:
 		earned += roundi(earned * HOUSE_GEM_BONUS * houses_built)
+	if earned > 0 and _daily_ready():
+		earned *= DAILY_GEM_MULT
 	return earned
 
 
@@ -1383,6 +1387,10 @@ func _end_game(won: bool) -> void:
 		var house_gems := roundi(earned * HOUSE_GEM_BONUS * houses_built)
 		earned += house_gems
 		r.notes.append("%s %d +%d" % [_img("house", 24), houses_built, house_gems])
+	if earned > 0 and _daily_ready():   # v0.25.2 오늘의 첫 판 (이기든 지든, 보석을 받는 첫 판)
+		daily_day = Time.get_date_string_from_system()
+		r.notes.append("오늘 첫 판 x%d" % DAILY_GEM_MULT)
+		earned *= DAILY_GEM_MULT
 	r.earned = earned
 	# v0.11.0 업적용 누적 값 (봇·테스트 판도 세지만 테스트는 저장하지 않는다)
 	_add_achieve_stat("kills", kills)
