@@ -241,6 +241,7 @@ const KING_LOOKS := [
 	{"name": "분홍 망토", "cape": Color(0.95, 0.45, 0.68), "crown": "gold", "world": -2},
 	{"name": "흰 망토 + 은관", "cape": Color(0.93, 0.93, 0.90), "crown": "silver", "world": -2},
 	{"name": "하늘 망토 + 큰 금관", "cape": Color(0.30, 0.55, 0.95), "crown": "big_gold", "world": -2},
+	{"name": "보랏빛 망토 + 은관", "cape": Color(0.36, 0.20, 0.55), "crown": "silver", "world": 5},   # v0.24.0 월드 6
 ]
 const KING_LOOK_GEMS := 800        # v0.23.0: 월드 겉모습을 보석으로 사는 값 (어려움 3단계로 열면 공짜)
 const KING_LOOK_SHOP_GEMS := 1200  # 보석으로만 사는 겉모습(world -2) 값

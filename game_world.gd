@@ -315,6 +315,10 @@ func _pawn_parts(body: Color, helmet: Color, extra: String, model: Mesh = null) 
 	elif extra == "spear":
 		parts.append([_box(0.04, 0.80, 0.04), Vector3(0.22, 0.05, 0.05), Color(0.55, 0.42, 0.28)])
 		parts.append([_box(0.08, 0.14, 0.08), Vector3(0.22, 0.50, 0.05), Color(0.80, 0.82, 0.85)])
+	elif extra == "ram":   # v0.24.0 공성추: 앞으로 뻗은 통나무 + 쇠 머리
+		parts.append([_box(0.16, 0.16, 0.80), Vector3(0, 0.02, 0.36), Color(0.45, 0.30, 0.18)])
+		parts.append([_box(0.22, 0.22, 0.12), Vector3(0, 0.02, 0.78), Color(0.55, 0.57, 0.62)])
+		parts.append([_box(0.40, 0.12, 0.50), Vector3(0, -0.24, 0.10), Color(0.35, 0.24, 0.15)])
 	elif extra == "horns":
 		parts.append([_box(0.08, 0.18, 0.08), Vector3(-0.12, 0.44, 0), Color(0.95, 0.90, 0.80)])
 		parts.append([_box(0.08, 0.18, 0.08), Vector3(0.12, 0.44, 0), Color(0.95, 0.90, 0.80)])

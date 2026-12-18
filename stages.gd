@@ -134,6 +134,9 @@ const UNITS := {
 			"helmet": Color(0.95, 0.95, 0.90), "spawn": "timed", "key": "healer", "heals": true},
 	"splitter": {"speed": 2.2, "hp_mult": 3.0, "shape": Vector3(1.4, 1.3, 1.4), "color": Color(0.55, 0.15, 0.55),
 			"spawn": "row", "key": "split", "row_phase": 1, "split_into": "grunt"},
+	# v0.24.0 공성추: 느리고 튼튼하고, 회관에 닿으면 5를 깎는다. 쫓아가 베어야 한다
+	"ram":     {"speed": 1.5, "hp_mult": 6.0, "shape": Vector3(1.5, 1.2, 1.9), "color": Color(0.30, 0.30, 0.36), "extra": "ram",
+			"spawn": "timed", "key": "ram", "hall_dmg": 5},
 }
 
 # ───────────── 영구 강화 (보석으로 산다) ─────────────
@@ -144,6 +147,10 @@ const UNITS := {
 # 게임 안 "새 소식" (v0.16.0). 새것을 맨 위에. code = 그 버전의 VERSION_CODE (저장된 news_seen보다 크면 홈에서 한 번 보여 준다).
 # 플레이하는 사람이 바로 알아챌 것만 짧게 적는다. 고칠 것이 작은 버그뿐이면 안 적어도 된다. 줄 = [아이콘, 글]
 const NEWS := [
+	{"code": 139, "ver": "v0.24.0", "lines": [
+		["crown", "월드 6 검은 성이 열렸어요.\n판 5개"],
+		["enemy", "새 적 공성추: 느리지만 회관에\n닿으면 크게 깎아요"],
+	]},
 	{"code": 138, "ver": "v0.23.0", "lines": [
 		["gem", "보석으로 올리는 강화 3개가\n새로 생겼어요"],
 		["crown", "왕 겉모습을 보석으로\n살 수 있어요"],
@@ -342,6 +349,11 @@ const HARD := [
 	{"coins": 0.6},                                   # 5-3 왕실 금고: 금고탑이 핵심
 	{"hp": 1.3, "max_towers": 9, "no_knights": 1},   # 5-4 세 갈래 성벽 (v0.22.3: 탑 8 → 9, 단비님 "5-5보다 어렵다")
 	{"boss_hp": 1.3},                               # 5-5 왕좌: 보통 판도 봇이 겨우 깬다
+	{"hp": 1.3},                                      # 6-1 검은 숲길
+	{"hp": 1.15},                                    # 6-2 해자 다리
+	{"hp": 1.45, "no_knights": 1},                    # 6-3 망루 언덕
+	{"hp": 1.4, "max_towers": 7},                 # 6-4 네 갈래 진영
+	{"hp": 1.1, "boss_hp": 1.3},                     # 6-5 검은 성
 ]
 
 # ───────────── 어려움 사다리 (v0.89, research-stages.md 3절, 2026-12-11 준기님) ─────────────
@@ -377,13 +389,18 @@ const HARD_TIERS := [
 	[{"hp": 1.2}, {"speed": 1.05, "hp": 1.05}],    # 5-3
 	[{"speed": 1.1}, {"hp": 1.05}],                # 5-4 (v0.22.2: speed 1.25·hp 1.08 → 단비님 3단계 6연패, 봇 0/3)
 	[{"hp": 1.1}, {"speed": 1.05}],                # 5-5
+	[{"hp": 1.2}, {"speed": 1.08}],                # 6-1
+	[{"hp": 1.2}, {"hp": 1.08}],                   # 6-2
+	[{"speed": 1.1}, {"hp": 1.08}],                # 6-3
+	[{"hp": 1.15}, {"speed": 1.05}],               # 6-4
+	[{"hp": 1.1}, {"speed": 1.05}],                # 6-5
 ]
 
 # ───────────── 월드 ─────────────
 # 스테이지 번호는 "월드-칸" (1-1 ~ 5-5). 월드 하나에 스테이지 5개.
 # 아래 STAGES에 아직 없는 칸은 홈 화면에 "준비 중"으로 나온다.
 const STAGES_PER_WORLD := 5
-const WORLDS := ["푸른 들판", "강 건너", "산 고개", "눈 숲", "왕도"]
+const WORLDS := ["푸른 들판", "강 건너", "산 고개", "눈 숲", "왕도", "검은 성"]
 # 월드마다 땅·흙길·하늘 색, decor = 나무·바위 모형 색에 곱하는 색 (없는 월드는 첫 번째 것을 쓴다)
 const WORLD_THEMES := [
 	{"ground": Color(0.22, 0.45, 0.29), "dirt": Color(0.64, 0.49, 0.39), "sky": Color(0.55, 0.75, 0.90), "decor": Color(0.90, 0.84, 0.78)},
@@ -391,6 +408,7 @@ const WORLD_THEMES := [
 	{"ground": Color(0.33, 0.37, 0.20), "dirt": Color(0.52, 0.46, 0.40), "sky": Color(0.66, 0.74, 0.84), "decor": Color(0.88, 0.86, 0.70)},
 	{"ground": Color(0.55, 0.62, 0.69), "dirt": Color(0.42, 0.37, 0.33), "sky": Color(0.74, 0.80, 0.88), "decor": Color(0.85, 0.95, 1.0)},
 	{"ground": Color(0.22, 0.33, 0.18), "dirt": Color(0.36, 0.35, 0.35), "sky": Color(0.86, 0.78, 0.64), "decor": Color(0.72, 0.80, 0.66)},
+	{"ground": Color(0.24, 0.24, 0.30), "dirt": Color(0.40, 0.33, 0.30), "sky": Color(0.60, 0.52, 0.66), "decor": Color(0.62, 0.62, 0.72)},   # v0.24.0 검은 성
 ]
 
 # ───────────── 스테이지 ─────────────
@@ -958,6 +976,132 @@ const STAGES := [
 			[12, -44, 25, "arrow"],
 		],
 		"bosses": [[35.0, 0], [80.0, 1], [120.0, 2], [160.0, 3], [200.0, 0], [235.0, 1], [260.0, 2]],
+		"star": Vector3(-7, 0, 13),
+	},
+	# ═══════════ 월드 6: 검은 성 (공성추, v0.24.0) ═══════════
+	# 공성추: 느리고 튼튼하며 회관에 닿으면 크게 깎는다(hall_dmg). 왕이 쫓아가 베어야 하는 적
+	{
+		"name": "검은 숲길", "new": "공성추",
+		"time": 230.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 13.0, "row_start": 0.28, "row_end": 0.16,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 45.0, "giant_gap": 16.0, "healer_from": 45.0, "healer_gap": 14.0,
+		"split_from": 25.0, "split_every": 14, "ram_from": 30.0, "ram_gap": 22.0,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-14, 0, -48), Vector3(-14, 0, -30), Vector3(0, 0, -22), Vector3(0, 0, -4), Vector3(0, 0, 12)]},
+			{"open_at": 35.0, "mult": 1.5, "pts": [
+				Vector3(14, 0, -48), Vector3(14, 0, -30), Vector3(0, 0, -22), Vector3(0, 0, -4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[4, 6, 5, "arrow"], [-4, 2, 15, "arrow"], [-4, -12, 20, "arrow"], [4, -12, 35, "cannon"],
+			[-10, -40, 25, "arrow"], [10, -40, 25, "arrow"], [-6, -30, 45, "fire"], [5, -29, 50, "frost"],
+			[-18, -36, 40, "cannon"], [18, -36, 60, "lightning"], [4, -4, 70, "barracks"], [-7, -22, 60, "catapult"],
+		],
+		"bosses": [[40.0, 0], [90.0, 1], [140.0, 0], [190.0, 1]],
+		"star": Vector3(-7, 0, 13),
+	},
+	{
+		"name": "해자 다리", "new": "",
+		"time": 240.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 14.0, "row_start": 0.28, "row_end": 0.16,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 40.0, "giant_gap": 15.0, "healer_from": 40.0, "healer_gap": 14.0,
+		"split_from": 25.0, "split_every": 14, "ram_from": 35.0, "ram_gap": 20.0,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-16, 0, -48), Vector3(-16, 0, -32), Vector3(0, 0, -20), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.5, "pts": [
+				Vector3(16, 0, -48), Vector3(16, 0, -32), Vector3(0, 0, -20), Vector3(0, 0, 12)]},
+			{"open_at": 80.0, "mult": 1.8, "pts": [
+				Vector3(0, 0, -52), Vector3(0, 0, -20), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[4, 6, 5, "arrow"], [-4, 2, 15, "arrow"], [-4, -8, 40, "cannon"], [4, -12, 20, "arrow"],
+			[-4, -40, 25, "arrow"], [4, -44, 35, "cannon"], [-10, -22, 45, "fire"], [10, -22, 45, "frost"],
+			[-20, -42, 30, "arrow"], [20, -42, 60, "lightning"], [-4, -28, 60, "catapult"], [4, -2, 70, "barracks"],
+			[4, -30, 60, "treasury"],
+		],
+		"bosses": [[40.0, 0], [85.0, 1], [130.0, 2], [175.0, 0], [210.0, 1]],
+		"star": Vector3(7, 0, 13),
+	},
+	{
+		"name": "망루 언덕", "new": "",
+		"time": 250.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 12.0, "row_start": 0.28, "row_end": 0.16,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 40.0, "giant_gap": 14.0, "healer_from": 40.0, "healer_gap": 13.0,
+		"split_from": 25.0, "split_every": 13, "ram_from": 30.0, "ram_gap": 18.0,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-8, 0, -50), Vector3(-8, 0, -38), Vector3(10, 0, -30), Vector3(10, 0, -16),
+				Vector3(-6, 0, -8), Vector3(0, 0, 2), Vector3(0, 0, 12)]},
+			{"open_at": 35.0, "mult": 1.5, "pts": [
+				Vector3(20, 0, -50), Vector3(20, 0, -38), Vector3(10, 0, -30), Vector3(10, 0, -16),
+				Vector3(-6, 0, -8), Vector3(0, 0, 2), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[4, 7, 5, "arrow"], [-4, 6, 15, "arrow"], [4, -8, 20, "arrow"], [-8, -11, 35, "cannon"],
+			[6, -22, 45, "fire"], [14, -22, 50, "frost"], [0, -30, 40, "cannon"], [-12, -44, 25, "arrow"],
+			[16, -44, 30, "arrow"], [0, -39, 60, "lightning"], [-7, -2, 70, "barracks"], [18, -31, 60, "catapult"],
+		],
+		"bosses": [[40.0, 0], [85.0, 1], [130.0, 0], [175.0, 1], [220.0, 0]],
+		"star": Vector3(-7, 0, 13),
+	},
+	{
+		"name": "네 갈래 진영", "new": "",
+		"time": 260.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 20.0, "row_start": 0.28, "row_end": 0.16,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 30.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 40.0, "giant_gap": 15.0, "healer_from": 40.0, "healer_gap": 14.0,
+		"split_from": 25.0, "split_every": 14, "ram_from": 35.0, "ram_gap": 18.0,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-20, 0, -44), Vector3(-20, 0, -20), Vector3(-6, 0, -10), Vector3(0, 0, 0), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.5, "pts": [
+				Vector3(20, 0, -44), Vector3(20, 0, -20), Vector3(6, 0, -10), Vector3(0, 0, 0), Vector3(0, 0, 12)]},
+			{"open_at": 70.0, "mult": 1.8, "pts": [
+				Vector3(-6, 0, -52), Vector3(-6, 0, -10), Vector3(0, 0, 0), Vector3(0, 0, 12)]},
+			{"open_at": 130.0, "mult": 2.0, "pts": [
+				Vector3(6, 0, -52), Vector3(6, 0, -10), Vector3(0, 0, 0), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[4, 7, 5, "arrow"], [-4, 7, 15, "arrow"], [-2, -12, 40, "cannon"], [-11, -9, 20, "arrow"],
+			[11, -9, 20, "arrow"], [-16, -30, 45, "fire"], [16, -30, 45, "frost"], [-2, -30, 60, "lightning"],
+			[-24, -32, 30, "arrow"], [24, -32, 30, "arrow"], [2, -42, 60, "catapult"], [-5, 0, 70, "barracks"],
+			[5, 0, 60, "treasury"],
+		],
+		"bosses": [[40.0, 0], [85.0, 1], [125.0, 2], [165.0, 3], [205.0, 0], [235.0, 1]],
+		"star": Vector3(7, 0, 13),
+	},
+	{
+		"name": "검은 성", "new": "",
+		"time": 300.0, "hall_hp": 100,
+		"hp_start": 1, "hp_ramp": 22.0, "row_start": 0.28, "row_end": 0.15,
+		"shield_from": 10.0, "shield_every": 5, "cav_from": 40.0, "cav_gap": 10.0, "cav_count": 4,
+		"giant_from": 50.0, "giant_gap": 14.0, "healer_from": 50.0, "healer_gap": 13.0,
+		"split_from": 30.0, "split_every": 14, "ram_from": 40.0, "ram_gap": 16.0,
+		"lanes": [
+			{"open_at": 0.0, "mult": 1.0, "pts": [
+				Vector3(-18, 0, -50), Vector3(-18, 0, -30), Vector3(-8, 0, -22), Vector3(-8, 0, -2),
+				Vector3(0, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 30.0, "mult": 1.4, "pts": [
+				Vector3(18, 0, -50), Vector3(18, 0, -30), Vector3(8, 0, -22), Vector3(8, 0, -2),
+				Vector3(0, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 75.0, "mult": 1.7, "pts": [
+				Vector3(0, 0, -54), Vector3(0, 0, -32), Vector3(-8, 0, -22), Vector3(-8, 0, -2),
+				Vector3(0, 0, 4), Vector3(0, 0, 12)]},
+			{"open_at": 150.0, "mult": 1.9, "pts": [
+				Vector3(0, 0, -54), Vector3(0, 0, -32), Vector3(8, 0, -22), Vector3(8, 0, -2),
+				Vector3(0, 0, 4), Vector3(0, 0, 12)]},
+		],
+		"plots": [
+			[-4, 10, 5, "arrow"], [-4, -12, 40, "barracks"], [-12, -6, 15, "arrow"], [12, -6, 15, "arrow"],
+			[-3, -22, 60, "catapult"], [-4, -40, 35, "cannon"], [14, -40, 35, "cannon"], [-12, -18, 45, "fire"],
+			[12, -18, 45, "lightning"], [-11, 1, 70, "frost"], [11, 1, 70, "treasury"], [-14, -44, 25, "arrow"],
+			[14, -44, 25, "arrow"],
+		],
+		"bosses": [[35.0, 0], [80.0, 1], [120.0, 2], [160.0, 3], [200.0, 0], [235.0, 1], [265.0, 2], [285.0, 3]],
 		"star": Vector3(-7, 0, 13),
 	},
 ]
