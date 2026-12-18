@@ -532,13 +532,13 @@ func _build_stage_part(box: VBoxContainer) -> void:
 		hard_tier = _default_tier(menu_pick)   # v0.89: 고른 단계가 이 판에서 아직 안 열렸으면
 	box.add_child(_stage_map(first))
 	box.add_child(_stage_card(menu_pick))
-	_add_daily_tag(box)
 	var go := _make_button("시작", _start_stage.bind(menu_pick), not _stage_playable(menu_pick) or (hard and not _hard_tier_open(menu_pick, hard_tier)))
 	_style_button(go, true)
 	go.custom_minimum_size = Vector2(520, 112)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.add_theme_font_size_override("font_size", 50)
 	box.add_child(go)
+	_add_daily_bubble(go)
 
 
 ## 홈 아래: 강화·왕·설정·업적 동그라미
@@ -2063,13 +2063,13 @@ func _build_weekly_part(box: VBoxContainer) -> void:
 	var open := _weekly_open()
 	if not open:
 		box.add_child(_centered_rich("%s 보통 판 1-5를 깨면 열려요" % _img("lock", 28), 26, Color(1, 1, 1)))
-	_add_daily_tag(box)
 	var go := _make_button("시작", _start_weekly, not open)
 	_style_button(go, true)
 	go.custom_minimum_size = Vector2(520, 112)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.add_theme_font_size_override("font_size", 50)
 	box.add_child(go)
+	_add_daily_bubble(go)
 
 
 func _start_weekly() -> void:
@@ -2138,15 +2138,53 @@ func _fetch_rank() -> void:
 		http.queue_free()
 
 
-## v0.25.2 시작 버튼 바로 위: 오늘 첫 판 보석 x2가 남아 있으면 금색 알약 (준기님: 시작 버튼 근처에 보여야)
-func _add_daily_tag(box: VBoxContainer) -> void:
-	if not _daily_ready():
+## v0.25.2 시작 버튼 오른쪽 위에 걸친 작은 말풍선: 오늘 첫 판 보석 x2가 남아 있으면 (준기님: 따로 알약은 싸 보인다, 버튼에 말풍선)
+func _add_daily_bubble(go: Button) -> void:
+	if not _daily_ready() or go.disabled:
 		return
-	var tag := _make_rich(28, Color(0.35, 0.2, 0.02))
-	tag.add_theme_constant_override("outline_size", 0)
-	tag.fit_content = true
-	tag.autowrap_mode = TextServer.AUTOWRAP_OFF
-	tag.text = "%s 오늘 첫 판 보석 x%d" % [_img("gem", 30), DAILY_GEM_MULT]
-	tag.add_theme_stylebox_override("normal", _round_box(Color(1.0, 0.86, 0.35), 24, 10))
-	tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(tag)
+	var holder := Control.new()   # 버튼 오른쪽 위 모서리에 붙는 0 크기 자리
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	go.add_child(holder)
+	var bub := PanelContainer.new()
+	bub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1)
+	sb.set_corner_radius_all(20)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	sb.border_color = Color(0.36, 0.22, 0.08)
+	sb.set_border_width_all(3)
+	bub.add_theme_stylebox_override("panel", sb)
+	var lb := _make_rich(24, Color(0.36, 0.22, 0.08))
+	lb.add_theme_constant_override("outline_size", 0)
+	lb.fit_content = true
+	lb.autowrap_mode = TextServer.AUTOWRAP_OFF
+	lb.text = "오늘 첫 판 %s x%d" % [_img("gem", 26), DAILY_GEM_MULT]
+	bub.add_child(lb)
+	holder.add_child(bub)
+	# 말풍선 꼬리 (아래 왼쪽으로 버튼을 가리킨다)
+	var tail := Polygon2D.new()
+	tail.polygon = PackedVector2Array([Vector2(0, 0), Vector2(22, 0), Vector2(4, 18)])
+	tail.color = Color(1, 1, 1)
+	var tail_line := Line2D.new()
+	tail_line.points = PackedVector2Array([Vector2(0, 0), Vector2(4, 18), Vector2(22, 0)])
+	tail_line.width = 3
+	tail_line.default_color = Color(0.36, 0.22, 0.08)
+	holder.add_child(tail_line)
+	holder.add_child(tail)
+	holder.move_child(bub, holder.get_child_count() - 1)   # 꼬리 윗변 테두리를 말풍선이 덮게
+	# 크기가 정해진 뒤 자리 잡기: 말풍선 오른쪽 끝이 버튼 오른쪽에서 조금 안, 아래가 버튼 위 모서리에 걸치게
+	var place := func() -> void:
+		var s := bub.get_combined_minimum_size()
+		bub.size = s
+		bub.position = Vector2(-s.x + 18, -s.y + 18)
+		tail.position = Vector2(-s.x + 48, 15)
+		tail_line.position = tail.position
+	bub.resized.connect(place)
+	place.call_deferred()
+	var tw := bub.create_tween().set_loops()   # 살짝 통통 (눈에 띄게, 크게 흔들지는 않게)
+	tw.tween_property(holder, "position:y", -4.0, 0.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(holder, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
