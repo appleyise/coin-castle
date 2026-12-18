@@ -58,6 +58,7 @@ static var cheat_taps := 0       # 홈 화면 맨 아래 버전 글자를 누른
 static var endless := false      # 끝없는 판: 시간 제한 없이 회관이 무너질 때까지. 홈 화면에서 고른다 (테스트: --endless)
 static var hard := false         # 어려움 판 (v0.31): 같은 맵에 적 체력 배수 + 판마다 도전 조건 (stages.gd HARD). 테스트: --hard
 static var hard_tier := 1        # v0.89: 어려움 판의 도전 단계 1~3 (stages.gd HARD_TIERS). 홈 어려움 탭에서 고른다. 테스트: --tier=2
+static var weekly := false       # v0.25.0: 주간 도전 (무한 판 + 이번 주 규칙, stages.gd WEEKLY). endless도 켜져 있다. 테스트: --weekly=n
 static var king_look := 0        # v0.90: 고른 왕 겉모습 (KING_LOOKS 번호). 저장 [settings] king_look. 테스트: --kinglook=3
 static var test_cam_at := Vector3.ZERO   # --camat=x:z : 카메라가 왕 대신 이 자리를 비춘다 (화면 찍기용)
 static var test_cam_on := false
@@ -818,6 +819,8 @@ var hard_tier_stars := {2: {}, 3: {}}   # v0.89: 어려움 2·3단계 별 (단�
 var achieve_stats := {}           # v0.11.0 업적용 누적 값 (stages.gd ACHIEVE_STATS의 키 -> 수). 저장 파일 [stats]
 var achieve_claimed := {}         # v0.11.0 보석을 받은 업적 key -> true. 저장 파일 [achieve]
 var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
+var weekly_best := {}             # v0.25.0: 주간 도전 최고 기록: 주 번호 -> 버틴 초. 저장 파일 [weekly]
+static var test_week := -1        # --weekly=n: 이 주의 도전으로 (시험용)
 var branch_drop: Array = []       # v0.76 시험: 갈래를 막 고른 탑들. 다음 칸 처리 때 남은 갈래 칸을 없앤다
 var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다: 다음 칸 처리 때 남은 건설 칸을 닫는다
 
@@ -1089,3 +1092,35 @@ func _safe_top() -> float:
 	var top_px := float(safe.position.y - DisplayServer.window_get_position().y)
 	var vp_h := get_viewport().get_visible_rect().size.y
 	return clampf(top_px * vp_h / float(win.y), 0.0, 160.0)
+
+
+# ───────────── 주간 도전 (v0.25.0) ─────────────
+## 이번 주 번호 (2026-12-14 월요일 한국 시간 0시 = 0주)
+func _week_id() -> int:
+	if test_week >= 0:
+		return test_week
+	return maxi(0, floori((Time.get_unix_time_from_system() - Data.WEEKLY_EPOCH) / float(Data.WEEK_SECS)))
+
+
+func _weekly_def(week: int = -1) -> Dictionary:
+	var w := _week_id() if week < 0 else week
+	return Data.WEEKLY[w % Data.WEEKLY.size()]
+
+
+## "2-2" -> 6
+func _stage_index(id: String) -> int:
+	var p := id.split("-")
+	return (int(p[0]) - 1) * Data.STAGES_PER_WORLD + int(p[1]) - 1
+
+
+## 이번 주가 끝나기까지 남은 시간 글 ("3일 4시간", "5시간")
+func _week_left_text() -> String:
+	var left := int(Data.WEEKLY_EPOCH + (_week_id() + 1) * Data.WEEK_SECS - Time.get_unix_time_from_system())
+	left = maxi(left, 0)
+	var d := left / 86400
+	var h := (left % 86400) / 3600
+	return ("%d일 %d시간" % [d, h]) if d > 0 else ("%d시간" % maxi(h, 1))
+
+
+func _weekly_open() -> bool:
+	return cleared >= Data.WEEKLY_OPEN_CLEARED or test_unlock

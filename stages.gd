@@ -147,6 +147,10 @@ const UNITS := {
 # 게임 안 "새 소식" (v0.16.0). 새것을 맨 위에. code = 그 버전의 VERSION_CODE (저장된 news_seen보다 크면 홈에서 한 번 보여 준다).
 # 플레이하는 사람이 바로 알아챌 것만 짧게 적는다. 고칠 것이 작은 버그뿐이면 안 적어도 된다. 줄 = [아이콘, 글]
 const NEWS := [
+	{"code": 140, "ver": "v0.25.0", "lines": [
+		["trophy", "주간 도전이 생겼어요.\n매주 월요일에 규칙이 바뀌어요"],
+		["infinity", "끝없는 판 이름이\n무한으로 바뀌었어요"],
+	]},
 	{"code": 139, "ver": "v0.24.0", "lines": [
 		["crown", "월드 6 검은 성이 열렸어요.\n판 5개"],
 		["enemy", "새 적 공성추: 느리지만 회관에\n닿으면 크게 깎아요"],
@@ -271,9 +275,9 @@ const ACHIEVEMENTS := [
 	{"key": "hard1", "name": "어려움 입문", "desc": "어려움 1단계 아무 판 깨기", "kind": "hard_tier", "tier": 1, "target": 1, "gems": 50, "icon": "kills"},
 	{"key": "hard3", "name": "어려움 정점", "desc": "어려움 3단계 아무 판 깨기", "kind": "hard_tier", "tier": 3, "target": 1, "gems": 100, "icon": "kills"},
 	{"key": "full_hall", "name": "흠집 하나 없이", "desc": "회관 체력 가득인 채 이기기", "kind": "stat", "stat": "full_hall_wins", "target": 1, "gems": 60, "icon": "hall"},
-	{"key": "endless5", "name": "버티기", "desc": "끝없는 판 5분 버티기", "kind": "endless_secs", "target": 300, "gems": 50, "icon": "infinity"},
-	{"key": "endless10", "name": "끝까지 버티기", "desc": "끝없는 판 10분 버티기", "kind": "endless_secs", "target": 600, "gems": 100, "icon": "infinity"},
-	{"key": "perks5", "name": "카드 수집가", "desc": "끝없는 판 한 판에 카드 5장", "kind": "stat", "stat": "best_perks", "target": 5, "gems": 80, "icon": "upgrade"},
+	{"key": "endless5", "name": "버티기", "desc": "무한 5분 버티기", "kind": "endless_secs", "target": 300, "gems": 50, "icon": "infinity"},
+	{"key": "endless10", "name": "끝까지 버티기", "desc": "무한 10분 버티기", "kind": "endless_secs", "target": 600, "gems": 100, "icon": "infinity"},
+	{"key": "perks5", "name": "카드 수집가", "desc": "무한 한 판에 카드 5장", "kind": "stat", "stat": "best_perks", "target": 5, "gems": 80, "icon": "upgrade"},
 	{"key": "kills10k", "name": "만 마리", "desc": "적 10000마리 처치 (누적)", "kind": "stat", "stat": "kills", "target": 10000, "gems": 80, "icon": "kills"},
 	{"key": "upgrade_max", "name": "단련 완료", "desc": "강화 하나 끝까지 올리기", "kind": "upgrade_max", "target": 1, "gems": 50, "icon": "up_hits"},
 ]
@@ -321,7 +325,31 @@ const HARD_RULES := {
 	"coins":       {"text": "코인 x%s"},
 	"boss_hp":     {"text": "보스 체력 x%s"},
 	"no_knights":  {"text": "기사 없음"},
+	"only":        {"text": "모든 탑이 %s탑"},   # v0.25.0 주간 도전
+	"king_hits":   {"text": "왕 베기 +%s"},
 }
+# ───────────── 주간 도전 (v0.25.0) ─────────────
+# 매주 월요일 0시(한국 시간)에 다음 것으로 바뀐다. 무한 판에 규칙을 더한 것이라 회관이 무너질 때까지 버틴 시간으로 겨룬다.
+# 준기님 "여러 개 만들어 두고 여러 가지 규칙". 차례대로 돌고 끝까지 가면 처음으로.
+# stage = 맵,  rules = HARD_RULES 키(only: 싸우는 탑 칸이 모두 그 탑, king_hits: 왕 베기 +n),
+# spawn = 스테이지 값 덮어쓰기 (적 구성. 키는 STAGES 설명 참고),  text = 홈에 보이는 한 줄
+const WEEKLY_EPOCH := 1797174000   # 2026-12-14(월) 0시 한국 시간 = 0주
+const WEEK_SECS := 604800
+const WEEKLY_OPEN_CLEARED := 5     # 보통 판을 이만큼 깨면 열린다 (월드 1)
+const WEEKLY_GEM_MULT := 1.5       # 무한 판 보석 x 이만큼
+const WEEKLY := [
+	{"name": "화살 소나기", "stage": "2-2", "rules": {"only": "arrow"}, "spawn": {}, "text": "모든 탑이 화살탑"},
+	{"name": "거인 행진", "stage": "3-3", "rules": {}, "spawn": {"giant_from": 20.0, "giant_gap": 6.0}, "text": "거인이 6초마다"},
+	{"name": "날쌘 적", "stage": "1-5", "rules": {"speed": 1.6, "hp": 0.7}, "spawn": {}, "text": "적이 빠른 대신 약해요"},
+	{"name": "부자 마을", "stage": "4-3", "rules": {"start_coins": 800, "coins": 0.5}, "spawn": {}, "text": "코인 800개로 시작, 떨구는 코인은 절반"},
+	{"name": "기병 돌격", "stage": "2-5", "rules": {}, "spawn": {"cav_from": 10.0, "cav_gap": 5.0, "cav_count": 6}, "text": "기병 6마리가 5초마다"},
+	{"name": "대포 요새", "stage": "3-5", "rules": {"only": "cannon"}, "spawn": {}, "text": "모든 탑이 대포탑"},
+	{"name": "공성전", "stage": "6-1", "rules": {}, "spawn": {"ram_from": 15.0, "ram_gap": 8.0}, "text": "공성추가 8초마다"},
+	{"name": "맨손의 왕", "stage": "5-1", "rules": {"max_towers": 3, "king_hits": 4}, "spawn": {}, "text": "탑은 3개까지, 왕이 4마리 더 벰"},
+	{"name": "치료사 무리", "stage": "4-1", "rules": {}, "spawn": {"healer_from": 15.0, "healer_gap": 5.0}, "text": "치료사가 5초마다"},
+	{"name": "튼튼한 성", "stage": "6-3", "rules": {"hall": 2.0, "hp": 1.5, "no_knights": 1}, "spawn": {}, "text": "회관 체력 2배, 적 체력 1.5배, 기사 없음"},
+]
+
 # 스테이지 순서대로 (1-1 ~ 5-5) 도전 조건. STAGES와 개수가 같아야 한다 (--validate가 검사)
 const HARD := [
 	{"hp": 1.6},                                     # 1-1 첫 마을

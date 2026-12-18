@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.24.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 139              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.25.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 140              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -52,6 +52,11 @@ func _ready() -> void:
 		_warm_in_menu()   # v0.81: 홈에 있는 동안 판에 쓸 것을 조금씩 미리 그린다
 		return
 	stage = Data.STAGES[current_stage].duplicate()
+	if weekly:   # v0.25.0 주간 도전: 이번 주 적 구성·규칙을 덮는다 (무한 판으로 돈다)
+		var wd := _weekly_def()
+		for key in wd.spawn:
+			stage[key] = wd.spawn[key]
+		rules = (wd.rules as Dictionary).duplicate()
 	for key in test_overrides:
 		stage[key] = test_overrides[key]
 	if hard:
@@ -70,7 +75,7 @@ func _ready() -> void:
 	perk_dirty = false
 	perk_queue = []
 	perk_layer = null
-	king_hits = KING_MAX_HITS + int(_upgrade_value("king_hits"))
+	king_hits = KING_MAX_HITS + int(_upgrade_value("king_hits")) + int(rules.get("king_hits", 0))
 	king_speed = KING_SPEED + _upgrade_value("king_speed")
 	coin_pull_range = COIN_PULL_RANGE + _upgrade_value("coin_reach")
 	pay_mult = 1.0 + _upgrade_value("pay_speed") / 100.0
@@ -90,7 +95,10 @@ func _ready() -> void:
 	for def in stage.plots:
 		if str(def[3]) == str(rules.get("ban", "")):
 			continue   # 어려움 판: 이 탑 종류는 칸이 없다
-		_make_plot(Vector3(def[0], 0, def[1]), int(def[2]), "build", str(def[3]), null)
+		var ptype := str(def[3])
+		if rules.has("only") and ptype != "treasury":
+			ptype = str(rules.only)   # 주간 도전: 싸우는 탑 칸이 모두 이 탑
+		_make_plot(Vector3(def[0], 0, def[1]), int(def[2]), "build", ptype, null)
 	_make_plot(stage.star, STAR_COST, "star", "", null)
 	_make_plot(_rate_pos(stage), RATE_COST, "rate", "", null)
 	var rain_at := _rain_pos(stage)   # 화살비 칸
@@ -113,7 +121,10 @@ func _ready() -> void:
 	if hard:
 		_show_notice("%s  %s  (%s)\n%s" % [_stage_id(current_stage), stage.name, _hard_label(), _rules_text(rules)], 3.5)
 	if endless:
-		_show_notice("%s  %s\n끝없는 판: 회관이 무너질 때까지" % [_stage_id(current_stage), stage.name], 3.0)
+		if weekly:
+			_show_notice("주간 도전 · %s\n%s" % [_weekly_def().name, _weekly_def().text], 3.0)
+		else:
+			_show_notice("%s  %s\n무한: 회관이 무너질 때까지" % [_stage_id(current_stage), stage.name], 3.0)
 		var last_boss := 0.0
 		for b in stage.bosses:
 			last_boss = maxf(last_boss, float(b[0]))
@@ -733,6 +744,11 @@ func _parse_test_args() -> void:
 			var cv := arg.substr(8).split(":")
 			test_cam_at = Vector3(float(cv[0]), 0, float(cv[1]))
 			test_cam_on = true
+		elif arg.begins_with("--weekly="):   # v0.25.0: 주간 도전 n주째 규칙으로 (n = WEEKLY 순서)
+			test_week = int(arg.substr(9))
+			weekly = true
+			endless = true
+			start = _stage_index(str(_weekly_def().stage))
 		elif arg == "--endless":
 			endless = true
 		elif arg.begins_with("--end="):
@@ -942,6 +958,29 @@ func _validate_stages() -> void:
 			print("  업적 %s: 아이콘 \"%s\"가 ICON_2D에 없다" % [a.key, a.icon])
 			problems += 1
 	print("ACHIEVEMENTS %d, gems %d" % [Data.ACHIEVEMENTS.size(), ach_gems])
+	# v0.25.0 주간 도전: 맵이 있고, 규칙 이름이 HARD_RULES에 있고, only 탑이 있고, 적 구성 키가 아는 것인지
+	var spawn_keys := ["row_start", "row_end", "hp_ramp", "hp_start"]
+	for kind in Data.UNITS:
+		var uk := str(Data.UNITS[kind].get("key", ""))
+		if uk != "":
+			spawn_keys.append_array([uk + "_from", uk + "_gap", uk + "_count", uk + "_every"])
+	for wd in Data.WEEKLY:
+		var si := _stage_index(str(wd.stage))
+		if si < 0 or si >= Data.STAGES.size():
+			print("  주간 %s: 맵 %s가 없다" % [wd.name, wd.stage])
+			problems += 1
+			continue
+		for key in wd.rules:
+			if not Data.HARD_RULES.has(key):
+				print("  주간 %s: 규칙 %s가 HARD_RULES에 없다" % [wd.name, key])
+				problems += 1
+		if wd.rules.has("only") and not Data.TOWERS.has(str(wd.rules.only)):
+			print("  주간 %s: 탑 %s가 없다" % [wd.name, wd.rules.only])
+			problems += 1
+		for key in wd.spawn:
+			if not key in spawn_keys:
+				print("  주간 %s: 적 구성 키 %s를 모른다" % [wd.name, key])
+				problems += 1
 	print("VALIDATE %d stages, %d problems" % [Data.STAGES.size(), problems])
 
 # ───────────── 저장 ─────────────
@@ -979,6 +1018,9 @@ func _load_progress() -> void:
 	if device_id == "":   # 전역 난수를 건드리지 않게 Crypto로 만든다 (--seed 판이 안 바뀐다)
 		device_id = Crypto.new().generate_random_bytes(6).hex_encode()
 		_save_progress()
+	if cfg.has_section("weekly"):   # v0.25.0. 옛 파일에는 없다
+		for k in cfg.get_section_keys("weekly"):
+			weekly_best[int(k)] = int(cfg.get_value("weekly", k, 0))
 	for i in Data.STAGES.size():
 		var best := int(cfg.get_value("endless", str(i), 0))
 		if best > 0:
@@ -1043,6 +1085,8 @@ func _save_progress() -> void:
 	cfg.set_value("meta", "device_id", device_id)
 	for i in endless_best:
 		cfg.set_value("endless", str(i), endless_best[i])
+	for w in weekly_best:   # v0.25.0
+		cfg.set_value("weekly", str(w), weekly_best[w])
 	for i in stars:
 		if int(stars[i]) > 0:
 			cfg.set_value("stars", str(i), stars[i])
@@ -1308,11 +1352,23 @@ func _end_game(won: bool) -> void:
 				r.news = "다음 스테이지에 새로 등장: %s" % nxt
 		else:
 			r.news = "지금 있는 스테이지를 모두 깼습니다"
+	elif weekly:   # v0.25.0 주간 도전: 기록은 주마다 따로, 보석은 무한 판의 WEEKLY_GEM_MULT배
+		var secs := int(elapsed)
+		var wk := _week_id()
+		var best := int(weekly_best.get(wk, 0))
+		earned = roundi(_lose_gems_base() * Data.WEEKLY_GEM_MULT)
+		r.title = "주간 도전 · %d초 버팀" % secs
+		r.stats = "%s %d" % [_img("kills", 34), kills]
+		if secs > best:
+			r.news = "이번 주 새 기록!" + ((" (전 기록 %d초)" % best) if best > 0 else "")
+			weekly_best[wk] = secs
+		else:
+			r.news = "이번 주 최고 %d초" % best
 	elif endless:
 		var secs := int(elapsed)
 		var best := int(endless_best.get(current_stage, 0))
 		earned = _lose_gems_base()
-		r.title = "끝없는 판 · %d초 버팀" % secs
+		r.title = "무한 · %d초 버팀" % secs
 		r.stats = "%s %d" % [_img("kills", 34), kills]
 		if secs > best:
 			r.news = "새 기록!" + ((" (전 기록 %d초)" % best) if best > 0 else "")
@@ -1433,6 +1489,8 @@ func _append_play_log(won: bool, earned: int) -> void:
 	var mode := "보통"
 	if endless:
 		mode = "끝없음"
+	if weekly:
+		mode = "주간%d" % _week_id()
 	elif hard:
 		mode = "어려움%d" % hard_tier
 	var result := "끝없음" if endless else ("승" if won else "패")

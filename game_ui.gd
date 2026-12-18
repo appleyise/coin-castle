@@ -142,7 +142,7 @@ void fragment() {
 	lbl_info_sub = _make_rich(28, Color(0.85, 0.85, 0.85))
 	info_col.add_child(lbl_info_sub)
 	# v0.94: 어려움 판 조건 (한 줄에 하나씩). 판 시작에 두근거리고, 탑 수 제한을 다 채우면 그 줄이 빨개진다
-	if hard and not rules.is_empty():
+	if (hard or weekly) and not rules.is_empty():
 		var rules_box := PanelContainer.new()
 		rules_box.add_theme_stylebox_override("panel", _round_box(HUD_RULES_BG, 20, 14))
 		rules_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -513,7 +513,17 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	row.add_child(wl)
 	row.add_child(nxt)
 	box.add_child(row)
+	row.visible = not weekly   # 주간 탭에는 월드 고르기가 필요 없다
 	box.add_child(_mode_tabs())
+	if weekly:
+		_build_weekly_part(box)
+	else:
+		_build_stage_part(box)
+	_build_home_bottom(box)
+
+
+## 홈: 월드 지도 + 고른 판 + 시작 (보통·어려움·무한 탭)
+func _build_stage_part(box: VBoxContainer) -> void:
 	# 스테이지 지도와 고른 판
 	var first := menu_world * Data.STAGES_PER_WORLD
 	if menu_pick < first or menu_pick >= first + Data.STAGES_PER_WORLD or not _stage_playable(menu_pick):
@@ -528,6 +538,10 @@ func _build_stage_page(box: VBoxContainer) -> void:
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.add_theme_font_size_override("font_size", 50)
 	box.add_child(go)
+
+
+## 홈 아래: 강화·왕·설정·업적 동그라미
+func _build_home_bottom(box: VBoxContainer) -> void:
 	# 강화·설정: 아이콘 동그라미 + 아래 작은 글자
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -570,12 +584,13 @@ func _mode_tabs() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
-	for m in [["normal", "star", "보통"], ["hard", "kills", "어려움"], ["endless", "infinity", "끝없음"]]:
-		var on: bool = (m[0] == "hard" and hard) or (m[0] == "endless" and endless) or (m[0] == "normal" and not hard and not endless)
+	# v0.25.0: 끝없음 -> 무한 (준기님), 주간 도전 탭 추가. 탭이 넷이라 폭을 줄였다
+	for m in [["normal", "star", "보통"], ["hard", "kills", "어려움"], ["endless", "infinity", "무한"], ["weekly", "trophy", "주간"]]:
+		var on: bool = (m[0] == "hard" and hard) or (m[0] == "endless" and endless and not weekly) or (m[0] == "weekly" and weekly) or (m[0] == "normal" and not hard and not endless)
 		var b := _make_button(str(m[2]), _set_mode.bind(str(m[0])), false)
 		_style_button(b, on)
-		b.custom_minimum_size = Vector2(186, 72)
-		b.add_theme_font_size_override("font_size", 26)
+		b.custom_minimum_size = Vector2(146, 72)
+		b.add_theme_font_size_override("font_size", 24)
 		b.icon = _icon(str(m[1]))
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", 40)
@@ -585,7 +600,8 @@ func _mode_tabs() -> HBoxContainer:
 
 func _set_mode(m: String) -> void:
 	hard = m == "hard"
-	endless = m == "endless"
+	weekly = m == "weekly"
+	endless = m == "endless" or weekly
 	menu_pick = -1
 	_show_menu_page("stages", menu_world)
 
@@ -1218,7 +1234,9 @@ func _update_hud() -> void:
 
 ## 어려움 조건을 한 줄에 하나씩 ("어려움 조건" 제목 + 줄마다 조건). full = 탑 수 제한을 다 채움 -> 그 줄을 빨갛게
 func _rules_lines(full: bool) -> String:
-	var lines := ["[b]어려움 %d단계 조건[/b]" % hard_tier]   # v0.94: "어려움n"은 위 알약에서 여기로 옮김 (위 알약이 코인 알약과 겹쳤다)
+	var lines := ["[b]어려움 %d단계 조건[/b]" % hard_tier]
+	if weekly:
+		lines = ["[b]주간 도전 · %s[/b]" % str(_weekly_def().name)]   # v0.94: "어려움n"은 위 알약에서 여기로 옮김 (위 알약이 코인 알약과 겹쳤다)
 	for key in rules:
 		var one := {}
 		one[key] = rules[key]
@@ -2011,3 +2029,48 @@ func _claim_achieve(key: String) -> void:
 		_save_progress()
 		_show_menu_page("achieve", menu_world)
 		return
+
+
+# ───────────── 주간 도전 (v0.25.0) ─────────────
+## 홈 주간 탭: 이번 주 도전 카드(이름·맵·규칙·내 기록·남은 시간) + 시작
+func _build_weekly_part(box: VBoxContainer) -> void:
+	var wd := _weekly_def()
+	var si := _stage_index(str(wd.stage))
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(600, 0)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	card.add_theme_stylebox_override("panel", _ui_box(UI_CREAM, 22, 0))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	card.add_child(col)
+	var lines: Array = [
+		["[b]이번 주 도전[/b]", 26, Color(UI_TEXT, 0.7)],
+		[str(wd.name), 46, UI_TEXT],
+		["%s  %s" % [_stage_id(si), Data.STAGES[si].name], 26, Color(UI_TEXT, 0.7)],
+		["%s %s" % [_img("kills", 28), wd.text], 28, UI_TEXT],
+	]
+	var best := int(weekly_best.get(_week_id(), 0))
+	lines.append(["%s %s" % [_img("time", 28), ("내 최고 %d초" % best) if best > 0 else "아직 기록 없음"], 26, UI_TEXT])
+	lines.append(["%s 남음 · 회관이 무너질 때까지 버티기" % _week_left_text(), 22, Color(UI_TEXT, 0.6)])
+	for l in lines:
+		var lb := _make_rich(int(l[1]), l[2])
+		lb.add_theme_constant_override("outline_size", 0)
+		lb.text = "[center]%s[/center]" % l[0]
+		col.add_child(lb)
+	box.add_child(card)
+	var open := _weekly_open()
+	if not open:
+		box.add_child(_centered_rich("%s 보통 판 1-5를 깨면 열려요" % _img("lock", 28), 26, Color(1, 1, 1)))
+	var go := _make_button("시작", _start_weekly, not open)
+	_style_button(go, true)
+	go.custom_minimum_size = Vector2(520, 112)
+	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	go.add_theme_font_size_override("font_size", 50)
+	box.add_child(go)
+
+
+func _start_weekly() -> void:
+	weekly = true
+	endless = true
+	hard = false
+	_start_stage(_stage_index(str(_weekly_def().stage)))
