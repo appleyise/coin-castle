@@ -47,6 +47,44 @@ function doPost(e) {
   }
 }
 
-function doGet() {
-  return ContentService.createTextOutput("Coin Castle log endpoint");
+// v0.25.1 주간 도전 순위: GET ?week=N&secs=M -> {"ok":true,"week":N,"n":사람 수,"rank":M초면 몇 위,"top":[{"nick","secs"}, ...]}
+// 기기마다 그 주 최고 기록 하나만 센다. 시트를 아래에서부터 RANK_LOOKBACK줄만 읽고, 같은 주 결과는 1분 동안 캐시에 둔다.
+// 이 부분을 바꾸면 배포 > 배포 관리 > (연필) > 버전: 새 버전 > 배포 (주소는 그대로)
+const RANK_LOOKBACK = 30000;
+const RANK_TOP = 10;
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.week === undefined) return ContentService.createTextOutput("Coin Castle log endpoint");
+  const week = parseInt(p.week, 10);
+  const mine = parseInt(p.secs || "0", 10) || 0;
+  const cache = CacheService.getScriptCache();
+  const key = "wk" + week;
+  let board = null;
+  const hit = cache.get(key);
+  if (hit) {
+    board = JSON.parse(hit);
+  } else {
+    const book = SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = book.getSheets()[0];
+    const last = sheet.getLastRow();
+    const best = {};   // 기기ID -> [닉네임, 초]
+    if (last >= 2) {
+      const from = Math.max(2, last - RANK_LOOKBACK + 1);
+      const mode = "주간" + week;
+      sheet.getRange(from, 2, last - from + 1, 11).getValues().forEach(function (r) {   // B 기기ID ~ L 버틴 초
+        if (String(r[5]) !== mode) return;   // G 모드
+        const id = String(r[0]);
+        const secs = Number(r[10]) || 0;
+        if (!best[id] || secs > best[id][1]) best[id] = [String(r[1] || "이름 없음").slice(0, 12), secs];
+        else if (r[1]) best[id][0] = String(r[1]).slice(0, 12);   // 닉네임은 나중 것
+      });
+    }
+    board = Object.keys(best).map(function (id) { return best[id]; }).sort(function (a, b) { return b[1] - a[1]; });
+    cache.put(key, JSON.stringify(board), 60);
+  }
+  let rank = 0;
+  if (mine > 0) rank = board.filter(function (b) { return b[1] > mine; }).length + 1;
+  const out = { ok: true, week: week, n: board.length, rank: rank,
+    top: board.slice(0, RANK_TOP).map(function (b) { return { nick: b[0], secs: b[1] }; }) };
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }

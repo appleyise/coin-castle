@@ -821,6 +821,9 @@ var achieve_claimed := {}         # v0.11.0 보석을 받은 업적 key -> true.
 var rules := {}                   # 이번 판의 도전 조건 (어려움 판이면 stages.gd HARD[스테이지], 보통 판은 비어 있다)
 var weekly_best := {}             # v0.25.0: 주간 도전 최고 기록: 주 번호 -> 버틴 초. 저장 파일 [weekly]
 static var test_week := -1        # --weekly=n: 이 주의 도전으로 (시험용)
+static var rank_data := {}        # v0.25.1: 주간 순위 (시트 doGet 답). week·n·rank·top + at(받은 시각 ms)
+static var rank_busy := false
+const RANK_REFRESH_MS := 60000    # 홈을 다시 그릴 때 이보다 오래됐으면 다시 묻는다
 var branch_drop: Array = []       # v0.76 시험: 갈래를 막 고른 탑들. 다음 칸 처리 때 남은 갈래 칸을 없앤다
 var close_builds := false         # 어려움 판 "탑 N개까지"를 채웠다: 다음 칸 처리 때 남은 건설 칸을 닫는다
 

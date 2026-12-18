@@ -2051,6 +2051,7 @@ func _build_weekly_part(box: VBoxContainer) -> void:
 	]
 	var best := int(weekly_best.get(_week_id(), 0))
 	lines.append(["%s %s" % [_img("time", 28), ("내 최고 %d초" % best) if best > 0 else "아직 기록 없음"], 26, UI_TEXT])
+	lines.append_array(_rank_lines())
 	lines.append(["%s 남음 · 회관이 무너질 때까지 버티기" % _week_left_text(), 22, Color(UI_TEXT, 0.6)])
 	for l in lines:
 		var lb := _make_rich(int(l[1]), l[2])
@@ -2074,3 +2075,62 @@ func _start_weekly() -> void:
 	endless = true
 	hard = false
 	_start_stage(_stage_index(str(_weekly_def().stage)))
+
+
+## 주간 카드 안 순위 줄: 위 5명 + 내 순위. 아직 답이 없으면 "불러오는 중"
+func _rank_lines() -> Array:
+	_fetch_rank()
+	var out: Array = []
+	var faint := Color(UI_TEXT, 0.7)
+	if int(rank_data.get("week", -1)) != _week_id():
+		out.append(["순위 불러오는 중…", 22, faint])
+		return out
+	if rank_data.get("error", false):
+		out.append(["순위를 못 불러왔어요 (인터넷 확인)", 22, faint])
+		return out
+	var top: Array = rank_data.get("top", [])
+	if top.is_empty():
+		out.append(["아직 이번 주 기록이 없어요. 1등 해 보세요!", 22, faint])
+		return out
+	out.append(["[b]이번 주 순위[/b] · %d명" % int(rank_data.get("n", 0)), 24, UI_TEXT])
+	for k in mini(5, top.size()):
+		var t: Dictionary = top[k]
+		var medal: String = ["#d4a017", "#9aa3ad", "#b87333", "#5b4a3a", "#5b4a3a"][k]
+		out.append(["[color=%s]%d위[/color]  %s  %d초" % [medal, k + 1, str(t.get("nick", "")).replace("[", ""), int(t.get("secs", 0))], 24, UI_TEXT])
+	var r := int(rank_data.get("rank", 0))
+	if r > 0:
+		out.append(["[b]내 순위 %d위[/b]" % r, 26, Color(0.75, 0.35, 0.1)])
+	return out
+
+
+# ───────────── 주간 도전 순위 (v0.25.1) ─────────────
+## 판 기록 시트(tools/sheet_log.gs doGet)에 이번 주 순위를 묻는다. 답이 오면 rank_data에 두고, 아직 주간 탭이면 홈을 다시 그린다.
+## 보내는 것은 주 번호와 내 기록(초)뿐 (기기 번호·닉네임은 보내지 않는다)
+func _fetch_rank() -> void:
+	var wk := _week_id()
+	if LOG_URL == "" or rank_busy or test_mode:
+		return
+	if int(rank_data.get("week", -1)) == wk and Time.get_ticks_msec() - int(rank_data.get("at", 0)) < RANK_REFRESH_MS:
+		return
+	rank_busy = true
+	var http := HTTPRequest.new()
+	http.timeout = LOG_TIMEOUT
+	add_child(http)
+	http.request_completed.connect(func(res: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+		rank_busy = false
+		http.queue_free()
+		if res != HTTPRequest.RESULT_SUCCESS or code != 200:
+			rank_data = {"week": wk, "at": Time.get_ticks_msec(), "error": true}
+		else:
+			var v: Variant = JSON.parse_string(body.get_string_from_utf8())
+			if v is Dictionary and bool(v.get("ok", false)):
+				rank_data = v
+				rank_data["week"] = wk
+				rank_data["at"] = Time.get_ticks_msec()
+			else:
+				rank_data = {"week": wk, "at": Time.get_ticks_msec(), "error": true}
+		if show_menu and weekly and menu_page == "stages" and not menu_popup and is_instance_valid(menu_layer):
+			_show_menu_page("stages", menu_world))
+	if http.request("%s?week=%d&secs=%d" % [LOG_URL, wk, int(weekly_best.get(wk, 0))]) != OK:
+		rank_busy = false
+		http.queue_free()
