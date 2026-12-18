@@ -2069,7 +2069,6 @@ func _build_weekly_part(box: VBoxContainer) -> void:
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.add_theme_font_size_override("font_size", 50)
 	box.add_child(go)
-	_add_daily_bubble(go)
 
 
 func _start_weekly() -> void:
@@ -2141,7 +2140,7 @@ func _fetch_rank() -> void:
 ## v0.25.2 시작 버튼 오른쪽 위에 걸친 작은 말풍선: 오늘 첫 판 보석 x2가 남아 있으면 (준기님: 따로 알약은 싸 보인다, 버튼에 말풍선)
 func _add_daily_bubble(go: Button) -> void:
 	# v0.25.5: 흰 말풍선 → 주홍 스티커 배지 (디자이너 1안). 다른 UI처럼 검은 4px 테두리와 아래 두께, 꼬리 없음
-	if not _daily_ready() or go.disabled:
+	if endless or not _daily_ready(hard) or go.disabled:   # 무한·주간엔 없다
 		return
 	var holder := Control.new()   # 버튼 오른쪽 위 모서리에 붙는 0 크기 자리
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2163,7 +2162,7 @@ func _add_daily_bubble(go: Button) -> void:
 	var lb := _make_rich(26, Color(1, 1, 1))
 	lb.fit_content = true
 	lb.autowrap_mode = TextServer.AUTOWRAP_OFF
-	lb.text = "첫 판 %s [font_size=30]x%d[/font_size]" % [_img("gem", 30), DAILY_GEM_MULT]
+	lb.text = "오늘 첫 승리 %s [font_size=30]x%d[/font_size]" % [_img("gem", 30), DAILY_GEM_MULT]
 	bub.add_child(lb)
 	holder.add_child(bub)
 	# 크기가 정해진 뒤 자리 잡기: 배지 가운데를 버튼 오른쪽 위 모서리에서 (-28, +16)에. 왼쪽 위가 살짝 들린 스티커
