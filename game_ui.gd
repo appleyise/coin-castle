@@ -2166,7 +2166,7 @@ func _add_daily_bubble(go: Button) -> void:
 	lb.text = "첫 판 %s [font_size=30]x%d[/font_size]" % [_img("gem", 30), DAILY_GEM_MULT]
 	bub.add_child(lb)
 	holder.add_child(bub)
-	# 크기가 정해진 뒤 자리 잡기: 배지 가운데를 버튼 오른쪽 위 모서리에서 (-28, +16)에. 오른쪽 위가 살짝 들린 스티커
+	# 크기가 정해진 뒤 자리 잡기: 배지 가운데를 버튼 오른쪽 위 모서리에서 (-28, +16)에. 왼쪽 위가 살짝 들린 스티커
 	var place := func() -> void:
 		var s := bub.get_combined_minimum_size()
 		bub.size = s
@@ -2174,10 +2174,10 @@ func _add_daily_bubble(go: Button) -> void:
 		bub.position = Vector2(-28 - s.x / 2, 16 - s.y / 2)
 	bub.resized.connect(place)
 	place.call_deferred()
-	bub.rotation_degrees = -6
+	bub.rotation_degrees = 6   # v0.25.6: 준기님 요청으로 왼쪽이 들리게 (전에는 -6)
 	var tw := bub.create_tween().set_loops()   # 가만히 있다가 2초마다 한 번 톡
 	tw.tween_interval(2.0)
 	tw.tween_property(bub, "scale", Vector2(1.12, 1.12), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(bub, "rotation_degrees", -2.0, 0.12)
+	tw.parallel().tween_property(bub, "rotation_degrees", 2.0, 0.12)
 	tw.tween_property(bub, "scale", Vector2.ONE, 0.2)
-	tw.parallel().tween_property(bub, "rotation_degrees", -6.0, 0.2)
+	tw.parallel().tween_property(bub, "rotation_degrees", 6.0, 0.2)
