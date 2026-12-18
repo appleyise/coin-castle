@@ -2140,6 +2140,7 @@ func _fetch_rank() -> void:
 
 ## v0.25.2 시작 버튼 오른쪽 위에 걸친 작은 말풍선: 오늘 첫 판 보석 x2가 남아 있으면 (준기님: 따로 알약은 싸 보인다, 버튼에 말풍선)
 func _add_daily_bubble(go: Button) -> void:
+	# v0.25.5: 흰 말풍선 → 주홍 스티커 배지 (디자이너 1안). 다른 UI처럼 검은 4px 테두리와 아래 두께, 꼬리 없음
 	if not _daily_ready() or go.disabled:
 		return
 	var holder := Control.new()   # 버튼 오른쪽 위 모서리에 붙는 0 크기 자리
@@ -2148,43 +2149,35 @@ func _add_daily_bubble(go: Button) -> void:
 	go.add_child(holder)
 	var bub := PanelContainer.new()
 	bub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1)
-	sb.set_corner_radius_all(20)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	sb.border_color = Color(0.36, 0.22, 0.08)
-	sb.set_border_width_all(3)
+	var sb := _round_box(Color(0.886, 0.333, 0.227), 16, 16)
+	sb.set_border_width_all(UI_BORDER)
+	sb.border_color = UI_INK
+	sb.shadow_color = UI_INK
+	sb.shadow_size = 1
+	sb.shadow_offset = Vector2(0, 4)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
 	bub.add_theme_stylebox_override("panel", sb)
-	var lb := _make_rich(24, Color(0.36, 0.22, 0.08))
-	lb.add_theme_constant_override("outline_size", 0)
+	var lb := _make_rich(26, Color(1, 1, 1))
 	lb.fit_content = true
 	lb.autowrap_mode = TextServer.AUTOWRAP_OFF
-	lb.text = "오늘 첫 판 %s x%d" % [_img("gem", 26), DAILY_GEM_MULT]
+	lb.text = "첫 판 %s [font_size=30]x%d[/font_size]" % [_img("gem", 30), DAILY_GEM_MULT]
 	bub.add_child(lb)
 	holder.add_child(bub)
-	# 말풍선 꼬리 (아래 왼쪽으로 버튼을 가리킨다)
-	var tail := Polygon2D.new()
-	tail.polygon = PackedVector2Array([Vector2(0, 0), Vector2(22, 0), Vector2(4, 18)])
-	tail.color = Color(1, 1, 1)
-	var tail_line := Line2D.new()
-	tail_line.points = PackedVector2Array([Vector2(0, 0), Vector2(4, 18), Vector2(22, 0)])
-	tail_line.width = 3
-	tail_line.default_color = Color(0.36, 0.22, 0.08)
-	holder.add_child(tail_line)
-	holder.add_child(tail)
-	holder.move_child(bub, holder.get_child_count() - 1)   # 꼬리 윗변 테두리를 말풍선이 덮게
-	# 크기가 정해진 뒤 자리 잡기: 말풍선 오른쪽 끝이 버튼 오른쪽에서 조금 안, 아래가 버튼 위 모서리에 걸치게
+	# 크기가 정해진 뒤 자리 잡기: 배지 가운데를 버튼 오른쪽 위 모서리에서 (-28, +16)에. 오른쪽 위가 살짝 들린 스티커
 	var place := func() -> void:
 		var s := bub.get_combined_minimum_size()
 		bub.size = s
-		bub.position = Vector2(-s.x + 18, -s.y + 18)
-		tail.position = Vector2(-s.x + 48, 15)
-		tail_line.position = tail.position
+		bub.pivot_offset = s / 2
+		bub.position = Vector2(-28 - s.x / 2, 16 - s.y / 2)
 	bub.resized.connect(place)
 	place.call_deferred()
-	var tw := bub.create_tween().set_loops()   # 살짝 통통 (눈에 띄게, 크게 흔들지는 않게)
-	tw.tween_property(holder, "position:y", -4.0, 0.6).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(holder, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
+	bub.rotation_degrees = -6
+	var tw := bub.create_tween().set_loops()   # 가만히 있다가 2초마다 한 번 톡
+	tw.tween_interval(2.0)
+	tw.tween_property(bub, "scale", Vector2(1.12, 1.12), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(bub, "rotation_degrees", -2.0, 0.12)
+	tw.tween_property(bub, "scale", Vector2.ONE, 0.2)
+	tw.parallel().tween_property(bub, "rotation_degrees", -6.0, 0.2)
