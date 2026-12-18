@@ -279,7 +279,7 @@ const ENDLESS_BOSS_GAP := 35.0         # 끝없는 판: 적힌 보스가 다 나
 const ENDLESS_GEM_KNEE := 1.5          # 끝없는 판 보석: 진 판과 같은 식(버틴 시간 / 스테이지 시간). 이 비율까지는 그대로, 넘은 만큼은 ENDLESS_GEM_SLOPE배로 천천히 는다 (v0.13.2, 전엔 여기서 멈췄다)
 const ENDLESS_GEM_SLOPE := 0.5         # 꺾인 뒤 느는 속도. 상한은 없다
 const ENDLESS_RAMP := 15.0             # 끝없는 판: 스테이지 시간을 넘긴 뒤 적 체력이 (넘긴 초 / 이 값)의 제곱만큼 더 오른다
-const ENDLESS_RAMP_LATE := 56.0        # 끝없는 판 후반 (v0.22.0): (넘긴 초 / 이 값)의 네제곱이 위 제곱보다 커지면(넘긴 지 209초쯤) 그쪽을 쓴다. 강화를 다 한 사람도 10분쯤에는 밀리게
+const ENDLESS_RAMP_LATE := 52.0        # 끝없는 판 후반 (v0.22.0): (넘긴 초 / 이 값)의 네제곱이 위 제곱보다 커지면(넘긴 지 209초쯤) 그쪽을 쓴다. 강화를 다 한 사람도 10분쯤에는 밀리게
 
 const FIRE_SECONDS := 2.5          # 불바닥이 남는 시간
 const FIRE_TICK := 0.5             # 불바닥이 피해를 주는 간격
@@ -728,6 +728,8 @@ var coin_mm: MultiMesh             # 날아가는·끌려오는 코인
 var pile_mm: MultiMesh             # 바닥에 쌓인 코인
 var big_coin_mm: MultiMesh         # 큰 코인 (합쳐진 것). 색이 단계마다 달라 따로 그린다
 var coin_merge := {}               # 이번 프레임에 합칠 수 있는 코인 (칸·단계 -> 코인 Dictionary들)
+var coins_vanished := 0             # v0.25.4 시험용: 바닥이 꽉 차서 오래된 코인을 지운 수 (RESULT 줄에 찍는다)
+var coins_compacted := 0
 var coin_merge_timer := 0.0        # 다음에 합칠 코인을 찾을 때까지 남은 초
 var pile_heights := {}             # 이번 프레임에 바닥 칸마다 쌓은 높이 (칸 번호 -> m)
 var hall_fence: Node3D             # 회관 둘레 울타리 (건설 칸을 다 지으면 생긴다)

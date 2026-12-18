@@ -528,11 +528,26 @@ func _drop_coin(pos: Vector3) -> void:
 func _drop_coins(pos: Vector3, n: int) -> void:
 	var count := mini(n, MAX_COINS_ON_GROUND)
 	var over := coin_list.size() + count - MAX_COINS_ON_GROUND
-	var extra := n - count   # 개수로는 못 떨어뜨린 값
 	if over > 0:
-		extra += _absorb_oldest_coins(over)
+		var cut := _compact_piles(over)
+		if cut < over:   # 그래도 모자라면 4배 넓은 칸(약 10m)끼리, 날아가는 모습과 함께
+			cut += _compact_piles(over - cut, COIN_MERGE_CELL * 4.0, true)
+		coins_compacted += cut
+		over -= cut
+	var extra := n - count   # 개수로는 못 떨어뜨린 값
 	if endless:
 		extra = 0   # 끝없는 판은 넘친 값을 버린다 (_absorb_oldest_coins 설명)
+	if over > 0:   # v0.25.4: 그래도 자리가 모자라면 바닥 코인을 지우는 대신 이번에 떨어뜨릴 개수를 줄여 값을 몰아 담는다 (공중에 뜬 코인이 많을 때)
+		var fewer := mini(over, count - 1)
+		count -= fewer
+		if not endless:   # 끝없는 판은 예전처럼 넘친 값은 버린다 (안 그러면 후반 코인이 늘어 10분 목표보다 오래 버틴다)
+			extra += fewer
+		over -= fewer
+	if over > 0:
+		var back := _absorb_oldest_coins(over)
+		coins_vanished += over   # 시험용: 결국 오래된 코인을 지운 수
+		if not endless:
+			extra += back
 	for k in count:
 		coin_serial += 1
 		var value := 1 + extra / count + (1 if k < extra % count else 0)
@@ -548,6 +563,39 @@ func _drop_coins(pos: Vector3, n: int) -> void:
 		})
 
 
+## v0.25.4 (단비님: 정신없을 때 코인이 먹으러 가는 찰나에 사라진다): 바닥 코인이 꽉 차면 예전엔 "가장 오래된" 코인을 지웠다.
+## 왕이 아직 안 주운 외딴 코인이 바로 그것이라 눈앞에서 사라져 보였다. 이제 먼저 같은 칸(COIN_MERGE_CELL)에 여러 개 쌓인 무더기에서
+## 오래된 것을 그 칸의 가장 새 코인에 합친다 (자리는 그대로라 사라져 보이지 않는다). 그래도 모자랄 때만 예전처럼 오래된 것부터.
+func _compact_piles(over: int, cell: float = COIN_MERGE_CELL, fly: bool = false) -> int:
+	var keeper := {}   # 칸 -> 그 칸의 가장 새 착지 코인 (coin_list는 오래된 것부터라 뒤에서부터 본다)
+	var count := {}
+	for i in range(coin_list.size() - 1, -1, -1):
+		var c: Dictionary = coin_list[i]
+		if not c.landed or c.get("pull", false):
+			continue
+		var key := floori(c.pos.x / cell) * 4096 + floori(c.pos.z / cell)
+		count[key] = int(count.get(key, 0)) + 1
+		if not keeper.has(key):
+			keeper[key] = c
+	var removed := 0
+	var keep: Array = []
+	for c in coin_list:
+		if removed < over and c.landed and not c.get("pull", false):
+			var key := floori(c.pos.x / cell) * 4096 + floori(c.pos.z / cell)
+			var k: Dictionary = keeper[key]
+			if k != c and int(count[key]) > 1:
+				if fly:   # 넓은 칸으로 합칠 땐 옆 무더기로 날아가는 모습을 보여 준다
+					_fly_merge(c.pos, k.pos)
+				k.value += int(c.value)
+				k.tier = _coin_tier(k.value)
+				count[key] = int(count[key]) - 1
+				removed += 1
+				continue
+		keep.append(c)
+	coin_list = keep
+	return removed
+
+
 ## 바닥 코인이 MAX_COINS_ON_GROUND개로 꽉 차면 가장 오래된 코인 over개를 없애되, 그 값은 가장 가까운 남은 코인에 더한다.
 ## 값이 단계 기준을 넘으면 그 코인이 큰 코인으로 바뀐다. 남은 코인이 없으면 값을 돌려준다(새로 떨어지는 코인에 나눠 담는다).
 ## 보통·어려움 판에서는 코인 값이 절대 안 사라진다.
@@ -555,6 +603,11 @@ func _drop_coins(pos: Vector3, n: int) -> void:
 ## 적이 몰리면 500개가 전부 공중에 떠 있어서, 3-5 봇 판에서 코인 5만 개 중 3만 6천 개가 없어졌다. 이제 공중의 코인에도 더한다.
 ## 끝없는 판만 예전대로 사라진다: 후반에 수백만 개가 떨어져서, 다 남기면 코인이 30만 개 쌓이고 끝나지 않는다 (봇 2-2 확인)
 func _absorb_oldest_coins(over: int) -> int:
+	# v0.25.4: 왕에게 끌려오는 코인은 지우지 않는다 (먹으러 가는 찰나에 사라지던 것). 뒤로 보내 두고 앞에서부터 지운다
+	var pulled: Array = coin_list.filter(func(c): return c.get("pull", false))
+	if not pulled.is_empty():
+		coin_list = coin_list.filter(func(c): return not c.get("pull", false)) + pulled
+	over = mini(over, coin_list.size() - pulled.size())
 	var groups := {}   # 없앨 코인을 COIN_MERGE_CELL 칸끼리 묶는다: 칸 -> [첫 코인 자리, 값 합, 떨어진 코인 자리들]
 	for i in over:
 		var old: Dictionary = coin_list[i]
