@@ -1355,7 +1355,7 @@ func _update_plots(delta: float) -> void:
 		if p.kind == "dragon":
 			dragon_bought += 1
 			_start_dragon()
-			_make_plot(p.pos, int(p.cost) + int(Data.DRAGON.cost_step), "dragon", "", null)
+			_make_plot(p.pos, int(p.cost) + _dragon_price(Data.DRAGON.cost_step), "dragon", "", null)
 			continue
 		if p.kind == "rate":
 			rate_bonus += 1
@@ -1757,7 +1757,7 @@ func _towers_attack(delta: float) -> void:
 		# 탄이 날아가는 동안 적이 걸어갈 만큼 앞을 겨눈다
 		var lead: float = minf(e.dist + e.speed * fly, e.lane.total)
 		var to := _lane_pos(e.lane, lead, e.side)
-		var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * (1.0 + _perk_sum("dmg", t.type)))
+		var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * _tower_dmg_mult(t.type))
 		_fire_shot(t.type, from, to, dmg)
 
 
@@ -1775,7 +1775,7 @@ func _zap(t: Dictionary, reach: float) -> void:
 	var info: Dictionary = t.info
 	t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult() / (1.0 + _perk_sum("rate", t.type))
 	var n := mini(cands.size(), int(info.chain) + int(t.level) - 1)
-	var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * (1.0 + _perk_sum("dmg", t.type)))
+	var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * _tower_dmg_mult(t.type))
 	var from: Vector3 = t.pos + Vector3(0, _tower_top(t), 0)
 	var killed := 0
 	for k in n:
@@ -2196,7 +2196,7 @@ func _launch_rain_wave(center: Vector3) -> void:
 	for e in enemies:
 		if _in_rain(e.pos, center):
 			marks.append(e.pos)
-	for k in int(Data.RAIN.arrows):
+	for k in roundi(float(Data.RAIN.arrows) * (1.0 + _upgrade_value("rain_power") / 100.0)):   # v0.23.0 "화살비 화살 수" 강화
 		var to: Vector3
 		if k % 2 == 0 and not marks.is_empty():
 			to = marks[rain_rng.randi() % marks.size()] + Vector3(rain_rng.randf_range(-0.4, 0.4), 0.5, rain_rng.randf_range(-0.4, 0.4))
@@ -2259,13 +2259,13 @@ func _lay_dragon_flames() -> void:
 
 
 func _update_dragon(delta: float) -> void:
-	if not dragon_open and coins >= int(Data.DRAGON.open):
+	if not dragon_open and coins >= _dragon_price(Data.DRAGON.open):
 		dragon_open = true
 		var at := _dragon_pos(stage)
 		if at != Vector3.INF:
 			dragon_at = at
 			dragon_open_t = elapsed
-			_make_plot(at, int(Data.DRAGON.cost), "dragon", "", null)
+			_make_plot(at, _dragon_price(Data.DRAGON.cost), "dragon", "", null)
 			_spawn_flash(at + Vector3(0, 0.3, 0), 5.0, Color(1.0, 0.55, 0.2, 0.7), true)
 			_show_notice("드래곤 칸이 열렸어요\n코인을 내면 맵 전체에 불을 뿜어요", 2.5)
 	_update_dragon_arrow()
@@ -2313,7 +2313,7 @@ func _update_dragon(delta: float) -> void:
 func _update_dragon_arrow() -> void:
 	if dragon_at == Vector3.INF or hud_layer == null:
 		return
-	var want: bool = dragon_bought == 0 and (elapsed - dragon_open_t < DRAGON_HINT or coins >= int(Data.DRAGON.cost)) and not _on_screen(dragon_at)
+	var want: bool = dragon_bought == 0 and (elapsed - dragon_open_t < DRAGON_HINT or coins >= _dragon_price(Data.DRAGON.cost)) and not _on_screen(dragon_at)
 	if not want:
 		if dragon_arrow != null:
 			dragon_arrow.queue_free()

@@ -728,6 +728,7 @@ func _round_icon_button(icon_key: String, caption: String, on_press: Callable) -
 
 
 func _build_upgrade_page(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 10)   # v0.23.0: 강화가 10줄이 되어 16:9 폰에서도 한 화면에 들게
 	box.add_child(_centered_label("강화", 56, Color(1.0, 0.86, 0.25)))
 	box.add_child(_centered_rich("%s %d" % [_img("gem", 36), gems], 30, Color(0.75, 0.9, 1.0)))
 	# v0.53: 한 줄 = 왼쪽 [아이콘 이름 단계 점] + 오른쪽 [지금 효과  보석 가격]. 다 올리면 가격 대신 점이 전부 금색
@@ -748,7 +749,7 @@ func _build_upgrade_page(box: VBoxContainer) -> void:
 			disabled = gems < cost
 		var maxed := level >= costs.size()
 		var b := _make_button("", _buy_upgrade.bind(key), disabled and not maxed)
-		b.custom_minimum_size = Vector2(600, 84)
+		b.custom_minimum_size = Vector2(600, 74)
 		_button_two_sides(b, "%s %s  %s" % [_img(str(u.icon), 52), u.short, _pips(level, costs.size(), 22, Color(UI_TEXT, 0.35).to_html())], right, 28)
 		if maxed:   # 다 올린 줄은 "보석 모자람"(회색)과 헷갈리지 않게 크림색 그대로 두고 누르지만 못하게
 			b.disabled = true
@@ -1658,22 +1659,28 @@ func _tier_row(i: int) -> HBoxContainer:
 ## v0.90 왕 꾸미기: 겉모습 한 줄 = [망토 색 네모 + 관 이름 + 이름] / 고르기. 안 열린 것은 자물쇠 + 여는 법
 ## 겉모습은 어려움 3단계를 월드 하나 다 깨면 열린다 (KING_LOOKS). 보기만 바뀐다
 func _build_king_page(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 10)
 	box.add_child(_centered_label("왕 꾸미기", 56, Color(1.0, 0.86, 0.25)))
-	box.add_child(_centered_label("어려움 3단계를 월드마다 모두 깨면 하나씩 열려요", 24, Color(1, 1, 1, 0.85)))
+	box.add_child(_centered_rich("%s %d" % [_img("gem", 36), gems], 30, Color(0.75, 0.9, 1.0)))
+	box.add_child(_centered_label("어려움 3단계를 월드마다 모두 깨거나 보석으로 사요", 24, Color(1, 1, 1, 0.85)))
 	box.add_child(_gap(6))
 	for i in KING_LOOKS.size():
 		var look: Dictionary = KING_LOOKS[i]
 		var open := _king_look_open(i)
-		var b := _make_button("", _pick_king_look.bind(i), not open)
-		b.custom_minimum_size = Vector2(600, 92)
+		var price := _king_look_price(i)
+		var b := _make_button("", _pick_king_look.bind(i), not open and gems < price)
+		b.custom_minimum_size = Vector2(600, 80)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_style_button(b, i == king_look)
 		var swatch := "[img=40x40 color=#%s]%s[/img]" % [Color(look.cape).to_html(false), _icon("pip").resource_path]   # 망토 색 동그라미
 		var label: String
 		if open:
 			label = "%s  %s%s" % [swatch, look.name, "  (입는 중)" if i == king_look else ""]
+		elif look_buy_armed == i:
+			label = "%s  [color=#c0261a]한 번 더 누르면 %s%d로 사요[/color]" % [swatch, _img("gem", 28), price]
 		else:
-			label = "%s %s  [color=#ffffffaa]월드 %d 어려움 3단계 모두 깨기[/color]" % [_img("lock", 30), look.name, int(look.world) + 1]
+			var how := ("월드%d 어려움3 · " % (int(look.world) + 1)) if int(look.world) >= 0 else ""
+			label = "%s %s  [color=#00000088]%s%s%d[/color]" % [_img("lock", 30), look.name, how, _img("gem", 26), price]
 		_button_rich(b, label, 28, UI_TEXT)
 		box.add_child(b)
 	box.add_child(_gap(8))
@@ -1682,7 +1689,16 @@ func _build_king_page(box: VBoxContainer) -> void:
 
 func _pick_king_look(i: int) -> void:
 	if not _king_look_open(i):
-		return
+		# v0.23.0: 안 열린 겉모습은 두 번 눌러 보석으로 산다
+		if gems < _king_look_price(i):
+			return
+		if look_buy_armed != i:
+			look_buy_armed = i
+			_show_menu_page("king", menu_world)
+			return
+		gems -= _king_look_price(i)
+		looks_bought[i] = true
+	look_buy_armed = -1
 	king_look = i
 	_save_progress()
 	_show_menu_page("king", menu_world)

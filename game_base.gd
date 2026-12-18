@@ -237,7 +237,13 @@ const KING_LOOKS := [
 	{"name": "금빛 망토 + 은관", "cape": Color(0.95, 0.70, 0.16), "crown": "silver", "world": 2},
 	{"name": "얼음 망토", "cape": Color(0.40, 0.86, 0.95), "crown": "gold", "world": 3},
 	{"name": "검은 망토 + 큰 금관", "cape": Color(0.09, 0.09, 0.11), "crown": "big_gold", "world": 4},
+	# v0.23.0: 보석으로만 사는 겉모습 (world -2). 위의 월드 겉모습도 gems만큼 내면 바로 살 수 있다 (단비님: 보석 쓸 곳이 없다)
+	{"name": "분홍 망토", "cape": Color(0.95, 0.45, 0.68), "crown": "gold", "world": -2},
+	{"name": "흰 망토 + 은관", "cape": Color(0.93, 0.93, 0.90), "crown": "silver", "world": -2},
+	{"name": "하늘 망토 + 큰 금관", "cape": Color(0.30, 0.55, 0.95), "crown": "big_gold", "world": -2},
 ]
+const KING_LOOK_GEMS := 800        # v0.23.0: 월드 겉모습을 보석으로 사는 값 (어려움 3단계로 열면 공짜)
+const KING_LOOK_SHOP_GEMS := 1200  # 보석으로만 사는 겉모습(world -2) 값
 const KING_CROWNS := {   # 관: color = 머리의 금관 재질을 칠할 색(null이면 모형 그대로), spikes = 꼭대기에 더 세우는 높은 블록 뾰족 수
 	"gold": {"color": null, "spikes": 0},
 	"silver": {"color": Color(0.82, 0.86, 0.94), "spikes": 0},
@@ -826,6 +832,8 @@ var lbl_info_sub: RichTextLabel   # 왼쪽 위 두 번째 줄 (작은 글씨: �
 var lbl_center: Label
 var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자
 var refund_armed := false       # 보석 되돌리기: 한 번 누르면 확인 상태, 한 번 더 누르면 실행
+var looks_bought := {}           # v0.23.0: 보석으로 산 왕 겉모습 번호 -> true. 저장 [settings] looks_bought ("1,6")
+var look_buy_armed := -1         # 겉모습 사기: 한 번 누르면 이 번호가 확인 상태, 한 번 더 누르면 산다
 
 # 첫 판 안내 (1-1을 아직 못 깬 사람에게만). 단계: 0 움직이기 -> 1 코인 줍기 -> 2 칸에 서기 -> 3 강화 안내 -> 끝(-1)
 var tut_step := -1                # 첫 판 안내 단계 0~6 (-1 = 안내 없음)
@@ -966,7 +974,12 @@ func _tier3_world_done(w: int) -> bool:
 ## v0.90 왕 겉모습 i가 열렸나: 처음부터 있는 것이거나 그 월드의 어려움 3단계를 다 깼다
 func _king_look_open(i: int) -> bool:
 	var w := int(KING_LOOKS[i].world)
-	return w < 0 or _tier3_world_done(w)
+	return w == -1 or looks_bought.has(i) or (w >= 0 and _tier3_world_done(w))
+
+
+## 겉모습 i를 보석으로 사는 값 (v0.23.0)
+func _king_look_price(i: int) -> int:
+	return KING_LOOK_SHOP_GEMS if int(KING_LOOKS[i].world) == -2 else KING_LOOK_GEMS
 
 
 ## 월드 w의 어려움 3단계를 다 깨면 열리는 겉모습 번호 (없으면 -1)
@@ -1006,6 +1019,16 @@ func _rules_text(r: Dictionary) -> String:
 ## 강화 key가 지금 단계에서 더해주는 양
 func _upgrade_value(key: String) -> float:
 	return float(Data.UPGRADES[key].per) * int(upgrades.get(key, 0))
+
+
+## 드래곤 칸 값·열리는 코인 (v0.23.0 "드래곤 할인" 강화만큼 싸진다)
+func _dragon_price(base: float) -> int:
+	return roundi(base * (1.0 - _upgrade_value("dragon_cost") / 100.0))
+
+
+## 탑 공격력 배수 (v0.23.0 "모든 탑 공격력" 강화 x 끝없음 카드)
+func _tower_dmg_mult(type: String) -> float:
+	return (1.0 + _upgrade_value("tower_dmg") / 100.0) * (1.0 + _perk_sum("dmg", type))
 
 
 ## 이 스테이지를 이겼을 때 받는 보석 (처음 깬 것이면 2배)
