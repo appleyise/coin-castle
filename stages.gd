@@ -163,6 +163,10 @@ const UNITS := {
 # 게임 안 "새 소식" (v0.16.0). 새것을 맨 위에. code = 그 버전의 VERSION_CODE (저장된 news_seen보다 크면 홈에서 한 번 보여 준다).
 # 플레이하는 사람이 바로 알아챌 것만 짧게 적는다. 고칠 것이 작은 버그뿐이면 안 적어도 된다. 줄 = [아이콘, 글]
 const NEWS := [
+	{"code": 156, "ver": "v0.30.0", "lines": [
+		["crown", "왕마다 파워가 하나씩 생겼어요\n코인 1,500개를 모으면 열려요"],
+		["attack", "새 파워: 왕의 분노·화살 폭풍·기사 돌격"],
+	]},
 	{"code": 155, "ver": "v0.29.0", "lines": [
 		["crown", "금탑! 코인 1,500개를 모으면 열려요\n3단계 탑 위 칸에서 공격력 1.5배"],
 		["upgrade", "화염·얼음·투석기·번개 탑도\n3단계에서 갈래를 골라요"],
@@ -415,18 +419,28 @@ const HARD_RULES := {
 # range = 베는 범위(m, 기본 KING_RANGE 2.3), hits = 한 번에 베는 수 +-, gap = 베는 간격(초, 기본 0.35),
 # pull = 코인 끌기 +-m (KING_PULL_MAX까지), pay = 칸 결제 속도 배수. open = 보통 판을 이만큼 깨면 살 수 있다, cost = 보석
 const KINGS := [
-	{"key": "basic", "name": "블록왕", "desc": "베기도 줍기도 고르게", "cost": 0, "open": 0},
+	{"key": "basic", "name": "블록왕", "desc": "베기도 줍기도 고르게", "cost": 0, "open": 0, "power": "rain"},
 	{"key": "merchant", "name": "상인왕", "desc": "코인을 멀리서 끌고 빨리 내요\n대신 한 번에 1마리만 베요", "cost": 1500, "open": 10,
-		"pull": 1.0, "pay": 1.5, "hits": -2, "gap": 0.45},
+		"pull": 1.0, "pay": 1.5, "hits": -2, "gap": 0.45, "power": "gold"},
 	{"key": "warrior", "name": "전사왕", "desc": "넓게, 한 번에 5마리를 베요\n대신 줍기와 결제가 느려요", "cost": 1500, "open": 15,
-		"range": 3.0, "hits": 2, "pull": -0.6, "pay": 0.7},
+		"range": 3.0, "hits": 2, "pull": -0.6, "pay": 0.7, "power": "fury"},
 	{"key": "archer", "name": "궁수왕", "desc": "멀리 있는 적에게 화살을 쏴요\n대신 쏘는 간격이 길어요", "cost": 2000, "open": 20,
-		"archer": true, "range": 7.0, "gap": 0.8},
-	{"key": "dragon", "name": "용왕", "desc": "화살비·드래곤이 싸고 빨리 열려요\n대신 탑 공격력이 0.92배예요", "cost": 3000, "open": 25,
-		"rain": 0.5, "dragon_cut": 40.0, "tower": 0.92},
+		"archer": true, "range": 7.0, "gap": 0.8, "power": "storm"},
+	{"key": "dragon", "name": "용왕", "desc": "드래곤이 싸고 빨리 열려요\n대신 탑 공격력이 0.92배예요", "cost": 3000, "open": 25,
+		"dragon_cut": 40.0, "tower": 0.92, "power": "dragon"},
 	{"key": "captain", "name": "기사왕", "desc": "기사 2명을 더 데리고 멀리 쫓아요\n대신 왕은 좁게 1마리만 베요", "cost": 3000, "open": 30,
-		"knights": 2, "leash": 6.5, "hits": -2, "range": 1.8},
+		"knights": 2, "leash": 6.5, "hits": -2, "range": 1.8, "power": "charge"},
 ]
+# v0.30.0 파워 (준기님: 한 방짜리 칸을 "파워"로 묶고 왕마다 하나). 판에서 코인 DRAGON.open개를 모으면 열린다 (화살비 칸 자리, 드래곤은 드래곤 자리, 금탑은 3단계 탑 위).
+# 새 파워 cost 첫 값, cost_step 살 때마다 더하는 값, secs 지속 시간
+const POWERS := {
+	"rain": {"name": "화살비", "icon": "rain", "desc": "코인을 내면 화살이 쏟아져요"},
+	"gold": {"name": "금탑", "icon": "crown", "desc": "3단계 탑을 금탑으로 (공격력 x1.5)"},
+	"dragon": {"name": "드래곤", "icon": "dragon", "desc": "맵 전체에 불을 뿜어요"},
+	"fury": {"name": "왕의 분노", "icon": "attack", "desc": "30초 동안 넓게, 많이 베요", "cost": 2000, "cost_step": 2000, "secs": 30.0, "range": 1.6, "hits": 3, "gap": 0.7},
+	"storm": {"name": "화살 폭풍", "icon": "rate", "desc": "30초 동안 모든 탑이 2배 빨리 쏴요", "cost": 2000, "cost_step": 2000, "secs": 30.0, "rate": 2.0},
+	"charge": {"name": "기사 돌격", "icon": "up_knight", "desc": "25초 동안 기사 6명이 멀리까지 쫓아요", "cost": 1500, "cost_step": 1500, "secs": 25.0, "knights": 6, "leash": 12.0},
+}
 const KING_PULL_MAX := 4.5   # 상인왕 + 끌기 강화 끝이 사실상 자동 수집(v0.14에 뺀 5m)이 되지 않게
 const KING_DRAGON_CUT_MAX := 50.0   # 용왕 할인 + 드래곤 할인 강화(최대 40%)의 합 상한
 

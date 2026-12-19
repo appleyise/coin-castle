@@ -937,9 +937,15 @@ func _show_news(since: int, next: Callable) -> void:
 	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS   # 일시정지 안의 설정에서도 눌리게
 	var col := _make_card(box, 620)
 	col.add_child(_centered_label("새 소식", 48, Color(1.0, 0.86, 0.25)))
+	var shown := 0
+	var skipped := 0
 	for n in Data.NEWS:
 		if int(n.code) <= since:
 			break
+		if shown >= NEWS_MAX_VERSIONS:   # v0.30.0 (준기님): 오래 안 켜면 소식이 쌓여 확인 버튼이 화면 밖으로 밀렸다. 최근 것만
+			skipped += 1
+			continue
+		shown += 1
 		col.add_child(_centered_label(str(n.ver), 24, Color(0.85, 0.80, 0.72)))
 		for line in n.lines:
 			var row := HBoxContainer.new()
@@ -952,6 +958,8 @@ func _show_news(since: int, next: Callable) -> void:
 			row.add_child(pic)
 			row.add_child(_make_label(str(line[1]), 28, Color(1, 1, 1)))
 			col.add_child(row)
+	if skipped > 0:
+		col.add_child(_centered_label("그 전 업데이트 %d개도 있었어요" % skipped, 22, Color(0.85, 0.80, 0.72)))
 	col.add_child(_gap(6))
 	var ok := _make_button("확인", func() -> void:
 		news_seen = maxi(news_seen, int(Data.NEWS[0].code))
@@ -1738,10 +1746,12 @@ func _build_king_kinds(box: VBoxContainer) -> void:
 		var mid := VBoxContainer.new()
 		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mid.add_theme_constant_override("separation", 0)
-		var nm := _make_label(str(kd.name), 30, UI_TEXT)
+		var nm := _make_rich(30, UI_TEXT)   # v0.30.0 이름 옆에 파워
 		nm.add_theme_constant_override("outline_size", 0)
+		var pw: Dictionary = Data.POWERS[str(kd.get("power", "rain"))]
+		nm.text = "%s  [font_size=20][color=#7a3fc2]%s 파워: %s[/color][/font_size]" % [str(kd.name), _img(str(pw.icon), 22), str(pw.name)]
 		mid.add_child(nm)
-		var ds := _make_label(str(kd.desc), 20, Color(UI_TEXT, 0.8))
+		var ds := _make_label(str(kd.desc), 19, Color(UI_TEXT, 0.8))
 		ds.add_theme_constant_override("outline_size", 0)
 		mid.add_child(ds)
 		row.add_child(mid)

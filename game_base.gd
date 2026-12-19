@@ -209,6 +209,7 @@ const PLOT_REARM_DELAY := 1.0       # 방금 산 자리에 새로 생긴 칸(강
 const PLOT_REARM_KINDS := ["upgrade", "star", "rate", "gold"]   # 갈래(고르는 칸)와 증원(한 번에 하나씩 부르는 칸)은 나갔다 와야 한다
 const TUT_TOWERS := 3               # 첫 판 안내: 탑을 이만큼 지을 때까지 "더 지으세요"를 보여 준다 (v0.13.8)
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
+const NEWS_MAX_VERSIONS := 3    # v0.30.0 새 소식 창에 보이는 최근 버전 수 (더 오래된 건 "그 전 업데이트 N개"로)
 const GOLD_TOWER_BASE := 1000     # v0.29.0 금탑(후반 코인 쓸 곳, 디자이너 설계): 3단계 탑 위 칸. 값 = 1000 + 원가 x 20
 const GOLD_TOWER_PER := 20
 const GOLD_TOWER_MULT := 1.5     # 금탑 공격력 배수. 판에서 코인 DRAGON.open개를 모으면 열린다 (드래곤과 같은 때)
@@ -711,6 +712,12 @@ var rain_rng := RandomNumberGenerator.new()   # 화살 자리만 정한다 (판�
 var dragon_bought := 0         # 드래곤 칸을 산 횟수 (v0.20.0)
 var dragon_open := false       # 드래곤 칸이 열렸는가 (코인을 Data.DRAGON.open개 모으면)
 var gold_open := false         # v0.29.0 금탑 칸이 열렸는가
+var king_power := "rain"         # v0.30.0 이번 판 왕의 파워 (Data.POWERS key)
+var power_open := false        # 파워 칸이 열렸는가
+var power_at := Vector3.INF     # 파워 칸 자리 (화살비 칸 자리)
+var power_t := 0.0             # 지금 켜진 파워(분노·폭풍·돌격)의 남은 초
+var power_bought := 0          # 새 파워를 산 횟수
+var power_saved := {}           # 분노가 바꾼 왕 값 (끝나면 되돌린다)
 var dragon_at := Vector3.INF      # 열린 드래곤 칸의 자리
 var dragon_open_t := 0.0       # 열린 때(초)
 var dragon_arrow: Polygon2D = null

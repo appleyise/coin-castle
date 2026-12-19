@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.29.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 155              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.30.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 156              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -114,9 +114,11 @@ func _ready() -> void:
 		_make_plot(Vector3(def[0], 0, def[1]), int(def[2]), "build", ptype, null)
 	_make_plot(stage.star, STAR_COST, "star", "", null)
 	_make_plot(_rate_pos(stage), RATE_COST, "rate", "", null)
-	var rain_at := _rain_pos(stage)   # 화살비 칸
-	if rain_at != Vector3.INF:
-		_make_plot(rain_at, roundi(Data.RAIN.cost * king_rain_mult), "rain", "", null)
+	power_at = _rain_pos(stage)   # v0.30.0 파워 칸 자리 (전엔 처음부터 화살비 칸). 열리는 건 _update_dragon
+	king_power = str(_king_def(king_play).get("power", "rain"))
+	if king_power == "rain" and power_at != Vector3.INF:   # 화살비는 싸고 급할 때 쓰는 칸이라 전처럼 처음부터 연다
+		power_open = true
+		_make_plot(power_at, roundi(Data.RAIN.cost * king_rain_mult), "rain", "", null)
 	house_spots = _house_spots(stage)
 	if not house_spots.is_empty():
 		_make_plot(house_spots[0], HOUSE_COSTS[0], "house", "", null)

@@ -43,7 +43,7 @@ func _bot_goal() -> Vector3:
 			continue   # armed가 false = 방금 지은 탑 위에 서 있어서 아직 결제가 안 되는 강화 칸
 		if p.kind == "house" and (coins < int(p.left) + 150 or hall_hp < hall_max * 0.8):
 			continue   # 봇은 코인이 남아돌고 회관이 멀쩡할 때만 집을 짓는다
-		if p.kind in ["rain", "dragon"] and not _bot_hall_in_danger():
+		if p.kind in ["rain", "dragon", "fury", "storm", "charge"] and not _bot_hall_in_danger():
 			continue   # 봇은 회관이 깎였거나 회관 둘레에 적이 몰렸을 때만 화살비를 부른다 (v0.12.0)
 		if p.kind == "dragon":
 			return p.pos   # 위험할 때 살 수 있으면 다른 칸보다 먼저 (v0.20.0)
@@ -898,7 +898,7 @@ func _update_knights(delta: float) -> void:
 # ───────────── 공격속도 칸 ─────────────
 ## 탑·병사 공격 간격을 나누는 값 (공격속도 칸을 살수록 커진다)
 func _rate_mult() -> float:
-	return 1.0 + RATE_STEP * rate_bonus
+	return (1.0 + RATE_STEP * rate_bonus) * (float(Data.POWERS.storm.rate) if king_power == "storm" and power_t > 0.0 else 1.0)   # v0.30.0 화살 폭풍
 
 
 ## 공격속도 칸 위치. stages.gd에 "rate"가 있으면 그 자리, 없으면 회관을 사이에 두고 전체+1 칸의 좌우 반대편.
@@ -1225,6 +1225,10 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		icon_key = "dragon"
 		tile_color = Color(1.0, 0.45, 0.15, 0.6)
 		text_color = Color(1.0, 0.72, 0.35)
+	elif kind in ["fury", "storm", "charge"]:   # v0.30.0 새 파워 칸: 보라
+		icon_key = str(Data.POWERS[kind].icon)
+		tile_color = Color(0.75, 0.45, 1.0, 0.6)
+		text_color = Color(0.85, 0.7, 1.0)
 	elif kind == "gold":   # v0.29.0 금탑 칸: 탑 위에 금색
 		icon_key = "crown"
 		tile_color = Color(1.0, 0.82, 0.2, 0.6)
@@ -1413,6 +1417,9 @@ func _update_plots(delta: float) -> void:
 			continue
 		if p.kind == "gold":
 			_make_gold(p.tower)
+			continue
+		if p.kind in ["fury", "storm", "charge"]:
+			_start_power(p)
 			continue
 		if p.kind == "rain":
 			rain_bought += 1
@@ -2328,7 +2335,8 @@ func _lay_dragon_flames() -> void:
 
 
 func _update_dragon(delta: float) -> void:
-	if not gold_open and coins >= _dragon_price(Data.DRAGON.open):   # v0.29.0 금탑 칸도 같은 때 열린다
+	_update_power(delta)
+	if king_power == "gold" and not gold_open and coins >= _dragon_price(Data.DRAGON.open):   # v0.29.0 금탑 칸도 같은 때 열린다
 		gold_open = true
 		var n := 0
 		for t in towers:
@@ -2336,7 +2344,7 @@ func _update_dragon(delta: float) -> void:
 				n += 1
 		if n > 0:
 			_show_notice("금탑 칸이 열렸어요\n3단계 탑을 금탑으로 (공격력 x1.5)", 2.5)
-	if not dragon_open and coins >= _dragon_price(Data.DRAGON.open):
+	if king_power == "dragon" and not dragon_open and coins >= _dragon_price(Data.DRAGON.open):
 		dragon_open = true
 		var at := _dragon_pos(stage)
 		if at != Vector3.INF:
@@ -2724,3 +2732,73 @@ func _make_gold(t: Dictionary) -> void:
 	_show_notice("%s탑이 금탑이 됐어요 (공격력 x1.5)" % str(t.info.label), 1.5)
 	if test_bot:
 		print("GOLD %s탑 (%.0f초)" % [str(t.info.label), elapsed])
+
+
+# ───────────── v0.30.0 파워 (왕마다 하나) ─────────────
+## 판에서 코인 DRAGON.open개를 모으면 화살비 칸 자리에 왕의 파워 칸을 연다 (금탑·드래곤은 각자 자리에서 따로 연다).
+## 켜진 파워(분노·폭풍·돌격)의 남은 시간을 줄이고, 끝나면 되돌린다
+func _update_power(delta: float) -> void:
+	if not power_open and coins >= _dragon_price(Data.DRAGON.open) and not king_power in ["gold", "dragon"]:
+		power_open = true
+		if power_at != Vector3.INF:
+			var pw: Dictionary = Data.POWERS[king_power]
+			if king_power == "rain":
+				_make_plot(power_at, roundi(Data.RAIN.cost * king_rain_mult), "rain", "", null)
+			else:
+				_make_plot(power_at, int(pw.cost), king_power, "", null)
+			_spawn_flash(power_at + Vector3(0, 0.3, 0), 5.0, Color(0.8, 0.55, 1.0, 0.7), true)
+			_show_notice("%s 칸이 열렸어요\n%s" % [str(pw.name), str(pw.desc)], 2.5)
+	if power_t <= 0.0:
+		return
+	power_t -= delta
+	if power_t > 0.0:
+		return
+	_end_power()
+
+
+func _start_power(p: Dictionary) -> void:
+	var pw: Dictionary = Data.POWERS[p.kind]
+	power_bought += 1
+	if power_t > 0.0:
+		_end_power()   # 켜진 채로 또 사면 처음부터 다시
+	power_t = float(pw.secs)
+	match str(p.kind):
+		"fury":
+			power_saved = {"range": king_range, "hits": king_hits, "gap": king_gap}
+			king_range *= float(pw.range)
+			king_hits += int(pw.hits)
+			king_gap *= float(pw.gap)
+			create_tween().tween_property(king_model, "scale", Vector3.ONE * KING_ART_SCALE * 1.25, 0.3).set_trans(Tween.TRANS_BACK)
+		"charge":
+			power_saved = {"leash": knight_leash, "from": knights.size()}
+			_add_knights(int(pw.knights))
+			for k in range(int(power_saved.from), knights.size()):
+				knights[k]["temp"] = true
+			knight_leash = float(pw.leash)
+	_spawn_flash(king.position + Vector3(0, 0.3, 0), 6.0, Color(0.8, 0.55, 1.0, 0.8), true)
+	snd_build.pitch_scale = 1.6
+	_play(snd_build)
+	_show_notice("%s! (%d초)" % [str(pw.name), int(pw.secs)], 1.5)
+	_make_plot(p.pos, int(p.cost) + int(pw.cost_step), str(p.kind), "", null)
+	if test_bot:
+		print("POWER %s (%.0f초)" % [str(pw.name), elapsed])
+
+
+func _end_power() -> void:
+	power_t = 0.0
+	match king_power:
+		"fury":
+			if not power_saved.is_empty():
+				king_range = float(power_saved.range)
+				king_hits = int(power_saved.hits)
+				king_gap = float(power_saved.gap)
+			create_tween().tween_property(king_model, "scale", Vector3.ONE * KING_ART_SCALE, 0.3)
+		"charge":
+			for k in range(knights.size() - 1, -1, -1):
+				if knights[k].get("temp", false):
+					_spawn_flash(knights[k].node.position, 1.5, Color(0.8, 0.9, 1.0, 0.6), true)
+					knights[k].node.queue_free()
+					knights.remove_at(k)
+			if not power_saved.is_empty():
+				knight_leash = float(power_saved.leash)
+	power_saved = {}
