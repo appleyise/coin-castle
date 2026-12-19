@@ -1940,8 +1940,18 @@ func _build_achieve_page(box: VBoxContainer) -> void:
 	for group in order:
 		for a in group:
 			list.add_child(_achieve_row(a))
+	_let_scroll_through(list)   # v0.25.8: 줄 위에서 끌어도 목록이 움직이게 (단비님: 업적 스와이프가 안 됨)
 	box.add_child(scroll)
 	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
+
+
+## v0.25.8: 스크롤 목록 안의 칸들이 손가락 끌기를 삼키지 않고 ScrollContainer로 넘기게 한다.
+## 기본값(STOP)인 패널·버튼 위에서 끌면 목록이 안 움직였다. 버튼은 PASS여도 눌림은 그대로 받는다
+func _let_scroll_through(n: Node) -> void:
+	if n is Control and (n as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+	for c in n.get_children():
+		_let_scroll_through(c)
 
 
 ## 업적 한 줄: [아이콘] 이름 / 조건 / 진행 막대·숫자  |  오른쪽: 받기(금색, 보석) · 아직(회색 보석) · 받음(별)
