@@ -107,17 +107,17 @@ func _king_attack(delta: float) -> void:
 	king_cd -= delta
 	if king_cd > 0.0:
 		return
-	var target := _nearest_enemy(king.position, KING_RANGE)
+	var target := _nearest_enemy(king.position, king_range)
 	if target == -1:
 		return
-	king_cd = KING_ATTACK_INTERVAL
+	king_cd = king_gap
 	var to: Vector3 = enemies[target].pos - king.position
 	king_slash.global_rotation = Vector3(0, atan2(to.x, to.z), 0)   # 왕 몸은 달리는 쪽으로 돌아 있으니 세상 기준으로 적 쪽을 향한다
 	king_slash.position = Vector3(0, KING_SLASH_Y, 0)
 	king_slash_t = 0.0
 	king_slash.visible = true
-	var killed := _damage_area(king.position, KING_RANGE, _hp_level(false), king_hits, 1)
-	_spawn_flash(king.position + Vector3(0, 0.3, 0), KING_RANGE, Color(0.75, 0.9, 1.0, 0.3), true)
+	var killed := _damage_area(king.position, king_range, _hp_level(false), king_hits, 1)
+	_spawn_flash(king.position + Vector3(0, 0.3, 0), king_range, Color(0.75, 0.9, 1.0, 0.3), true)
 	if killed > 0:
 		_spawn_debris(king.position + Vector3(0, 0.5, 0), 3 + killed * 2, mesh_debris)
 	elif last_hits > 0:

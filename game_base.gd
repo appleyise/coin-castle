@@ -845,6 +845,13 @@ var lbl_center: Label
 var lbl_hall: Label3D           # 회관 뒤 바닥 체력바 위의 숫자
 var refund_armed := false       # 보석 되돌리기: 한 번 누르면 확인 상태, 한 번 더 누르면 실행
 var looks_bought := {}           # v0.23.0: 보석으로 산 왕 겉모습 번호 -> true. 저장 [settings] looks_bought ("1,6")
+var king_kind := "basic"          # v0.27.0: 고른 왕 종류 (Data.KINGS key). 저장 [settings] king_kind, 옛 파일엔 없음 = 블록 왕. 테스트: --king=merchant
+var kings_bought := {}           # v0.27.0: 보석으로 산 왕 key -> true. 저장 [settings] kings_bought ("merchant,warrior")
+var king_play := "basic"          # 이번 판에 쓰는 왕 (주간 도전 king 규칙이면 그 왕)
+var king_tab := "kind"            # 왕 화면 탭 (kind = 왕 고르기, look = 겉모습)
+var king_buy_armed := ""          # 두 번 눌러 사기
+var king_range := KING_RANGE
+var king_gap := KING_ATTACK_INTERVAL
 var look_buy_armed := -1         # 겉모습 사기: 한 번 누르면 이 번호가 확인 상태, 한 번 더 누르면 산다
 
 # 첫 판 안내 (1-1을 아직 못 깬 사람에게만). 단계: 0 움직이기 -> 1 코인 줍기 -> 2 칸에 서기 -> 3 강화 안내 -> 끝(-1)
@@ -1020,7 +1027,9 @@ func _rules_text(r: Dictionary) -> String:
 	for key in r:
 		var v: Variant = r[key]
 		var shown := ""
-		if v is String:
+		if key == "king":
+			shown = str(_king_def(str(v)).name)
+		elif v is String:
 			shown = str(Data.TOWERS[v].label) if Data.TOWERS.has(v) else str(v)
 		elif v is float:
 			shown = _fmt_amount(v)
@@ -1028,6 +1037,18 @@ func _rules_text(r: Dictionary) -> String:
 			shown = str(v)
 		parts.append(str(Data.HARD_RULES[key].text).replace("%s", shown))
 	return " · ".join(parts)
+
+
+## v0.27.0 왕 종류 표 한 줄 (없는 key면 블록 왕)
+func _king_def(key: String) -> Dictionary:
+	for k in Data.KINGS:
+		if str(k.key) == key:
+			return k
+	return Data.KINGS[0]
+
+
+func _king_owned(key: String) -> bool:
+	return int(_king_def(key).cost) <= 0 or kings_bought.has(key)
 
 
 ## 강화 key가 지금 단계에서 더해주는 양

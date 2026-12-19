@@ -147,6 +147,10 @@ const UNITS := {
 # 게임 안 "새 소식" (v0.16.0). 새것을 맨 위에. code = 그 버전의 VERSION_CODE (저장된 news_seen보다 크면 홈에서 한 번 보여 준다).
 # 플레이하는 사람이 바로 알아챌 것만 짧게 적는다. 고칠 것이 작은 버그뿐이면 안 적어도 된다. 줄 = [아이콘, 글]
 const NEWS := [
+	{"code": 150, "ver": "v0.27.0", "lines": [
+		["crown", "새 왕 둘! 왕 화면에서 골라요\n상인왕: 줍기·결제 빠름, 베기 약함"],
+		["attack", "전사왕: 넓게 5마리씩 베기\n대신 줍기·결제가 느려요"],
+	]},
 	{"code": 149, "ver": "v0.26.0", "lines": [
 		["trophy", "무한은 주간 도전으로 합쳤어요"],
 		["crown", "업적이 12개에서 32개로 늘었어요"],
@@ -367,7 +371,22 @@ const HARD_RULES := {
 	"no_knights":  {"text": "기사 없음"},
 	"only":        {"text": "모든 탑이 %s탑"},   # v0.25.0 주간 도전
 	"king_hits":   {"text": "왕 베기 +%s"},
+	"king":        {"text": "%s 고정"},   # v0.27.0 주간 도전: 이번 주의 왕 (안 산 사람도 빌려 씀)
 }
+# ───────────── 왕 종류 (v0.27.0) ─────────────
+# 플레이 방식이 다른 왕 (준기님, 설계 game-designer 2026-12-19). 강화는 모든 왕 공통이고 왕마다 아래 값을 더하거나 곱한다.
+# 왕 공격력 = 쫄몹 체력(한 방)은 그대로 두고 베는 범위·수·간격, 코인 끌기, 결제 속도만 바꾼다. 겉모습(망토·관)은 따로 고른다.
+# range = 베는 범위(m, 기본 KING_RANGE 2.3), hits = 한 번에 베는 수 +-, gap = 베는 간격(초, 기본 0.35),
+# pull = 코인 끌기 +-m (KING_PULL_MAX까지), pay = 칸 결제 속도 배수. open = 보통 판을 이만큼 깨면 살 수 있다, cost = 보석
+const KINGS := [
+	{"key": "basic", "name": "블록 왕", "desc": "베기도 줍기도 고르게", "cost": 0, "open": 0},
+	{"key": "merchant", "name": "상인왕", "desc": "코인을 멀리서 끌고 빨리 내요\n대신 한 번에 1마리만 베요", "cost": 1500, "open": 10,
+		"pull": 1.0, "pay": 1.5, "hits": -2, "gap": 0.45},
+	{"key": "warrior", "name": "전사왕", "desc": "넓게, 한 번에 5마리를 베요\n대신 줍기와 결제가 느려요", "cost": 1500, "open": 15,
+		"range": 3.0, "hits": 2, "pull": -0.6, "pay": 0.7},
+]
+const KING_PULL_MAX := 4.5   # 상인왕 + 끌기 강화 끝이 사실상 자동 수집(v0.14에 뺀 5m)이 되지 않게
+
 # ───────────── 주간 도전 (v0.25.0) ─────────────
 # 매주 월요일 0시(한국 시간)에 다음 것으로 바뀐다. 무한 판에 규칙을 더한 것이라 회관이 무너질 때까지 버틴 시간으로 겨룬다.
 # 준기님 "여러 개 만들어 두고 여러 가지 규칙". 차례대로 돌고 끝까지 가면 처음으로.
@@ -381,11 +400,11 @@ const WEEKLY := [
 	{"name": "화살 소나기", "stage": "2-2", "rules": {"only": "arrow"}, "spawn": {}, "text": "모든 탑이 화살탑"},
 	{"name": "거인 행진", "stage": "3-3", "rules": {}, "spawn": {"giant_from": 20.0, "giant_gap": 6.0}, "text": "거인이 6초마다"},
 	{"name": "날쌘 적", "stage": "1-5", "rules": {"speed": 1.6, "hp": 0.7}, "spawn": {}, "text": "적이 빠른 대신 약해요"},
-	{"name": "부자 마을", "stage": "4-3", "rules": {"start_coins": 800, "coins": 0.5}, "spawn": {}, "text": "코인 800개로 시작, 떨구는 코인은 절반"},
-	{"name": "기병 돌격", "stage": "2-5", "rules": {}, "spawn": {"cav_from": 10.0, "cav_gap": 5.0, "cav_count": 6}, "text": "기병 6마리가 5초마다"},
+	{"name": "부자 마을", "stage": "4-3", "rules": {"start_coins": 800, "coins": 0.5, "king": "merchant"}, "spawn": {}, "text": "코인 800개로 시작, 떨구는 코인은 절반"},
+	{"name": "기병 돌격", "stage": "2-5", "rules": {"king": "warrior"}, "spawn": {"cav_from": 10.0, "cav_gap": 5.0, "cav_count": 6}, "text": "기병 6마리가 5초마다"},
 	{"name": "대포 요새", "stage": "3-5", "rules": {"only": "cannon"}, "spawn": {}, "text": "모든 탑이 대포탑"},
 	{"name": "공성전", "stage": "6-1", "rules": {}, "spawn": {"ram_from": 15.0, "ram_gap": 8.0}, "text": "공성추가 8초마다"},
-	{"name": "맨손의 왕", "stage": "5-1", "rules": {"max_towers": 3, "king_hits": 4}, "spawn": {}, "text": "탑은 3개까지, 왕이 4마리 더 벰"},
+	{"name": "맨손의 왕", "stage": "5-1", "rules": {"max_towers": 3, "king_hits": 4, "king": "basic"}, "spawn": {}, "text": "탑은 3개까지, 왕이 4마리 더 벰"},
 	{"name": "치료사 무리", "stage": "4-1", "rules": {}, "spawn": {"healer_from": 15.0, "healer_gap": 5.0}, "text": "치료사가 5초마다"},
 	{"name": "튼튼한 성", "stage": "6-3", "rules": {"hall": 2.0, "hp": 1.5, "no_knights": 1}, "spawn": {}, "text": "회관 체력 2배, 적 체력 1.5배, 기사 없음"},
 ]

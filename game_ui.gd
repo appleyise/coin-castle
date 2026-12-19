@@ -1679,8 +1679,106 @@ func _tier_row(i: int) -> HBoxContainer:
 ## 겉모습은 어려움 3단계를 월드 하나 다 깨면 열린다 (KING_LOOKS). 보기만 바뀐다
 func _build_king_page(box: VBoxContainer) -> void:
 	box.add_theme_constant_override("separation", 10)
-	box.add_child(_centered_label("왕 꾸미기", 56, Color(1.0, 0.86, 0.25)))
+	box.add_child(_centered_label("왕", 56, Color(1.0, 0.86, 0.25)))
 	box.add_child(_centered_rich("%s %d" % [_img("gem", 36), gems], 30, Color(0.75, 0.9, 1.0)))
+	# v0.27.0: 위에 탭 둘 (왕 고르기 / 겉모습). 겉모습은 어느 왕에나 입힌다
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 12)
+	for t in [["kind", "crown", "왕 고르기"], ["look", "star", "겉모습"]]:
+		var tb := _make_button(str(t[2]), _set_king_tab.bind(str(t[0])), false)
+		_style_button(tb, king_tab == t[0])
+		tb.custom_minimum_size = Vector2(290, 72)
+		tb.add_theme_font_size_override("font_size", 26)
+		tb.icon = _icon(str(t[1]))
+		tb.expand_icon = true
+		tb.add_theme_constant_override("icon_max_width", 40)
+		tabs.add_child(tb)
+	box.add_child(tabs)
+	box.add_child(_gap(4))
+	if king_tab == "kind":
+		_build_king_kinds(box)
+	else:
+		_build_king_looks(box)
+	box.add_child(_gap(8))
+	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
+
+
+func _set_king_tab(t: String) -> void:
+	king_tab = t
+	king_buy_armed = ""
+	look_buy_armed = -1
+	_show_menu_page("king", menu_world)
+
+
+## v0.27.0 왕 고르기: 카드마다 이름·설명·고르기(또는 사기) 버튼
+func _build_king_kinds(box: VBoxContainer) -> void:
+	box.add_child(_centered_label("왕마다 싸우는 방식이 달라요. 강화는 모든 왕에 적용돼요", 22, Color(1, 1, 1, 0.85)))
+	for kd in Data.KINGS:
+		var key := str(kd.key)
+		var owned := _king_owned(key)
+		var can_open := cleared >= int(kd.open)
+		var panel := PanelContainer.new()
+		var sb := _ui_box(UI_CREAM if key == king_kind else UI_CREAM.darkened(0.08), 18, 4)
+		if key == king_kind:
+			sb.bg_color = Color(1.0, 0.93, 0.66)
+		sb.content_margin_top = 12
+		sb.content_margin_bottom = 12
+		panel.add_theme_stylebox_override("panel", sb)
+		panel.custom_minimum_size = Vector2(640, 0)
+		panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		panel.add_child(row)
+		var mid := VBoxContainer.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.add_theme_constant_override("separation", 4)
+		var nm := _make_label(str(kd.name), 32, UI_TEXT)
+		nm.add_theme_constant_override("outline_size", 0)
+		mid.add_child(nm)
+		var ds := _make_label(str(kd.desc), 22, Color(UI_TEXT, 0.8))
+		ds.add_theme_constant_override("outline_size", 0)
+		mid.add_child(ds)
+		row.add_child(mid)
+		var b := _make_button("", _pick_king_kind.bind(key), (not owned) and (not can_open or gems < int(kd.cost)))
+		b.custom_minimum_size = Vector2(170, 80)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var label: String
+		if key == king_kind:
+			label = "고름"
+			_style_button(b, true)
+		elif owned:
+			label = "고르기"
+		elif not can_open:
+			label = "%s 보통 %d판" % [_img("lock", 26), int(kd.open)]
+		elif king_buy_armed == key:
+			label = "[color=#c0261a]한 번 더[/color]"
+		else:
+			label = "%s%d" % [_img("gem", 28), int(kd.cost)]
+		_button_rich(b, label, 26, UI_TEXT)
+		row.add_child(b)
+		box.add_child(panel)
+
+
+func _pick_king_kind(key: String) -> void:
+	var kd := _king_def(key)
+	if not _king_owned(key):
+		if cleared < int(kd.open) or gems < int(kd.cost):
+			return
+		if king_buy_armed != key:
+			king_buy_armed = key
+			_show_menu_page("king", menu_world)
+			return
+		gems -= int(kd.cost)
+		kings_bought[key] = true
+	king_buy_armed = ""
+	king_kind = key
+	_save_progress()
+	_show_menu_page("king", menu_world)
+
+
+func _build_king_looks(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 6)
 	box.add_child(_centered_label("어려움 3단계를 월드마다 모두 깨거나 보석으로 사요", 24, Color(1, 1, 1, 0.85)))
 	box.add_child(_gap(6))
 	for i in KING_LOOKS.size():
@@ -1688,7 +1786,7 @@ func _build_king_page(box: VBoxContainer) -> void:
 		var open := _king_look_open(i)
 		var price := _king_look_price(i)
 		var b := _make_button("", _pick_king_look.bind(i), not open and gems < price)
-		b.custom_minimum_size = Vector2(600, 80)
+		b.custom_minimum_size = Vector2(600, 68)   # v0.27.0: 위에 탭이 생겨 80 → 68
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_style_button(b, i == king_look)
 		var swatch := "[img=40x40 color=#%s]%s[/img]" % [Color(look.cape).to_html(false), _icon("pip").resource_path]   # 망토 색 동그라미
@@ -1700,10 +1798,8 @@ func _build_king_page(box: VBoxContainer) -> void:
 		else:
 			var how := ("월드%d 어려움3 · " % (int(look.world) + 1)) if int(look.world) >= 0 else ""
 			label = "%s %s  [color=#00000088]%s%s%d[/color]" % [_img("lock", 30), look.name, how, _img("gem", 26), price]
-		_button_rich(b, label, 28, UI_TEXT)
+		_button_rich(b, label, 26, UI_TEXT)
 		box.add_child(b)
-	box.add_child(_gap(8))
-	box.add_child(_make_button("돌아가기", _show_menu_page.bind("stages", menu_world), false))
 
 
 func _pick_king_look(i: int) -> void:

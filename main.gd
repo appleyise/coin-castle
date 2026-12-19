@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.26.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 149              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.27.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 150              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -79,6 +79,14 @@ func _ready() -> void:
 	king_speed = KING_SPEED + _upgrade_value("king_speed")
 	coin_pull_range = COIN_PULL_RANGE + _upgrade_value("coin_reach")
 	pay_mult = 1.0 + _upgrade_value("pay_speed") / 100.0
+	# v0.27.0 왕 종류: 강화 위에 더하거나 곱한다. 주간 도전 king 규칙이면 그 왕을 빌려 쓴다
+	king_play = str(rules.get("king", king_kind)) if (weekly and rules.has("king")) else (king_kind if _king_owned(king_kind) else "basic")
+	var kd := _king_def(king_play)
+	king_hits = maxi(1, king_hits + int(kd.get("hits", 0)))
+	king_range = float(kd.get("range", KING_RANGE))
+	king_gap = float(kd.get("gap", KING_ATTACK_INTERVAL))
+	coin_pull_range = minf(Data.KING_PULL_MAX, maxf(0.6, coin_pull_range + float(kd.get("pull", 0.0))))
+	pay_mult *= float(kd.get("pay", 1.0))
 	_build_shared_resources()
 	if test_art != "":
 		art_swap = load("res://art_test/art_swap.gd").new()
@@ -761,6 +769,9 @@ func _parse_test_args() -> void:
 			hard = true
 		elif arg.begins_with("--tier="):
 			hard_tier = clampi(int(arg.substr(7)), 1, 3)
+		elif arg.begins_with("--king="):   # v0.27.0 봇·화면 시험: 왕 종류 (산 것으로 친다)
+			king_kind = arg.substr(7)
+			kings_bought[king_kind] = true
 		elif arg.begins_with("--kinglook="):
 			king_look = clampi(int(arg.substr(11)), 0, KING_LOOKS.size() - 1)
 		elif arg == "--perf":
@@ -966,6 +977,9 @@ func _validate_stages() -> void:
 			spawn_keys.append_array([uk + "_from", uk + "_gap", uk + "_count", uk + "_every"])
 	for wd in Data.WEEKLY:
 		var si := _stage_index(str(wd.stage))
+		if (wd.rules as Dictionary).has("king") and str(_king_def(str(wd.rules.king)).key) != str(wd.rules.king):
+			print("  주간 %s: 왕 %s가 KINGS에 없다" % [wd.name, wd.rules.king])
+			problems += 1
 		if si < 0 or si >= Data.STAGES.size():
 			print("  주간 %s: 맵 %s가 없다" % [wd.name, wd.stage])
 			problems += 1
@@ -1008,6 +1022,11 @@ func _load_progress() -> void:
 		if part.is_valid_int() and int(part) > 0 and int(part) < KING_LOOKS.size():
 			looks_bought[int(part)] = true
 	king_look = clampi(int(cfg.get_value("settings", "king_look", 0)), 0, KING_LOOKS.size() - 1)
+	for part in str(cfg.get_value("settings", "kings_bought", "")).split(",", false):   # v0.27.0
+		kings_bought[part] = true
+	king_kind = str(cfg.get_value("settings", "king_kind", "basic"))
+	if not _king_owned(king_kind):
+		king_kind = "basic"
 	test_unlock = bool(cfg.get_value("settings", "test_unlock", false))
 	upgrade_tip = bool(cfg.get_value("settings", "upgrade_tip", false))
 	news_seen = int(cfg.get_value("settings", "news_seen", 0))
@@ -1078,6 +1097,8 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "sfx_volume", sfx_volume)
 	cfg.set_value("settings", "king_look", king_look)
 	cfg.set_value("settings", "looks_bought", ",".join(looks_bought.keys().map(func(k): return str(k))))
+	cfg.set_value("settings", "king_kind", king_kind)
+	cfg.set_value("settings", "kings_bought", ",".join(kings_bought.keys()))
 	cfg.set_value("settings", "nickname", nickname)
 	cfg.set_value("settings", "test_unlock", test_unlock)
 	cfg.set_value("settings", "upgrade_tip", upgrade_tip)
