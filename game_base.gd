@@ -240,15 +240,25 @@ const KING_LOOKS := [
 	{"name": "숲빛 망토", "cape": Color(0.13, 0.55, 0.22), "crown": "gold", "world": 1},
 	{"name": "금빛 망토 + 은관", "cape": Color(0.95, 0.70, 0.16), "crown": "silver", "world": 2},
 	{"name": "얼음 망토", "cape": Color(0.40, 0.86, 0.95), "crown": "gold", "world": 3},
-	{"name": "검은 망토 + 큰 금관", "cape": Color(0.09, 0.09, 0.11), "crown": "big_gold", "world": 4},
+	{"name": "검은 망토 + 큰 금관", "cape": Color(0.09, 0.09, 0.11), "crown": "big_gold", "world": 4, "tier": 1},
 	# v0.23.0: 보석으로만 사는 겉모습 (world -2). 위의 월드 겉모습도 gems만큼 내면 바로 살 수 있다 (단비님: 보석 쓸 곳이 없다)
 	{"name": "분홍 망토", "cape": Color(0.95, 0.45, 0.68), "crown": "gold", "world": -2},
 	{"name": "흰 망토 + 은관", "cape": Color(0.93, 0.93, 0.90), "crown": "silver", "world": -2},
-	{"name": "하늘 망토 + 큰 금관", "cape": Color(0.30, 0.55, 0.95), "crown": "big_gold", "world": -2},
+	{"name": "하늘 망토 + 큰 금관", "cape": Color(0.30, 0.55, 0.95), "crown": "big_gold", "world": -2, "tier": 1},
 	{"name": "보랏빛 망토 + 은관", "cape": Color(0.36, 0.20, 0.55), "crown": "silver", "world": 5},   # v0.24.0 월드 6
-	{"name": "우왕", "cape": Color(0.12, 0.11, 0.12), "crown": "gold", "world": -2, "cow": true},   # v0.28.0 준기님 유머: 소 왕 (흰 몸·검은 얼룩·뿔·코). _apply_cow
+	{"name": "우왕", "cape": Color(0.12, 0.11, 0.12), "crown": "gold", "world": -2, "cow": true, "tier": 3, "fx": "cow"},   # v0.28.0 준기님 유머: 소 왕 (흰 몸·검은 얼룩·뿔·코). _apply_cow
 ]
 const KING_LOOK_GEMS := 800        # v0.23.0: 월드 겉모습을 보석으로 사는 값 (어려움 3단계로 열면 공짜)
+# v0.28.1 겉모습 등급 (준기님: 오버워치 스킨 등급처럼). 0 일반 = 색만 바꿈, 1 희귀 = 부착물·무늬, 2 전설 = 캐릭터가 바뀜, 3 신화 = 전설 + 효과(소리·그림)
+# 표에 tier가 없으면 일반. 보석 값은 등급으로 정한다 (월드 겉모습도 어려움 3단계로 열면 공짜)
+const LOOK_TIERS := [
+	{"name": "일반", "color": Color(0.55, 0.58, 0.62)},
+	{"name": "희귀", "color": Color(0.22, 0.52, 0.95)},
+	{"name": "전설", "color": Color(0.62, 0.30, 0.90)},
+	{"name": "신화", "color": Color(0.98, 0.52, 0.10)},
+]
+const KING_LOOK_TIER_GEMS := [800, 1500, 2500, 4000]
+const KNIGHT_LOOK_TIER_GEMS := [600, 1000, 1800, 3000]
 const KING_LOOK_SHOP_GEMS := 1200  # 보석으로만 사는 겉모습(world -2) 값
 const COW_RECOLOR := {"skin": Color(0.97, 0.95, 0.92), "wood": Color(0.12, 0.11, 0.12), "blue": Color(0.97, 0.95, 0.92), "navy": Color(0.12, 0.11, 0.12)}   # v0.28.0 우왕: 살·머리털·옷·바지
 const KING_CROWNS := {   # 관: color = 머리의 금관 재질을 칠할 색(null이면 모형 그대로), spikes = 꼭대기에 더 세우는 높은 블록 뾰족 수
@@ -258,12 +268,12 @@ const KING_CROWNS := {   # 관: color = 머리의 금관 재질을 칠할 색(nu
 }
 # v0.28.0 기사 겉모습: 모형의 blue(옷)·silver(갑옷) 재질을 칠한다. 보석으로 산다 (단비님 "쫄따구 스킨")
 const KNIGHT_LOOKS := [
-	{"name": "파란 기사", "cloth": Color(0.2, 0.42, 0.88), "armor": Color(0.82, 0.84, 0.9), "cost": 0},
-	{"name": "붉은 기사", "cloth": Color(0.82, 0.16, 0.14), "armor": Color(0.82, 0.84, 0.9), "cost": 600},
-	{"name": "숲 기사", "cloth": Color(0.16, 0.56, 0.24), "armor": Color(0.74, 0.70, 0.55), "cost": 600},
-	{"name": "금빛 기사", "cloth": Color(0.97, 0.96, 0.92), "armor": Color(1.0, 0.78, 0.22), "cost": 900},
-	{"name": "검은 기사", "cloth": Color(0.40, 0.18, 0.55), "armor": Color(0.20, 0.20, 0.24), "cost": 900},
-	{"name": "요정 기사", "cloth": Color(0.45, 0.92, 0.78), "armor": Color(1.0, 0.72, 0.86), "cost": 1200},
+	{"name": "파란 기사", "cloth": Color(0.2, 0.42, 0.88), "armor": Color(0.82, 0.84, 0.9)},
+	{"name": "붉은 기사", "cloth": Color(0.82, 0.16, 0.14), "armor": Color(0.82, 0.84, 0.9)},
+	{"name": "숲 기사", "cloth": Color(0.16, 0.56, 0.24), "armor": Color(0.74, 0.70, 0.55)},
+	{"name": "금빛 기사", "cloth": Color(0.97, 0.96, 0.92), "armor": Color(1.0, 0.78, 0.22)},
+	{"name": "검은 기사", "cloth": Color(0.40, 0.18, 0.55), "armor": Color(0.20, 0.20, 0.24)},
+	{"name": "요정 기사", "cloth": Color(0.45, 0.92, 0.78), "armor": Color(1.0, 0.72, 0.86)},
 ]
 const KING_CAPE_MAT := "purple"                 # 블록 왕 모형에서 망토 재질 이름 (tools/blockart/models.py king)
 const KING_CROWN_MATS := ["gold", "gold_dk"]    # 머리(head)에 붙은 이 재질 = 관
@@ -811,6 +821,10 @@ var snd_swing: AudioStreamPlayer
 var snd_tick: AudioStreamPlayer
 var snd_build: AudioStreamPlayer
 var snd_shoot: AudioStreamPlayer
+var snd_moo: AudioStreamPlayer      # v0.28.1 우왕
+var snd_cowbell: AudioStreamPlayer
+var cow_moo_cd := 0.0             # 우왕 음머 소리 남은 쉬는 시간(초)
+var cow_bell_cd := 0.0
 var snd_win: AudioStreamPlayer     # 클리어 징글
 var snd_lose: AudioStreamPlayer    # 실패 징글
 var music: AudioStreamPlayer       # 배경 음악 (v0.40). 홈은 MUSIC_HOME, 판은 MUSIC_STAGE
@@ -1022,7 +1036,7 @@ func _king_look_open(i: int) -> bool:
 
 ## 겉모습 i를 보석으로 사는 값 (v0.23.0)
 func _king_look_price(i: int) -> int:
-	return KING_LOOK_SHOP_GEMS if int(KING_LOOKS[i].world) == -2 else KING_LOOK_GEMS
+	return int(KING_LOOK_TIER_GEMS[int(KING_LOOKS[i].get("tier", 0))])   # v0.28.1 등급으로
 
 
 ## 월드 w의 어려움 3단계를 다 깨면 열리는 겉모습 번호 (없으면 -1)
@@ -1182,3 +1196,22 @@ func _weekly_open() -> bool:
 ## 오늘의 첫 승리 보석 x2 (v0.25.2 첫 판 → v0.25.7 첫 승리, 보통·어려움 하루 1번씩. 무한·주간은 없음): 오늘(폰 시각 기준) 아직 안 받았나
 func _daily_ready(for_hard: bool) -> bool:
 	return (daily_hard_day if for_hard else daily_day) != Time.get_date_string_from_system()
+
+
+## v0.28.1 겉모습 등급 (LOOK_TIERS 번호)
+func _look_tier(look: Dictionary) -> int:
+	return clampi(int(look.get("tier", 0)), 0, LOOK_TIERS.size() - 1)
+
+
+func _knight_look_price(i: int) -> int:
+	return int(KNIGHT_LOOK_TIER_GEMS[_look_tier(KNIGHT_LOOKS[i])])
+
+
+## 등급이 높은 것부터, 같은 등급은 표 순서대로 (상점 목록 순서)
+func _looks_by_tier(list: Array) -> Array:
+	var order: Array = range(list.size())
+	order.sort_custom(func(a, b):
+		var ta := _look_tier(list[a])
+		var tb := _look_tier(list[b])
+		return ta > tb or (ta == tb and a < b))
+	return order

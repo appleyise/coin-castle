@@ -171,6 +171,8 @@ func _build_sounds() -> void:
 	snd_shoot = _sfx_player("shoot")
 	snd_win = _sfx_player("win")
 	snd_lose = _sfx_player("lose")
+	snd_moo = _make_player(_make_moo(), -6.0, 1)       # v0.28.1 우왕(신화) 효과음: 만든 소리라 파일이 없다
+	snd_cowbell = _make_player(_make_cowbell(), -14.0, 1)
 
 
 ## 회관 경보음 (v0.95): '삐-삐' 두 번, 낮은 음→높은 음. 맑은 사각파라 다른 효과음 사이에서도 들린다
@@ -1043,10 +1045,10 @@ func _play_anim(model: Node3D, anim: String, loop: bool = true, speed: float = 1
 
 ## 기사(보석 강화): 은 갑옷·파란 겉옷의 블록 기사, 한손 칼 (v0.88).
 ## 노드는 예전 말 모형처럼 땅에서 0.8 위에 두고(적을 고르는 거리 계산이 그대로이게) 모형만 그만큼 내린다
-func _knight_model() -> Node3D:
+func _knight_model(look := -1) -> Node3D:
 	var node := Node3D.new()
 	var model := _block_character(ART_KNIGHT, KNIGHT_ART_SCALE)
-	_paint_knight(model, KNIGHT_LOOKS[clampi(knight_look, 0, KNIGHT_LOOKS.size() - 1)])
+	_paint_knight(model, KNIGHT_LOOKS[clampi(knight_look if look < 0 else look, 0, KNIGHT_LOOKS.size() - 1)])
 	model.position.y = -0.8
 	node.add_child(model)
 	return node
@@ -1753,3 +1755,74 @@ func _apply_cow(model: Node3D, head: Node3D) -> void:
 		var hc := hb.get_center()
 		_cow_block(hips, Vector3(hb.size.x * 0.32, hb.size.y * 0.3, 0.02), Vector3(hc.x - hb.size.x * 0.2, hc.y + hb.size.y * 0.15, hb.end.z + 0.01), ink)
 		_cow_block(hips, Vector3(hb.size.x * 0.22, hb.size.y * 0.22, 0.02), Vector3(hc.x + hb.size.x * 0.24, hc.y - hb.size.y * 0.05, hb.end.z + 0.01), ink)
+
+
+func _wav16(samples: PackedFloat32Array, rate: int) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 30000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+## v0.28.1 "음머~": 낮은 음이 살짝 올랐다 내려가는 소리. 배음마다 '우' 모음 자리(350Hz·800Hz) 근처를 키운다.
+## 처음 0.15초는 입을 다문 '음'이라 높은 배음을 줄인다
+func _make_moo() -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 1.15
+	var n := int(rate * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var f0: float = lerpf(125.0, 150.0, t / 0.2) if t < 0.2 else lerpf(150.0, 98.0, (t - 0.2) / (dur - 0.2))
+		f0 *= 1.0 + 0.012 * sin(TAU * 5.5 * t)
+		phase += f0 / rate
+		var mouth := clampf((t - 0.08) / 0.15, 0.0, 1.0)   # 0 = 다문 입, 1 = 벌린 입
+		var s := 0.0
+		for h in range(1, 16):
+			var fh := f0 * h
+			if fh > 3000.0:
+				break
+			var a := exp(-pow((fh - 350.0) / 160.0, 2.0)) + 0.55 * exp(-pow((fh - 820.0) / 220.0, 2.0)) * mouth + 0.25 / h
+			if fh > 300.0:
+				a *= lerpf(0.25, 1.0, mouth)
+			s += a * sin(TAU * phase * h)
+		var env := minf(1.0, t / 0.1) * minf(1.0, (dur - t) / 0.35)
+		out[i] = s * env * 0.32
+	return _wav16(out, rate)
+
+
+## v0.28.1 카우벨 '땡': 어긋난 두 사각파(540Hz·800Hz)가 빠르게 줄고 꼬리가 짧게 남는다
+func _make_cowbell() -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 0.45
+	var n := int(rate * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var sq := (1.0 if sin(TAU * 540.0 * t) >= 0.0 else -1.0) + (1.0 if sin(TAU * 800.0 * t) >= 0.0 else -1.0)
+		lp += (sq - lp) * 0.35   # 거친 모서리를 조금 깎는다
+		var env := minf(1.0, t / 0.002) * (0.7 * exp(-t / 0.025) + 0.3 * exp(-t / 0.16))
+		out[i] = lp * env * 0.45
+	return _wav16(out, rate)
+
+
+## 우왕 소리. moo = true면 "음머~", 아니면 카우벨
+func _cow_sound(moo: bool) -> void:
+	if snd_moo == null:
+		return
+	if moo:
+		snd_moo.pitch_scale = randf_range(0.95, 1.05)
+		_play(snd_moo)
+	else:
+		snd_cowbell.pitch_scale = randf_range(0.97, 1.03)
+		_play(snd_cowbell)

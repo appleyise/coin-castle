@@ -1781,46 +1781,6 @@ func _pick_king_kind(key: String) -> void:
 	_show_menu_page("king", menu_world)
 
 
-func _build_king_looks(box: VBoxContainer) -> void:
-	box.add_theme_constant_override("separation", 5)
-	box.add_child(_centered_label("어려움 3단계를 월드마다 모두 깨거나 보석으로 사요", 24, Color(1, 1, 1, 0.85)))
-	box.add_child(_gap(6))
-	for i in KING_LOOKS.size():
-		var look: Dictionary = KING_LOOKS[i]
-		var open := _king_look_open(i)
-		var price := _king_look_price(i)
-		var b := _make_button("", _pick_king_look.bind(i), not open and gems < price)
-		b.custom_minimum_size = Vector2(600, 62)   # v0.27.0: 위에 탭이 생겨 80 → 68, v0.28.0 우왕이 늘어 62
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_style_button(b, i == king_look)
-		var swatch := "[img=40x40 color=#%s]%s[/img]" % [Color(look.cape).to_html(false), _icon("pip").resource_path]   # 망토 색 동그라미
-		var label: String
-		if open:
-			label = "%s  %s%s" % [swatch, look.name, "  (입는 중)" if i == king_look else ""]
-		elif look_buy_armed == i:
-			label = "%s  [color=#c0261a]한 번 더 누르면 %s%d로 사요[/color]" % [swatch, _img("gem", 28), price]
-		else:
-			var how := ("월드%d 어려움3 · " % (int(look.world) + 1)) if int(look.world) >= 0 else ""
-			label = "%s %s  [color=#00000088]%s%s%d[/color]" % [_img("lock", 30), look.name, how, _img("gem", 26), price]
-		_button_rich(b, label, 26, UI_TEXT)
-		box.add_child(b)
-
-
-func _pick_king_look(i: int) -> void:
-	if not _king_look_open(i):
-		# v0.23.0: 안 열린 겉모습은 두 번 눌러 보석으로 산다
-		if gems < _king_look_price(i):
-			return
-		if look_buy_armed != i:
-			look_buy_armed = i
-			_show_menu_page("king", menu_world)
-			return
-		gems -= _king_look_price(i)
-		looks_bought[i] = true
-	look_buy_armed = -1
-	king_look = i
-	_save_progress()
-	_show_menu_page("king", menu_world)
 
 
 ## 닉네임 창 (v0.97). first = 처음 켤 때(건너뛰기 없음, 안내 문구가 다름). 확인을 누르면 저장하고 닫는다
@@ -2292,42 +2252,165 @@ func _add_daily_bubble(go: Button) -> void:
 	tw.parallel().tween_property(bub, "rotation_degrees", 6.0, 0.2)
 
 
-## v0.28.0 기사 겉모습: 옷·갑옷 색 두 동그라미 + 이름, 두 번 눌러 보석으로 산다
-func _build_knight_looks(box: VBoxContainer) -> void:
-	box.add_theme_constant_override("separation", 8)
-	var note := "왕을 따라다니는 기사 옷이에요" if _upgrade_value("knights") > 0 or _king_def(king_kind).has("knights") else "기사는 강화에서 \"기사\"를 사면 생겨요"
-	box.add_child(_centered_label(note, 24, Color(1, 1, 1, 0.85)))
-	for i in KNIGHT_LOOKS.size():
-		var look: Dictionary = KNIGHT_LOOKS[i]
-		var owned := i == 0 or knight_looks_bought.has(i)
-		var b := _make_button("", _pick_knight_look.bind(i), not owned and gems < int(look.cost))
-		b.custom_minimum_size = Vector2(600, 76)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_style_button(b, i == knight_look)
-		var sw := "[img=36x36 color=#%s]%s[/img][img=36x36 color=#%s]%s[/img]" % [Color(look.cloth).to_html(false), _icon("pip").resource_path, Color(look.armor).to_html(false), _icon("pip").resource_path]
-		var label: String
+
+
+
+# ───────────── v0.28.1 겉모습 상점: 등급·미리보기 (준기님: 오버워치 스킨 등급처럼) ─────────────
+## 위에 돌아가는 미리보기, 아래에 3칸 카드. 등급이 높은 것부터. 카드를 누르면 미리보기가 바뀌고,
+## 가진 것이면 바로 입고, 아니면 한 번 더 눌러 보석으로 산다
+func _build_king_looks(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 6)
+	var show := look_buy_armed if look_buy_armed >= 0 else king_look
+	var model := _king_model(show)
+	_look_preview(box, model, KING_LOOKS[show], 1.0)
+	if str(KING_LOOKS[show].get("fx", "")) == "cow" and look_buy_armed >= 0:
+		_cow_sound(true)
+	var cards: Array = []
+	for i in _looks_by_tier(KING_LOOKS):
+		var look: Dictionary = KING_LOOKS[i]
+		var owned: bool = _king_look_open(i)
+		var status: String
 		if owned:
-			label = "%s  %s%s" % [sw, look.name, "  (입는 중)" if i == knight_look else ""]
-		elif knight_buy_armed == i:
-			label = "%s  [color=#c0261a]한 번 더 누르면 %s%d로 사요[/color]" % [sw, _img("gem", 28), int(look.cost)]
+			status = "입는 중" if i == king_look else "가짐"
+		elif look_buy_armed == i:
+			status = "[color=#c0261a]한 번 더 눌러 사기[/color]" if gems >= _king_look_price(i) else "[color=#c0261a]보석이 모자라요[/color]"
 		else:
-			label = "%s %s  [color=#00000088]%s%d[/color]" % [_img("lock", 30), look.name, _img("gem", 26), int(look.cost)]
-		_button_rich(b, label, 28, UI_TEXT)
-		box.add_child(b)
+			var how := ("월드%d 어려움3 · " % (int(look.world) + 1)) if int(look.world) >= 0 else ""
+			status = "%s%s%d" % [how, _img("gem", 20), _king_look_price(i)]
+		cards.append([i, look, status, i == show])
+	_look_grid(box, cards, _pick_king_look)
+
+
+func _pick_king_look(i: int) -> void:
+	if not _king_look_open(i):
+		if look_buy_armed != i or gems < _king_look_price(i):
+			look_buy_armed = i   # 처음 누르면 미리보기만
+			_show_menu_page("king", menu_world)
+			return
+		gems -= _king_look_price(i)
+		looks_bought[i] = true
+	look_buy_armed = -1
+	king_look = i
+	_save_progress()
+	_show_menu_page("king", menu_world)
+
+
+func _build_knight_looks(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 6)
+	var show := knight_buy_armed if knight_buy_armed >= 0 else knight_look
+	_look_preview(box, _knight_model(show), KNIGHT_LOOKS[show], 1.0)
+	if _upgrade_value("knights") <= 0 and not _king_def(king_kind).has("knights"):
+		box.add_child(_centered_label("기사는 강화에서 \"기사\"를 사면 생겨요", 22, Color(1, 1, 1, 0.85)))
+	var cards: Array = []
+	for i in _looks_by_tier(KNIGHT_LOOKS):
+		var owned: bool = i == 0 or knight_looks_bought.has(i)
+		var status: String
+		if owned:
+			status = "입는 중" if i == knight_look else "가짐"
+		elif knight_buy_armed == i:
+			status = "[color=#c0261a]한 번 더 눌러 사기[/color]" if gems >= _knight_look_price(i) else "[color=#c0261a]보석이 모자라요[/color]"
+		else:
+			status = "%s%d" % [_img("gem", 20), _knight_look_price(i)]
+		cards.append([i, KNIGHT_LOOKS[i], status, i == show])
+	_look_grid(box, cards, _pick_knight_look)
 
 
 func _pick_knight_look(i: int) -> void:
 	if i > 0 and not knight_looks_bought.has(i):
-		var cost := int(KNIGHT_LOOKS[i].cost)
-		if gems < cost:
-			return
-		if knight_buy_armed != i:
+		if knight_buy_armed != i or gems < _knight_look_price(i):
 			knight_buy_armed = i
 			_show_menu_page("king", menu_world)
 			return
-		gems -= cost
+		gems -= _knight_look_price(i)
 		knight_looks_bought[i] = true
 	knight_buy_armed = -1
 	knight_look = i
 	_save_progress()
 	_show_menu_page("king", menu_world)
+
+
+## 미리보기: 따로 떨어진 3D 세상(SubViewport)에서 모형이 천천히 돈다. 아래에 등급·이름
+func _look_preview(box: VBoxContainer, model: Node3D, look: Dictionary, zoom: float) -> void:
+	var holder := SubViewportContainer.new()
+	holder.stretch = true
+	holder.custom_minimum_size = Vector2(300, 230)
+	holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.size = Vector2i(300, 230)
+	holder.add_child(vp)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color.WHITE
+	env.environment.ambient_light_energy = 0.55
+	vp.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 25, 0)
+	vp.add_child(sun)
+	var cam := Camera3D.new()
+	cam.fov = 30.0
+	vp.add_child(cam)
+	var spin := Node3D.new()
+	vp.add_child(spin)
+	spin.add_child(model)
+	_play_anim(model, "Idle")
+	var tw := spin.create_tween().set_loops()   # 앞(+z)을 보며 좌우로 천천히 돈다
+	tw.tween_property(spin, "rotation_degrees:y", 40.0, 1.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(spin, "rotation_degrees:y", -40.0, 3.2).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(spin, "rotation_degrees:y", 0.0, 1.6).set_trans(Tween.TRANS_SINE)
+	var back := PanelContainer.new()   # 뒤 배경(마을)과 섞이지 않게 어두운 둥근 판
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.35)
+	sb.set_corner_radius_all(24)
+	back.add_theme_stylebox_override("panel", sb)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(holder)
+	box.add_child(back)
+	# 모형 크기를 재서 화면에 꽉 차게 (왕·기사는 노드 중심이 발 위치와 달라서)
+	var fit := AABB()
+	var first := true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+		fit = b if first else fit.merge(b)
+		first = false
+	var c := fit.get_center()
+	model.position -= Vector3(c.x, 0.0, c.z)
+	var h := maxf(fit.size.y, 0.5)
+	cam.position = Vector3(0, c.y + h * 0.12, h * 2.3 / zoom)
+	cam.look_at(Vector3(0, c.y, 0))
+	var tier: Dictionary = LOOK_TIERS[_look_tier(look)]
+	box.add_child(_centered_rich("[color=#%s]%s[/color]  %s" % [Color(tier.color).lightened(0.25).to_html(false), tier.name, look.name], 28, Color.WHITE))
+
+
+## 카드 3칸 격자. cards = [[번호, 겉모습, 상태 글자(bbcode), 보는 중?], ...]. 테두리 색 = 등급
+func _look_grid(box: VBoxContainer, cards: Array, on_pick: Callable) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for c in cards:
+		var look: Dictionary = c[1]
+		var tier: Dictionary = LOOK_TIERS[_look_tier(look)]
+		var b := _make_button("", on_pick.bind(int(c[0])), false)
+		b.custom_minimum_size = Vector2(204, 112)
+		_style_button(b, bool(c[3]))
+		for st in ["normal", "hover", "pressed"]:
+			var sb := (b.get_theme_stylebox(st) as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sb.border_color = tier.color
+			sb.set_border_width_all(5)
+			b.add_theme_stylebox_override(st, sb)
+		var sw: String
+		if look.has("cape"):
+			sw = "[img=26x26 color=#%s]%s[/img]" % [Color(look.cape).to_html(false), _icon("pip").resource_path]
+		else:
+			sw = "[img=26x26 color=#%s]%s[/img][img=26x26 color=#%s]%s[/img]" % [Color(look.cloth).to_html(false), _icon("pip").resource_path, Color(look.armor).to_html(false), _icon("pip").resource_path]
+		var label := "[font_size=17][color=#%s]%s[/color][/font_size]\n%s %s\n[font_size=18]%s[/font_size]" % [Color(tier.color).darkened(0.1).to_html(false), tier.name, sw, look.name, c[2]]
+		_button_rich(b, label, 20, UI_TEXT)
+		grid.add_child(b)
+	box.add_child(grid)

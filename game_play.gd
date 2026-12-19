@@ -93,6 +93,8 @@ func _bot_hall_in_danger() -> bool:
 
 
 func _king_attack(delta: float) -> void:
+	cow_moo_cd -= delta   # v0.28.1 우왕 소리 쉬는 시간
+	cow_bell_cd -= delta
 	# 베는 섬광: KING_SLASH_TIME초 동안 커지며 흐려진다
 	if king_slash_t >= 0.0:
 		king_slash_t += delta / KING_SLASH_TIME
@@ -127,6 +129,7 @@ func _king_attack(delta: float) -> void:
 		_spawn_debris(king.position + Vector3(0, 0.5, 0), 4, mesh_spark)
 	snd_swing.pitch_scale = randf_range(0.9, 1.15)
 	_play(snd_swing)
+	_cow_fx(killed)
 
 
 # ───────────── 적 ─────────────
@@ -2642,7 +2645,36 @@ func _king_arrow_hit(pos: Vector3) -> void:
 	if not playing:
 		return
 	var killed := _damage_area(pos, KING_ARROW_BLAST, _hp_level(false), KING_ARROW_HITS, 1)
+	_cow_fx(killed)
 	if killed > 0:
 		_spawn_debris(pos, 3 + killed * 2, mesh_debris)
 	elif last_hits > 0:
 		_spawn_debris(pos + Vector3(0, 0.3, 0), 3, mesh_spark)
+
+
+## v0.28.1 우왕(신화) 효과: 칠 때마다 카우벨, 잡으면 가끔 "음머~" 소리와 머리 위 글자
+func _cow_fx(killed: int) -> void:
+	if str(KING_LOOKS[clampi(king_look, 0, KING_LOOKS.size() - 1)].get("fx", "")) != "cow":
+		return
+	if cow_bell_cd <= 0.0:
+		cow_bell_cd = 0.4
+		_cow_sound(false)
+	if killed <= 0 or cow_moo_cd > 0.0:
+		return
+	cow_moo_cd = 8.0
+	_cow_sound(true)
+	var l := Label3D.new()
+	l.text = "음머~"
+	l.font = font
+	l.font_size = 64
+	l.outline_size = 18
+	l.pixel_size = 0.012
+	l.modulate = Color(1.0, 0.75, 0.82)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = Vector3(0, 2.6, 0)
+	king.add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", 3.4, 1.3)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 1.3).set_delay(0.5)
+	tw.tween_callback(l.queue_free)
