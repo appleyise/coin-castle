@@ -1522,6 +1522,8 @@ func _apply_king_look(model: Node3D, look: Dictionary) -> void:
 				col = look.cape
 			elif look.get("cow", false) and src.resource_name in COW_RECOLOR:
 				col = COW_RECOLOR[src.resource_name]
+			elif look.get("snow", false) and src.resource_name in SNOW_RECOLOR:
+				col = SNOW_RECOLOR[src.resource_name]
 			elif on_head and src.resource_name in KING_CROWN_MATS and style.color != null:
 				col = style.color
 			if col != null:
@@ -1530,6 +1532,8 @@ func _apply_king_look(model: Node3D, look: Dictionary) -> void:
 				m.set_surface_override_material(k, mat)
 	if look.get("cow", false) and head != null:
 		_apply_cow(model, head)
+	if look.get("snow", false) and head != null:
+		_apply_snow(model, head)
 	var extra := int(style.spikes)
 	if extra <= 0 or head == null:
 		return
@@ -1898,3 +1902,19 @@ func _prop(parent: Node3D, size: Vector3, pos: Vector3, col: Color, rot := Vecto
 	m.rotation = rot
 	parent.add_child(m)
 	return m
+
+
+## v0.28.3 눈이왕(전설): 얼굴 앞 당근 코, 몸통 앞 석탄 단추 셋, 목에 빨간 목도리
+func _apply_snow(model: Node3D, head: Node3D) -> void:
+	var box := _cow_box(head, false)
+	var c := box.get_center()
+	var w := box.size.x
+	var h := box.size.y
+	_cow_block(head, Vector3(w * 0.12, w * 0.12, w * 0.42), Vector3(c.x, box.position.y + h * 0.3, box.end.z + w * 0.18), Color(1.0, 0.5, 0.12))   # 당근 코
+	var hips := model.find_child("hips", true, false) as MeshInstance3D
+	if hips != null:
+		var hb := _cow_box(hips, false)
+		for k in 3:
+			_cow_block(hips, Vector3(0.07, 0.07, 0.03), Vector3(0, hb.end.y - 0.1 - 0.12 * k, hb.end.z + 0.01), Color(0.12, 0.11, 0.12))   # 석탄 단추
+		_cow_block(hips, Vector3(hb.size.x + 0.04, 0.09, hb.size.z + 0.04), Vector3(hb.get_center().x, hb.end.y - 0.03, hb.get_center().z), Color(0.85, 0.15, 0.15))   # 빨간 목도리
+		_cow_block(hips, Vector3(0.12, 0.3, 0.05), Vector3(0.16, hb.end.y - 0.18, hb.end.z + 0.02), Color(0.85, 0.15, 0.15))   # 목도리 늘어진 끝

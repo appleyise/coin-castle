@@ -247,6 +247,7 @@ const KING_LOOKS := [
 	{"name": "하늘 망토 + 큰 금관", "cape": Color(0.30, 0.55, 0.95), "crown": "big_gold", "world": -2, "tier": 1},
 	{"name": "보랏빛 망토 + 은관", "cape": Color(0.36, 0.20, 0.55), "crown": "silver", "world": 5},   # v0.24.0 월드 6
 	{"name": "우왕", "cape": Color(0.12, 0.11, 0.12), "crown": "gold", "world": -2, "cow": true, "tier": 3, "fx": "cow"},   # v0.28.0 준기님 유머: 소 왕 (흰 몸·검은 얼룩·뿔·코). _apply_cow
+	{"name": "눈이왕", "cape": Color(0.85, 0.15, 0.15), "crown": "silver", "world": -2, "snow": true, "tier": 2},   # v0.28.3 준기님 이름: 눈사람 왕 (흰 몸·당근 코·석탄 단추·빨간 목도리). _apply_snow
 ]
 const KING_LOOK_GEMS := 800        # v0.23.0: 월드 겉모습을 보석으로 사는 값 (어려움 3단계로 열면 공짜)
 # v0.28.1 겉모습 등급 (준기님: 오버워치 스킨 등급처럼). 0 일반 = 색만 바꿈, 1 희귀 = 부착물·무늬, 2 전설 = 캐릭터가 바뀜, 3 신화 = 전설 + 효과(소리·그림)
@@ -261,6 +262,7 @@ const KING_LOOK_TIER_GEMS := [800, 1500, 2500, 4000]
 const KNIGHT_LOOK_TIER_GEMS := [600, 1000, 1800, 3000]
 const KING_LOOK_SHOP_GEMS := 1200  # 보석으로만 사는 겉모습(world -2) 값
 const COW_RECOLOR := {"skin": Color(0.97, 0.95, 0.92), "wood": Color(0.12, 0.11, 0.12), "blue": Color(0.97, 0.95, 0.92), "navy": Color(0.12, 0.11, 0.12)}   # v0.28.0 우왕: 살·머리털·옷·바지
+const SNOW_RECOLOR := {"skin": Color(0.96, 0.98, 1.0), "wood": Color(0.96, 0.98, 1.0), "blue": Color(0.93, 0.96, 1.0), "navy": Color(0.9, 0.94, 1.0)}   # v0.28.3 눈이왕: 살·머리·옷·바지 = 눈 (white는 눈 반짝이에도 쓰여 안 칠한다)
 const KING_CROWNS := {   # 관: color = 머리의 금관 재질을 칠할 색(null이면 모형 그대로), spikes = 꼭대기에 더 세우는 높은 블록 뾰족 수
 	"gold": {"color": null, "spikes": 0},
 	"silver": {"color": Color(0.82, 0.86, 0.94), "spikes": 0},

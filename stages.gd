@@ -147,6 +147,10 @@ const UNITS := {
 # 게임 안 "새 소식" (v0.16.0). 새것을 맨 위에. code = 그 버전의 VERSION_CODE (저장된 news_seen보다 크면 홈에서 한 번 보여 준다).
 # 플레이하는 사람이 바로 알아챌 것만 짧게 적는다. 고칠 것이 작은 버그뿐이면 안 적어도 된다. 줄 = [아이콘, 글]
 const NEWS := [
+	{"code": 154, "ver": "v0.28.3", "lines": [
+		["star", "전설 겉모습 눈이왕이 나왔어요"],
+		["crown", "이름을 블록왕·기사왕으로 맞췄어요"],
+	]},
 	{"code": 153, "ver": "v0.28.2", "lines": [
 		["crown", "왕마다 모습이 달라졌어요\n돈자루·큰 칼·활·날개·방패"],
 		["star", "겉모습은 왕마다 따로 입혀요"],
@@ -156,7 +160,7 @@ const NEWS := [
 		["crown", "신화 우왕: 음머~ 소리와 카우벨"],
 	]},
 	{"code": 151, "ver": "v0.28.0", "lines": [
-		["crown", "새 왕 셋! 궁수왕·용왕·기사단장\n궁수왕은 멀리 있는 적에게 화살을 쏴요"],
+		["crown", "새 왕 셋! 궁수왕·용왕·기사왕\n궁수왕은 멀리 있는 적에게 화살을 쏴요"],
 		["star", "기사 옷 6가지, 우왕 겉모습\n왕 화면 \"기사\" 탭에서 보석으로 사요"],
 	]},
 	{"code": 150, "ver": "v0.27.0", "lines": [
@@ -391,7 +395,7 @@ const HARD_RULES := {
 # range = 베는 범위(m, 기본 KING_RANGE 2.3), hits = 한 번에 베는 수 +-, gap = 베는 간격(초, 기본 0.35),
 # pull = 코인 끌기 +-m (KING_PULL_MAX까지), pay = 칸 결제 속도 배수. open = 보통 판을 이만큼 깨면 살 수 있다, cost = 보석
 const KINGS := [
-	{"key": "basic", "name": "블록 왕", "desc": "베기도 줍기도 고르게", "cost": 0, "open": 0},
+	{"key": "basic", "name": "블록왕", "desc": "베기도 줍기도 고르게", "cost": 0, "open": 0},
 	{"key": "merchant", "name": "상인왕", "desc": "코인을 멀리서 끌고 빨리 내요\n대신 한 번에 1마리만 베요", "cost": 1500, "open": 10,
 		"pull": 1.0, "pay": 1.5, "hits": -2, "gap": 0.45},
 	{"key": "warrior", "name": "전사왕", "desc": "넓게, 한 번에 5마리를 베요\n대신 줍기와 결제가 느려요", "cost": 1500, "open": 15,
@@ -400,7 +404,7 @@ const KINGS := [
 		"archer": true, "range": 7.0, "gap": 0.8},
 	{"key": "dragon", "name": "용왕", "desc": "화살비·드래곤이 싸고 빨리 열려요\n대신 탑 공격력이 0.92배예요", "cost": 3000, "open": 25,
 		"rain": 0.5, "dragon_cut": 40.0, "tower": 0.92},
-	{"key": "captain", "name": "기사단장", "desc": "기사 2명을 더 데리고 멀리 쫓아요\n대신 왕은 좁게 1마리만 베요", "cost": 3000, "open": 30,
+	{"key": "captain", "name": "기사왕", "desc": "기사 2명을 더 데리고 멀리 쫓아요\n대신 왕은 좁게 1마리만 베요", "cost": 3000, "open": 30,
 		"knights": 2, "leash": 6.5, "hits": -2, "range": 1.8},
 ]
 const KING_PULL_MAX := 4.5   # 상인왕 + 끌기 강화 끝이 사실상 자동 수집(v0.14에 뺀 5m)이 되지 않게
