@@ -48,6 +48,7 @@ func _ready() -> void:
 			_check_update()
 			_log_open()
 			_flush_log_queue(Callable())   # 지난번에 못 보낸 판 기록
+			_cloud_hook()   # v0.31.0 클라우드 저장
 		_keep_materials_soon()   # v0.80: 월드를 바꿔 장면을 다시 읽어도 셰이더를 다시 번역하지 않게
 		_warm_in_menu()   # v0.81: 홈에 있는 동안 판에 쓸 것을 조금씩 미리 그린다
 		return
@@ -1151,6 +1152,7 @@ func _save_progress() -> void:
 	for key in achieve_claimed:
 		cfg.set_value("achieve", key, true)
 	cfg.save(SAVE_PATH)
+	CloudSave.update(cfg.encode_to_text(), _cloud_progress())   # v0.31.0 클라우드 저장
 
 
 # ───────────── 화면 전환 ─────────────
@@ -1727,3 +1729,56 @@ func _log_confirm(code: int, headers: PackedStringArray) -> bool:
 ## 판 기록 한 줄의 고유 id: 기기 id + 지금 시각(밀리초) + 스테이지 + 작은 난수
 func _log_rid(stage_id: String) -> String:
 	return "%s-%d-%s-%d" % [device_id, int(Time.get_unix_time_from_system() * 1000.0), stage_id, randi() % 1000]
+
+
+# ───────────── v0.31.0 클라우드 저장 (cloud_save.gd 자동 로드) ─────────────
+## 진행 크기: 깬 스테이지가 먼저, 같으면 모은 보석(가진 것 + 쓴 것). 어느 폰 진행이 앞섰는지 고를 때 쓴다
+func _cloud_progress() -> int:
+	return cleared * 100000 + gems + _spent_gems()
+
+
+func _cloud_hook() -> void:
+	if not CloudSave.cloud_ahead.is_connected(_on_cloud_ahead):
+		CloudSave.cloud_ahead.connect(_on_cloud_ahead)
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) == OK:
+		CloudSave.start(cfg.encode_to_text(), _cloud_progress())
+	else:
+		CloudSave.start("", _cloud_progress())
+	if CloudSave.pending_text != "":
+		_on_cloud_ahead(CloudSave.pending_text, CloudSave.pending_progress)
+
+
+## 다른 폰(또는 지우기 전)에 더 앞선 진행이 있다. 처음 하는 폰이면 바로 가져오고, 아니면 묻는다
+func _on_cloud_ahead(text: String, _progress: int) -> void:
+	if not show_menu or not is_inside_tree():
+		return   # 판 중이면 홈에 돌아왔을 때 _cloud_hook이 다시 부른다
+	var cfg := ConfigFile.new()
+	if cfg.parse(text) != OK:
+		CloudSave.keep_local()
+		return
+	if cleared == 0 and gems == 0 and _spent_gems() == 0:
+		_take_cloud(text)
+		return
+	var box := _make_overlay(Color(0, 0, 0, 0.5))
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var col := _make_card(box, 620)
+	col.add_child(_centered_label("저장된 진행 찾음", 44, Color(1.0, 0.86, 0.25)))
+	col.add_child(_centered_label("구글 계정에 더 앞선 진행이 있어요\n\n저장된 진행: 스테이지 %d개, 보석 %d\n이 폰: 스테이지 %d개, 보석 %d" % [int(cfg.get_value("progress", "cleared", 0)), int(cfg.get_value("progress", "gems", 0)), cleared, gems], 26, Color(1, 1, 1)))
+	col.add_child(_gap(6))
+	var take := _make_button("불러오기", _take_cloud.bind(text), false)
+	_style_button(take, true)
+	col.add_child(take)
+	col.add_child(_make_button("이 폰 진행 쓰기", func() -> void:
+		CloudSave.keep_local()
+		_show_menu_page("stages", menu_world), false))
+
+
+func _take_cloud(text: String) -> void:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(text)
+	f.close()
+	CloudSave.taken()
+	get_tree().reload_current_scene()   # 새 진행으로 홈을 다시 연다

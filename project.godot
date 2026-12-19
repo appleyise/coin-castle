@@ -16,10 +16,15 @@ config/name_localized={
 "ko": "코인캐슬"
 }
 run/main_scene="res://main.tscn"
-config/icon="res://icon.png"
+config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.0706, 0.0784, 0.0902, 1)
 boot_splash/image="res://art/branding/boot_splash.png"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.png"
+
+[autoload]
+
+GodotPlayGameServices="*uid://cwits4qno3syx"
+CloudSave="*res://cloud_save.gd"
 
 [display]
 
@@ -30,6 +35,10 @@ window/size/window_height_override=960
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/GodotPlayGameServices/plugin.cfg")
 
 [rendering]
 
