@@ -206,9 +206,12 @@ const PLOT_PAY_DELAY := 0.3         # 칸에 이만큼 머물러야 결제가 �
 const MINIMAP_SIZE := Vector2(150, 200)   # 작은 지도의 가장 큰 크기(px). 맵 모양에 맞춰 한쪽이 줄어든다 (v0.15.0, 단비님)
 const MINIMAP_GAP := 0.15           # 이 초마다 다시 그린다
 const PLOT_REARM_DELAY := 1.0       # 방금 산 자리에 새로 생긴 칸(강화·전체 칸): 안 나가고 이만큼 더 서 있으면 이어서 결제한다 (v0.13.6, 단비님). 바로 떠나면 코인이 안 나간다
-const PLOT_REARM_KINDS := ["upgrade", "star", "rate"]   # 갈래(고르는 칸)와 증원(한 번에 하나씩 부르는 칸)은 나갔다 와야 한다
+const PLOT_REARM_KINDS := ["upgrade", "star", "rate", "gold"]   # 갈래(고르는 칸)와 증원(한 번에 하나씩 부르는 칸)은 나갔다 와야 한다
 const TUT_TOWERS := 3               # 첫 판 안내: 탑을 이만큼 지을 때까지 "더 지으세요"를 보여 준다 (v0.13.8)
 const TOWER_MAX_LEVEL := 3         # 강화 가격: 2단계 = 원가x2, 3단계 = 원가x4
+const GOLD_TOWER_BASE := 1000     # v0.29.0 금탑(후반 코인 쓸 곳, 디자이너 설계): 3단계 탑 위 칸. 값 = 1000 + 원가 x 20
+const GOLD_TOWER_PER := 20
+const GOLD_TOWER_MULT := 1.5     # 금탑 공격력 배수. 판에서 코인 DRAGON.open개를 모으면 열린다 (드래곤과 같은 때)
 const TOWER_STONE := [Color(0.96, 0.90, 0.82), Color(1.0, 1.0, 1.0), Color(1.0, 0.92, 0.66)]   # 탑의 돌("stone*" 재질) 색에 곱하는 단계별 색 (나무빛, 돌, 금빛)
 const TOWER_BLOCK_SCALE := 1.75    # v0.88 블록 탑 모형(폭 약 1.25m) 배수
 const TOWER_LEVEL_WIDEN := 0.12    # 단계마다 탑 전체가 이만큼 넓어진다 (v0.62까지 0.06 + 층 추가)
@@ -707,6 +710,7 @@ var rain_mm: MultiMesh
 var rain_rng := RandomNumberGenerator.new()   # 화살 자리만 정한다 (판의 난수를 안 건드리게)
 var dragon_bought := 0         # 드래곤 칸을 산 횟수 (v0.20.0)
 var dragon_open := false       # 드래곤 칸이 열렸는가 (코인을 Data.DRAGON.open개 모으면)
+var gold_open := false         # v0.29.0 금탑 칸이 열렸는가
 var dragon_at := Vector3.INF      # 열린 드래곤 칸의 자리
 var dragon_open_t := 0.0       # 열린 때(초)
 var dragon_arrow: Polygon2D = null

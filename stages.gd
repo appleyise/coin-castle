@@ -62,6 +62,10 @@ const TOWERS := {
 		"fly": 0.45, "arc": 3.0, "shot_size": 0.38,
 		"burn": true, "hit_pitch": 1.3, "hit_flash": Color(1.0, 0.4, 0.05, 0.9), "hit_flash_scale": 0.8,
 		"body": "block/tower_fire.glb",
+		"branches": [   # v0.29.0: 후반 코인 쓸 곳 (준기님: 갈래 없는 탑에도)
+			{"label": "센 불", "icon": "attack", "add": {"damage": 1}},
+			{"label": "넓은 불", "icon": "flame", "mult": {"blast": 1.5, "hit_flash_scale": 1.5}},
+		],
 	},
 	"frost": {    # 피해는 약하지만 맞은 적을 2.5초간 느리게 한다
 		"label": "얼음", "icon": "snow", "color": Color(0.45, 0.85, 1.0),
@@ -71,6 +75,10 @@ const TOWERS := {
 		"slow": true, "hit_pitch": 1.6,
 		"hit_flash": Color(0.6, 0.9, 1.0, 0.8), "hit_ring": Color(0.8, 0.95, 1.0, 0.5), "hit_ring_scale": 1.2,
 		"body": "block/tower_frost.glb",
+		"branches": [
+			{"label": "빠른 냉기", "icon": "rate", "mult": {"interval": 0.6, "interval_step": 0.6}},
+			{"label": "넓은 냉기", "icon": "snow", "mult": {"blast": 1.5, "hit_ring_scale": 1.5}},
+		],
 	},
 	"catapult": { # 월드 3. 사거리가 아주 길고 크게 터진다. 거인·보스를 먼저 노린다
 		"label": "투석기", "icon": "rock", "color": Color(0.55, 0.42, 0.30),
@@ -80,6 +88,10 @@ const TOWERS := {
 		"first": "big", "shoot_pitch": 0.45, "hit_pitch": 0.45, "hit_shake": 0.3,
 		"hit_flash": Color(0.85, 0.65, 0.40, 0.9), "hit_ring": Color(0.75, 0.65, 0.55, 0.5), "hit_ring_scale": 1.4,
 		"body": "block/tower_catapult.glb",
+		"branches": [
+			{"label": "큰 바위", "icon": "attack", "mult": {"blast": 1.3, "hit_ring_scale": 1.3}, "add": {"damage": 2}},
+			{"label": "빠른 투석", "icon": "rate", "mult": {"interval": 0.6, "interval_step": 0.6}},
+		],
 	},
 	"lightning": { # 월드 4. 탄이 없다. 사거리 안의 가까운 적 (chain + 단계 - 1)마리를 한 번에 지진다
 		"label": "번개", "icon": "bolt", "color": Color(0.70, 0.60, 1.0),
@@ -87,6 +99,10 @@ const TOWERS := {
 		"blast": 0.0, "damage": 1, "boss_mult": 2, "chain": 3,
 		"fly": 0.0, "arc": 0.0, "shot_size": 0.0, "mode": "chain",
 		"body": "block/tower_lightning.glb",
+		"branches": [
+			{"label": "긴 사슬", "icon": "bolt", "add": {"chain": 3}},
+			{"label": "센 번개", "icon": "attack", "add": {"damage": 1}},
+		],
 	},
 	"treasury": { # 월드 5. 쏘지 않는다. interval초마다 발밑에 코인 (coins + 단계 - 1)개를 떨군다
 		"label": "금고", "icon": "bag", "color": Color(1.0, 0.80, 0.20),
@@ -147,6 +163,10 @@ const UNITS := {
 # 게임 안 "새 소식" (v0.16.0). 새것을 맨 위에. code = 그 버전의 VERSION_CODE (저장된 news_seen보다 크면 홈에서 한 번 보여 준다).
 # 플레이하는 사람이 바로 알아챌 것만 짧게 적는다. 고칠 것이 작은 버그뿐이면 안 적어도 된다. 줄 = [아이콘, 글]
 const NEWS := [
+	{"code": 155, "ver": "v0.29.0", "lines": [
+		["crown", "금탑! 코인 1,500개를 모으면 열려요\n3단계 탑 위 칸에서 공격력 1.5배"],
+		["upgrade", "화염·얼음·투석기·번개 탑도\n3단계에서 갈래를 골라요"],
+	]},
 	{"code": 154, "ver": "v0.28.3", "lines": [
 		["star", "전설 겉모습 눈이왕이 나왔어요"],
 		["crown", "이름을 블록왕·기사왕으로 맞췄어요"],

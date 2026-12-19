@@ -1225,6 +1225,11 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 		icon_key = "dragon"
 		tile_color = Color(1.0, 0.45, 0.15, 0.6)
 		text_color = Color(1.0, 0.72, 0.35)
+	elif kind == "gold":   # v0.29.0 금탑 칸: 탑 위에 금색
+		icon_key = "crown"
+		tile_color = Color(1.0, 0.82, 0.2, 0.6)
+		text_color = Color(1.0, 0.86, 0.3)
+		label_y = 4.6
 	elif kind == "house":
 		icon_key = "house"
 		tile_color = Color(1.0, 0.80, 0.50, 0.6)
@@ -1244,7 +1249,7 @@ func _make_plot(pos: Vector3, cost: int, kind: String, type: String, tower: Vari
 	# v0.89 (준기님): 윗줄 = 무엇을 하는 칸인지 아이콘, 아랫줄 = 코인 아이콘 + 남은 값. 둘 다 가운데 맞춤.
 	# 빈 땅 칸은 바닥 사각형 안에 눕혀 그린다(사각형과 정렬이 맞게). 강화 칸은 탑이 서 있어 탑 위에 띄운다(카메라를 본다).
 	# 카메라는 돌지 않으므로(늘 -z를 본다) 화면 가로 = 월드 x, 화면 위쪽 = 월드 -z (눕힌 것) / +y (띄운 것)
-	var flat := kind != "upgrade"
+	var flat := kind != "upgrade" and kind != "gold"
 	var icon_at := Vector3(0, PLOT_FLAT_Y, -PLOT_FLAT_ICON_Z) if flat else Vector3(0, label_y + PLOT_ROW_GAP, 0)
 	var row_at := Vector3(0, PLOT_FLAT_Y, PLOT_FLAT_ROW_Z) if flat else Vector3(0, label_y, 0)
 	root.add_child(_plot_icon(icon_key, PLOT_FLAT_ICON if flat else PLOT_ICON_SIZE, icon_at, flat))
@@ -1406,6 +1411,9 @@ func _update_plots(delta: float) -> void:
 		if p.kind == "house":
 			_build_house(p.pos)
 			continue
+		if p.kind == "gold":
+			_make_gold(p.tower)
+			continue
 		if p.kind == "rain":
 			rain_bought += 1
 			_start_rain(p.pos)
@@ -1441,6 +1449,8 @@ func _update_plots(delta: float) -> void:
 				_make_branch_plots(tower, next_cost)
 			else:
 				_make_plot(tower.pos, next_cost, "upgrade", tower.type, tower)
+		elif gold_open:
+			_make_gold_plot(tower)
 		_refresh_fences()
 
 
@@ -1816,7 +1826,7 @@ func _towers_attack(delta: float) -> void:
 		# 탄이 날아가는 동안 적이 걸어갈 만큼 앞을 겨눈다
 		var lead: float = minf(e.dist + e.speed * fly, e.lane.total)
 		var to := _lane_pos(e.lane, lead, e.side)
-		var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * _tower_dmg_mult(t.type))
+		var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * _tower_dmg_mult(t.type) * (GOLD_TOWER_MULT if t.get("gold", false) else 1.0))
 		_fire_shot(t.type, from, to, dmg)
 
 
@@ -1834,7 +1844,7 @@ func _zap(t: Dictionary, reach: float) -> void:
 	var info: Dictionary = t.info
 	t.cd = maxf(0.25, float(info.interval) - float(info.interval_step) * (t.level - 1)) / _rate_mult() / (1.0 + _perk_sum("rate", t.type))
 	var n := mini(cands.size(), int(info.chain) + int(t.level) - 1)
-	var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * _tower_dmg_mult(t.type))
+	var dmg: int = roundi((int(info.damage) * int(t.level) + tower_bonus) * _tower_dmg_mult(t.type) * (GOLD_TOWER_MULT if t.get("gold", false) else 1.0))
 	var from: Vector3 = t.pos + Vector3(0, _tower_top(t), 0)
 	var killed := 0
 	for k in n:
@@ -2318,6 +2328,14 @@ func _lay_dragon_flames() -> void:
 
 
 func _update_dragon(delta: float) -> void:
+	if not gold_open and coins >= _dragon_price(Data.DRAGON.open):   # v0.29.0 금탑 칸도 같은 때 열린다
+		gold_open = true
+		var n := 0
+		for t in towers:
+			if _make_gold_plot(t):
+				n += 1
+		if n > 0:
+			_show_notice("금탑 칸이 열렸어요\n3단계 탑을 금탑으로 (공격력 x1.5)", 2.5)
 	if not dragon_open and coins >= _dragon_price(Data.DRAGON.open):
 		dragon_open = true
 		var at := _dragon_pos(stage)
@@ -2678,3 +2696,31 @@ func _cow_fx(killed: int) -> void:
 	tw.tween_property(l, "position:y", 3.4, 1.3)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 1.3).set_delay(0.5)
 	tw.tween_callback(l.queue_free)
+
+
+## v0.29.0 금탑 칸을 3단계 탑 위에 놓는다. 쏘는 탑만 (금고·병영 빼고), 이미 금탑이면 안 놓는다. 놓았으면 true
+func _make_gold_plot(t: Dictionary) -> bool:
+	if int(t.level) < TOWER_MAX_LEVEL or t.get("gold", false) or not t.info.has("body") or str(t.mode) == "coins":
+		return false
+	for p in plots:
+		if p.kind == "gold" and is_same(p.tower, t):
+			return false
+	_make_plot(t.pos, GOLD_TOWER_BASE + int(t.base_cost) * GOLD_TOWER_PER, "gold", t.type, t)
+	return true
+
+
+func _make_gold(t: Dictionary) -> void:
+	t["gold"] = true
+	var base: MeshInstance3D = t.base
+	if not tower_mats.has("gold"):
+		var mat := ShaderMaterial.new()
+		mat.shader = _shader(DECOR_SHADER)
+		mat.set_shader_parameter("tint", Color(1.45, 1.1, 0.25))
+		tower_mats["gold"] = mat
+	base.material_override = tower_mats["gold"]
+	_spawn_flash(t.pos + Vector3(0, 0.3, 0), 4.5, Color(1.0, 0.85, 0.3, 0.8), true)
+	snd_build.pitch_scale = 1.9
+	_play(snd_build)
+	_show_notice("%s탑이 금탑이 됐어요 (공격력 x1.5)" % str(t.info.label), 1.5)
+	if test_bot:
+		print("GOLD %s탑 (%.0f초)" % [str(t.info.label), elapsed])
