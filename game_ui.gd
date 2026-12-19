@@ -1685,10 +1685,10 @@ func _build_king_page(box: VBoxContainer) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation", 12)
-	for t in [["kind", "crown", "왕 고르기"], ["look", "star", "겉모습"]]:
+	for t in [["kind", "crown", "왕"], ["look", "star", "겉모습"], ["knight", "up_knight", "기사"]]:
 		var tb := _make_button(str(t[2]), _set_king_tab.bind(str(t[0])), false)
 		_style_button(tb, king_tab == t[0])
-		tb.custom_minimum_size = Vector2(290, 72)
+		tb.custom_minimum_size = Vector2(196, 72)
 		tb.add_theme_font_size_override("font_size", 26)
 		tb.icon = _icon(str(t[1]))
 		tb.expand_icon = true
@@ -1698,6 +1698,8 @@ func _build_king_page(box: VBoxContainer) -> void:
 	box.add_child(_gap(4))
 	if king_tab == "kind":
 		_build_king_kinds(box)
+	elif king_tab == "knight":
+		_build_knight_looks(box)
 	else:
 		_build_king_looks(box)
 	box.add_child(_gap(8))
@@ -1708,11 +1710,13 @@ func _set_king_tab(t: String) -> void:
 	king_tab = t
 	king_buy_armed = ""
 	look_buy_armed = -1
+	knight_buy_armed = -1
 	_show_menu_page("king", menu_world)
 
 
 ## v0.27.0 왕 고르기: 카드마다 이름·설명·고르기(또는 사기) 버튼
 func _build_king_kinds(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 8)
 	box.add_child(_centered_label("왕마다 싸우는 방식이 달라요. 강화는 모든 왕에 적용돼요", 22, Color(1, 1, 1, 0.85)))
 	for kd in Data.KINGS:
 		var key := str(kd.key)
@@ -1722,8 +1726,8 @@ func _build_king_kinds(box: VBoxContainer) -> void:
 		var sb := _ui_box(UI_CREAM if key == king_kind else UI_CREAM.darkened(0.08), 18, 4)
 		if key == king_kind:
 			sb.bg_color = Color(1.0, 0.93, 0.66)
-		sb.content_margin_top = 12
-		sb.content_margin_bottom = 12
+		sb.content_margin_top = 6
+		sb.content_margin_bottom = 6
 		panel.add_theme_stylebox_override("panel", sb)
 		panel.custom_minimum_size = Vector2(640, 0)
 		panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1732,11 +1736,11 @@ func _build_king_kinds(box: VBoxContainer) -> void:
 		panel.add_child(row)
 		var mid := VBoxContainer.new()
 		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mid.add_theme_constant_override("separation", 4)
-		var nm := _make_label(str(kd.name), 32, UI_TEXT)
+		mid.add_theme_constant_override("separation", 0)
+		var nm := _make_label(str(kd.name), 30, UI_TEXT)
 		nm.add_theme_constant_override("outline_size", 0)
 		mid.add_child(nm)
-		var ds := _make_label(str(kd.desc), 22, Color(UI_TEXT, 0.8))
+		var ds := _make_label(str(kd.desc), 20, Color(UI_TEXT, 0.8))
 		ds.add_theme_constant_override("outline_size", 0)
 		mid.add_child(ds)
 		row.add_child(mid)
@@ -1778,7 +1782,7 @@ func _pick_king_kind(key: String) -> void:
 
 
 func _build_king_looks(box: VBoxContainer) -> void:
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 5)
 	box.add_child(_centered_label("어려움 3단계를 월드마다 모두 깨거나 보석으로 사요", 24, Color(1, 1, 1, 0.85)))
 	box.add_child(_gap(6))
 	for i in KING_LOOKS.size():
@@ -1786,7 +1790,7 @@ func _build_king_looks(box: VBoxContainer) -> void:
 		var open := _king_look_open(i)
 		var price := _king_look_price(i)
 		var b := _make_button("", _pick_king_look.bind(i), not open and gems < price)
-		b.custom_minimum_size = Vector2(600, 68)   # v0.27.0: 위에 탭이 생겨 80 → 68
+		b.custom_minimum_size = Vector2(600, 62)   # v0.27.0: 위에 탭이 생겨 80 → 68, v0.28.0 우왕이 늘어 62
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_style_button(b, i == king_look)
 		var swatch := "[img=40x40 color=#%s]%s[/img]" % [Color(look.cape).to_html(false), _icon("pip").resource_path]   # 망토 색 동그라미
@@ -2286,3 +2290,44 @@ func _add_daily_bubble(go: Button) -> void:
 	tw.parallel().tween_property(bub, "rotation_degrees", 2.0, 0.12)
 	tw.tween_property(bub, "scale", Vector2.ONE, 0.2)
 	tw.parallel().tween_property(bub, "rotation_degrees", 6.0, 0.2)
+
+
+## v0.28.0 기사 겉모습: 옷·갑옷 색 두 동그라미 + 이름, 두 번 눌러 보석으로 산다
+func _build_knight_looks(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 8)
+	var note := "왕을 따라다니는 기사 옷이에요" if _upgrade_value("knights") > 0 or _king_def(king_kind).has("knights") else "기사는 강화에서 \"기사\"를 사면 생겨요"
+	box.add_child(_centered_label(note, 24, Color(1, 1, 1, 0.85)))
+	for i in KNIGHT_LOOKS.size():
+		var look: Dictionary = KNIGHT_LOOKS[i]
+		var owned := i == 0 or knight_looks_bought.has(i)
+		var b := _make_button("", _pick_knight_look.bind(i), not owned and gems < int(look.cost))
+		b.custom_minimum_size = Vector2(600, 76)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_style_button(b, i == knight_look)
+		var sw := "[img=36x36 color=#%s]%s[/img][img=36x36 color=#%s]%s[/img]" % [Color(look.cloth).to_html(false), _icon("pip").resource_path, Color(look.armor).to_html(false), _icon("pip").resource_path]
+		var label: String
+		if owned:
+			label = "%s  %s%s" % [sw, look.name, "  (입는 중)" if i == knight_look else ""]
+		elif knight_buy_armed == i:
+			label = "%s  [color=#c0261a]한 번 더 누르면 %s%d로 사요[/color]" % [sw, _img("gem", 28), int(look.cost)]
+		else:
+			label = "%s %s  [color=#00000088]%s%d[/color]" % [_img("lock", 30), look.name, _img("gem", 26), int(look.cost)]
+		_button_rich(b, label, 28, UI_TEXT)
+		box.add_child(b)
+
+
+func _pick_knight_look(i: int) -> void:
+	if i > 0 and not knight_looks_bought.has(i):
+		var cost := int(KNIGHT_LOOKS[i].cost)
+		if gems < cost:
+			return
+		if knight_buy_armed != i:
+			knight_buy_armed = i
+			_show_menu_page("king", menu_world)
+			return
+		gems -= cost
+		knight_looks_bought[i] = true
+	knight_buy_armed = -1
+	knight_look = i
+	_save_progress()
+	_show_menu_page("king", menu_world)

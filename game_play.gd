@@ -107,6 +107,9 @@ func _king_attack(delta: float) -> void:
 	king_cd -= delta
 	if king_cd > 0.0:
 		return
+	if king_shots > 0:   # v0.28.0 궁수왕: 베지 않고 멀리 있는 적에게 화살을 쏜다
+		_king_shoot()
+		return
 	var target := _nearest_enemy(king.position, king_range)
 	if target == -1:
 		return
@@ -858,7 +861,7 @@ func _update_knights(delta: float) -> void:
 		var has_target: bool = kn.target != null and not kn.target.dead
 		if kn.retarget <= 0.0 or not has_target:
 			kn.retarget = 0.3
-			kn.target = _soldier_target(node.position, king.position, KNIGHT_LEASH)
+			kn.target = _soldier_target(node.position, king.position, knight_leash)
 			has_target = kn.target != null
 		var goal: Vector3
 		if has_target:
@@ -1403,7 +1406,7 @@ func _update_plots(delta: float) -> void:
 		if p.kind == "rain":
 			rain_bought += 1
 			_start_rain(p.pos)
-			_make_plot(p.pos, int(p.cost) + int(Data.RAIN.cost_step), "rain", "", null)
+			_make_plot(p.pos, int(p.cost) + roundi(Data.RAIN.cost_step * king_rain_mult), "rain", "", null)
 			continue
 		if p.kind == "dragon":
 			dragon_bought += 1
@@ -2603,3 +2606,43 @@ func _perk_summary() -> String:
 	for id in perk_order:
 		parts.append("%s*%d" % [id, int(perks[id].n)])
 	return ",".join(parts)
+
+
+## v0.28.0 궁수왕: 사거리(king_range) 안 가까운 적부터 서로 다른 적 king_shots마리에게 화살을 한 발씩.
+## 화살이 닿은 자리 KING_ARROW_BLAST 안에서 KING_ARROW_HITS마리까지 한 방 (보스는 블록 왕 베기와 같은 1배)
+func _king_shoot() -> void:
+	var r2 := king_range * king_range
+	var near: Array = []
+	for i in enemies.size():
+		var d: float = king.position.distance_squared_to(enemies[i].pos)
+		if d < r2:
+			near.append([d, i])
+	if near.is_empty():
+		return
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	king_cd = king_gap
+	var from := king.position + Vector3(0, 1.2, 0)
+	for k in mini(king_shots, near.size()):
+		var e: Dictionary = enemies[int(near[k][1])]
+		var to: Vector3 = e.pos + Vector3(0, 0.4, 0)
+		var shot := MeshInstance3D.new()
+		shot.mesh = mesh_arrow
+		shot.material_override = mat_arrow
+		add_child(shot)
+		shot.position = from
+		var tw := create_tween()
+		tw.tween_method(_shot_step.bind(shot, from, to, 1.2), 0.0, 1.0, KING_ARROW_FLY)
+		tw.tween_callback(_king_arrow_hit.bind(to))
+		tw.tween_callback(shot.queue_free)
+	snd_shoot.pitch_scale = randf_range(1.1, 1.35)
+	_play(snd_shoot)
+
+
+func _king_arrow_hit(pos: Vector3) -> void:
+	if not playing:
+		return
+	var killed := _damage_area(pos, KING_ARROW_BLAST, _hp_level(false), KING_ARROW_HITS, 1)
+	if killed > 0:
+		_spawn_debris(pos, 3 + killed * 2, mesh_debris)
+	elif last_hits > 0:
+		_spawn_debris(pos + Vector3(0, 0.3, 0), 3, mesh_spark)

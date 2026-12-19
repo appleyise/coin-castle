@@ -141,6 +141,9 @@ const KING_SLASH_Y := 0.9          # 베는 섬광 높이(m, 허리쯤)
 const KING_SLASH_COLOR := Color(1.0, 0.80, 0.30, 0.9)
 const KING_ATTACK_INTERVAL := 0.35 # 휘두르는 간격(초)
 const KING_MAX_HITS := 3           # 한 번에 맞히는 쫄몹 수 (보스는 별개로 항상 맞는다). 영구 강화로 늘어난다
+const KING_ARROW_FLY := 0.22      # v0.28.0 궁수왕 화살이 날아가는 시간(초)
+const KING_ARROW_BLAST := 1.0    # 화살이 닿은 자리에서 맞는 반지름
+const KING_ARROW_HITS := 2        # 화살 한 발이 한 방에 잡는 쫄몹 수
 # 왕 공격력 = 지금 나오는 쫄몹 체력 (항상 한 방)
 
 const ENEMY_SPEED := 2.4
@@ -243,14 +246,25 @@ const KING_LOOKS := [
 	{"name": "흰 망토 + 은관", "cape": Color(0.93, 0.93, 0.90), "crown": "silver", "world": -2},
 	{"name": "하늘 망토 + 큰 금관", "cape": Color(0.30, 0.55, 0.95), "crown": "big_gold", "world": -2},
 	{"name": "보랏빛 망토 + 은관", "cape": Color(0.36, 0.20, 0.55), "crown": "silver", "world": 5},   # v0.24.0 월드 6
+	{"name": "우왕", "cape": Color(0.12, 0.11, 0.12), "crown": "gold", "world": -2, "cow": true},   # v0.28.0 준기님 유머: 소 왕 (흰 몸·검은 얼룩·뿔·코). _apply_cow
 ]
 const KING_LOOK_GEMS := 800        # v0.23.0: 월드 겉모습을 보석으로 사는 값 (어려움 3단계로 열면 공짜)
 const KING_LOOK_SHOP_GEMS := 1200  # 보석으로만 사는 겉모습(world -2) 값
+const COW_RECOLOR := {"skin": Color(0.97, 0.95, 0.92), "wood": Color(0.12, 0.11, 0.12), "blue": Color(0.97, 0.95, 0.92), "navy": Color(0.12, 0.11, 0.12)}   # v0.28.0 우왕: 살·머리털·옷·바지
 const KING_CROWNS := {   # 관: color = 머리의 금관 재질을 칠할 색(null이면 모형 그대로), spikes = 꼭대기에 더 세우는 높은 블록 뾰족 수
 	"gold": {"color": null, "spikes": 0},
 	"silver": {"color": Color(0.82, 0.86, 0.94), "spikes": 0},
 	"big_gold": {"color": Color(1.0, 0.80, 0.12), "spikes": 5},
 }
+# v0.28.0 기사 겉모습: 모형의 blue(옷)·silver(갑옷) 재질을 칠한다. 보석으로 산다 (단비님 "쫄따구 스킨")
+const KNIGHT_LOOKS := [
+	{"name": "파란 기사", "cloth": Color(0.2, 0.42, 0.88), "armor": Color(0.82, 0.84, 0.9), "cost": 0},
+	{"name": "붉은 기사", "cloth": Color(0.82, 0.16, 0.14), "armor": Color(0.82, 0.84, 0.9), "cost": 600},
+	{"name": "숲 기사", "cloth": Color(0.16, 0.56, 0.24), "armor": Color(0.74, 0.70, 0.55), "cost": 600},
+	{"name": "금빛 기사", "cloth": Color(0.97, 0.96, 0.92), "armor": Color(1.0, 0.78, 0.22), "cost": 900},
+	{"name": "검은 기사", "cloth": Color(0.40, 0.18, 0.55), "armor": Color(0.20, 0.20, 0.24), "cost": 900},
+	{"name": "요정 기사", "cloth": Color(0.45, 0.92, 0.78), "armor": Color(1.0, 0.72, 0.86), "cost": 1200},
+]
 const KING_CAPE_MAT := "purple"                 # 블록 왕 모형에서 망토 재질 이름 (tools/blockart/models.py king)
 const KING_CROWN_MATS := ["gold", "gold_dk"]    # 머리(head)에 붙은 이 재질 = 관
 const KING_CROWN_SPIKE_H := 0.26                # 큰 관 뾰족 높이 (모형 단위, 가운데가 가장 높다)
@@ -849,9 +863,17 @@ var king_kind := "basic"          # v0.27.0: 고른 왕 종류 (Data.KINGS key).
 var kings_bought := {}           # v0.27.0: 보석으로 산 왕 key -> true. 저장 [settings] kings_bought ("merchant,warrior")
 var king_play := "basic"          # 이번 판에 쓰는 왕 (주간 도전 king 규칙이면 그 왕)
 var king_tab := "kind"            # 왕 화면 탭 (kind = 왕 고르기, look = 겉모습)
+var knight_look := 0               # v0.28.0 고른 기사 겉모습. 저장 [settings] knight_look
+var knight_looks_bought := {}      # 산 기사 겉모습 번호 -> true. 저장 [settings] knight_looks_bought
+var knight_buy_armed := -1
 var king_buy_armed := ""          # 두 번 눌러 사기
 var king_range := KING_RANGE
 var king_gap := KING_ATTACK_INTERVAL
+var king_shots := 0               # v0.28.0 궁수왕: 한 번에 쏘는 화살 수 (0 = 베는 왕)
+var king_rain_mult := 1.0          # v0.28.0 용왕: 화살비 칸 값 배수
+var king_dragon_cut := 0.0         # 용왕: 드래곤 값·여는 코인 할인(%). 강화와 더해 KING_DRAGON_CUT_MAX까지
+var king_tower_mult := 1.0         # 용왕: 모든 탑 공격력 배수
+var knight_leash := KNIGHT_LEASH    # 기사단장: 기사가 쫓는 거리
 var look_buy_armed := -1         # 겉모습 사기: 한 번 누르면 이 번호가 확인 상태, 한 번 더 누르면 산다
 
 # 첫 판 안내 (1-1을 아직 못 깬 사람에게만). 단계: 0 움직이기 -> 1 코인 줍기 -> 2 칸에 서기 -> 3 강화 안내 -> 끝(-1)
@@ -1058,12 +1080,12 @@ func _upgrade_value(key: String) -> float:
 
 ## 드래곤 칸 값·열리는 코인 (v0.23.0 "드래곤 할인" 강화만큼 싸진다)
 func _dragon_price(base: float) -> int:
-	return roundi(base * (1.0 - _upgrade_value("dragon_cost") / 100.0))
+	return roundi(base * (1.0 - minf(_upgrade_value("dragon_cost") + king_dragon_cut, Data.KING_DRAGON_CUT_MAX) / 100.0))   # v0.28.0 용왕 할인을 더하고 합은 50%까지
 
 
 ## 탑 공격력 배수 (v0.23.0 "모든 탑 공격력" 강화 x 끝없음 카드)
 func _tower_dmg_mult(type: String) -> float:
-	return (1.0 + _upgrade_value("tower_dmg") / 100.0) * (1.0 + _perk_sum("dmg", type))
+	return (1.0 + _upgrade_value("tower_dmg") / 100.0) * (1.0 + _perk_sum("dmg", type)) * king_tower_mult
 
 
 ## 이 스테이지를 이겼을 때 받는 보석 (처음 깬 것이면 2배)

@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.27.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 150              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.28.0 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 151              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -85,6 +85,11 @@ func _ready() -> void:
 	king_hits = maxi(1, king_hits + int(kd.get("hits", 0)))
 	king_range = float(kd.get("range", KING_RANGE))
 	king_gap = float(kd.get("gap", KING_ATTACK_INTERVAL))
+	king_shots = ceili(king_hits / 3.0) if kd.get("archer", false) else 0   # 궁수왕: 베기 수(강화 포함)의 1/3만큼 화살 (봇: 절반이면 어려움3이 거의 다 회관 그대로)
+	king_rain_mult = float(kd.get("rain", 1.0))
+	king_dragon_cut = float(kd.get("dragon_cut", 0.0))
+	king_tower_mult = float(kd.get("tower", 1.0))
+	knight_leash = float(kd.get("leash", KNIGHT_LEASH))
 	coin_pull_range = minf(Data.KING_PULL_MAX, maxf(0.6, coin_pull_range + float(kd.get("pull", 0.0))))
 	pay_mult *= float(kd.get("pay", 1.0))
 	_build_shared_resources()
@@ -99,7 +104,7 @@ func _ready() -> void:
 	_build_king()
 	_preload_art()
 	if not rules.has("no_knights"):
-		_add_knights(int(_upgrade_value("knights")))
+		_add_knights(int(_upgrade_value("knights")) + int(_king_def(king_play).get("knights", 0)))   # v0.28.0 기사단장 +2
 	for def in stage.plots:
 		if str(def[3]) == str(rules.get("ban", "")):
 			continue   # 어려움 판: 이 탑 종류는 칸이 없다
@@ -111,7 +116,7 @@ func _ready() -> void:
 	_make_plot(_rate_pos(stage), RATE_COST, "rate", "", null)
 	var rain_at := _rain_pos(stage)   # 화살비 칸
 	if rain_at != Vector3.INF:
-		_make_plot(rain_at, int(Data.RAIN.cost), "rain", "", null)
+		_make_plot(rain_at, roundi(Data.RAIN.cost * king_rain_mult), "rain", "", null)
 	house_spots = _house_spots(stage)
 	if not house_spots.is_empty():
 		_make_plot(house_spots[0], HOUSE_COSTS[0], "house", "", null)
@@ -772,6 +777,8 @@ func _parse_test_args() -> void:
 		elif arg.begins_with("--king="):   # v0.27.0 봇·화면 시험: 왕 종류 (산 것으로 친다)
 			king_kind = arg.substr(7)
 			kings_bought[king_kind] = true
+		elif arg.begins_with("--knightlook="):   # v0.28.0 화면 시험: 기사 겉모습
+			knight_look = clampi(int(arg.substr(13)), 0, KNIGHT_LOOKS.size() - 1)
 		elif arg.begins_with("--kinglook="):
 			king_look = clampi(int(arg.substr(11)), 0, KING_LOOKS.size() - 1)
 		elif arg == "--perf":
@@ -1025,6 +1032,11 @@ func _load_progress() -> void:
 	for part in str(cfg.get_value("settings", "kings_bought", "")).split(",", false):   # v0.27.0
 		kings_bought[part] = true
 	king_kind = str(cfg.get_value("settings", "king_kind", "basic"))
+	for part in str(cfg.get_value("settings", "knight_looks_bought", "")).split(",", false):   # v0.28.0
+		knight_looks_bought[int(part)] = true
+	knight_look = clampi(int(cfg.get_value("settings", "knight_look", 0)), 0, KNIGHT_LOOKS.size() - 1)
+	if knight_look > 0 and not knight_looks_bought.has(knight_look):
+		knight_look = 0
 	if not _king_owned(king_kind):
 		king_kind = "basic"
 	test_unlock = bool(cfg.get_value("settings", "test_unlock", false))
@@ -1099,6 +1111,8 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "looks_bought", ",".join(looks_bought.keys().map(func(k): return str(k))))
 	cfg.set_value("settings", "king_kind", king_kind)
 	cfg.set_value("settings", "kings_bought", ",".join(kings_bought.keys()))
+	cfg.set_value("settings", "knight_look", knight_look)
+	cfg.set_value("settings", "knight_looks_bought", ",".join(knight_looks_bought.keys().map(func(k): return str(k))))
 	cfg.set_value("settings", "nickname", nickname)
 	cfg.set_value("settings", "test_unlock", test_unlock)
 	cfg.set_value("settings", "upgrade_tip", upgrade_tip)

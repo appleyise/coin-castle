@@ -1046,6 +1046,7 @@ func _play_anim(model: Node3D, anim: String, loop: bool = true, speed: float = 1
 func _knight_model() -> Node3D:
 	var node := Node3D.new()
 	var model := _block_character(ART_KNIGHT, KNIGHT_ART_SCALE)
+	_paint_knight(model, KNIGHT_LOOKS[clampi(knight_look, 0, KNIGHT_LOOKS.size() - 1)])
 	model.position.y = -0.8
 	node.add_child(model)
 	return node
@@ -1516,12 +1517,16 @@ func _apply_king_look(model: Node3D, look: Dictionary) -> void:
 			var col: Variant = null
 			if src.resource_name == KING_CAPE_MAT:
 				col = look.cape
+			elif look.get("cow", false) and src.resource_name in COW_RECOLOR:
+				col = COW_RECOLOR[src.resource_name]
 			elif on_head and src.resource_name in KING_CROWN_MATS and style.color != null:
 				col = style.color
 			if col != null:
 				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 				mat.albedo_color = col
 				m.set_surface_override_material(k, mat)
+	if look.get("cow", false) and head != null:
+		_apply_cow(model, head)
 	var extra := int(style.spikes)
 	if extra <= 0 or head == null:
 		return
@@ -1676,3 +1681,75 @@ func _coin_shader_mat(stand: bool, use_color: bool) -> ShaderMaterial:
 	m.set_shader_parameter("use_color", use_color)
 	m.set_shader_parameter("radius", COIN_RADIUS)
 	return m
+
+
+## v0.28.0 기사 겉모습: blue 재질 = 옷, silver 재질 = 갑옷
+func _paint_knight(model: Node3D, look: Dictionary) -> void:
+	if look.cloth == KNIGHT_LOOKS[0].cloth and look.armor == KNIGHT_LOOKS[0].armor:
+		return
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for k in m.mesh.get_surface_count():
+			var src := m.get_active_material(k)
+			if not (src is StandardMaterial3D):
+				continue
+			var col: Variant = null
+			if src.resource_name == "blue":
+				col = look.cloth
+			elif src.resource_name == "silver":
+				col = look.armor
+			if col != null:
+				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				mat.albedo_color = col
+				m.set_surface_override_material(k, mat)
+
+
+## v0.28.0 우왕: 머리에 뿔 둘·귀 둘·분홍 코·검은 얼룩을 블록으로 붙인다 (머리 모형을 재서 얹는다)
+func _cow_box(node: Node3D, deep: bool) -> AABB:
+	var box := AABB()
+	var first := true
+	var list: Array = [node] + (node.find_children("*", "MeshInstance3D", true, false) if deep else [])
+	for mi in list:
+		if mi is MeshInstance3D:
+			var b: AABB = (mi as MeshInstance3D).get_aabb()
+			if mi != node:
+				b = (node.global_transform.affine_inverse() * (mi as Node3D).global_transform) * b
+			box = b if first else box.merge(b)
+			first = false
+	return box
+
+
+func _cow_block(parent: Node3D, size: Vector3, pos: Vector3, col: Color, rot_z := 0.0) -> void:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	m.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.7
+	m.material_override = mat
+	m.position = pos
+	m.rotation.z = rot_z
+	parent.add_child(m)
+
+
+## v0.28.0 우왕: 머리에 뿔·귀·분홍 코, 몸통 앞에 검은 얼룩 (모형을 재서 블록을 붙인다)
+func _apply_cow(model: Node3D, head: Node3D) -> void:
+	var box := _cow_box(head, false)   # 머리 블록만 (관은 빼고)
+	var c := box.get_center()
+	var w := box.size.x
+	var h := box.size.y
+	var white := Color(0.97, 0.95, 0.92)
+	var ink := Color(0.12, 0.11, 0.12)
+	for s in [-1.0, 1.0]:
+		_cow_block(head, Vector3(w * 0.17, h * 0.24, w * 0.17), Vector3(c.x + s * w * 0.58, box.end.y - h * 0.08, c.z), Color(0.96, 0.90, 0.72), -s * 0.75)   # 뿔
+		_cow_block(head, Vector3(w * 0.26, h * 0.14, w * 0.14), Vector3(c.x + s * w * 0.62, c.y + h * 0.12, c.z), white)   # 귀
+	_cow_block(head, Vector3(w * 0.5, h * 0.2, w * 0.1), Vector3(c.x, box.position.y + h * 0.14, box.end.z + w * 0.03), Color(1.0, 0.68, 0.72))   # 코
+	for d in [w * 0.1, -w * 0.1]:   # 콧구멍
+		_cow_block(head, Vector3(w * 0.07, h * 0.06, w * 0.02), Vector3(c.x + d, box.position.y + h * 0.14, box.end.z + w * 0.085), Color(0.55, 0.25, 0.3))
+	var hips := model.find_child("hips", true, false) as MeshInstance3D
+	if hips != null:
+		var hb := _cow_box(hips, false)
+		var hc := hb.get_center()
+		_cow_block(hips, Vector3(hb.size.x * 0.32, hb.size.y * 0.3, 0.02), Vector3(hc.x - hb.size.x * 0.2, hc.y + hb.size.y * 0.15, hb.end.z + 0.01), ink)
+		_cow_block(hips, Vector3(hb.size.x * 0.22, hb.size.y * 0.22, 0.02), Vector3(hc.x + hb.size.x * 0.24, hc.y - hb.size.y * 0.05, hb.end.z + 0.01), ink)
