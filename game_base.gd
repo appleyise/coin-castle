@@ -922,6 +922,8 @@ func _achieve_progress(a: Dictionary) -> Vector2i:
 		"endless_secs":
 			for i in endless_best:
 				now = maxi(now, int(endless_best[i]))
+			for w in weekly_best:   # v0.26.0 무한 탭을 빼서 주간 도전 기록도 센다
+				now = maxi(now, int(weekly_best[w]))
 		"stat":
 			now = int(achieve_stats.get(str(a.stat), 0))
 		"upgrade_max":

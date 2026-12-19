@@ -585,13 +585,13 @@ func _mode_tabs() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
-	# v0.25.0: 끝없음 -> 무한 (준기님), 주간 도전 탭 추가. 탭이 넷이라 폭을 줄였다
-	for m in [["normal", "star", "보통"], ["hard", "kills", "어려움"], ["endless", "infinity", "무한"], ["weekly", "trophy", "주간"]]:
+	# v0.25.0: 끝없음 -> 무한, 주간 도전 탭 추가. v0.26.0: 무한 탭을 뺐다 (준기님: 주간 도전으로 대체). 끝없는 판 코드는 주간 도전이 쓴다
+	for m in [["normal", "star", "보통"], ["hard", "kills", "어려움"], ["weekly", "trophy", "주간 도전"]]:
 		var on: bool = (m[0] == "hard" and hard) or (m[0] == "endless" and endless and not weekly) or (m[0] == "weekly" and weekly) or (m[0] == "normal" and not hard and not endless)
 		var b := _make_button(str(m[2]), _set_mode.bind(str(m[0])), false)
 		_style_button(b, on)
-		b.custom_minimum_size = Vector2(146, 72)
-		b.add_theme_font_size_override("font_size", 24)
+		b.custom_minimum_size = Vector2(196, 72)
+		b.add_theme_font_size_override("font_size", 26)
 		b.icon = _icon(str(m[1]))
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", 40)

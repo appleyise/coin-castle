@@ -147,6 +147,10 @@ const UNITS := {
 # 게임 안 "새 소식" (v0.16.0). 새것을 맨 위에. code = 그 버전의 VERSION_CODE (저장된 news_seen보다 크면 홈에서 한 번 보여 준다).
 # 플레이하는 사람이 바로 알아챌 것만 짧게 적는다. 고칠 것이 작은 버그뿐이면 안 적어도 된다. 줄 = [아이콘, 글]
 const NEWS := [
+	{"code": 149, "ver": "v0.26.0", "lines": [
+		["trophy", "무한은 주간 도전으로 합쳤어요"],
+		["crown", "업적이 12개에서 32개로 늘었어요"],
+	]},
 	{"code": 148, "ver": "v0.25.8", "lines": [
 		["trophy", "업적 화면이 손가락으로\n잘 안 올라가던 것을 고쳤어요"],
 	]},
@@ -290,14 +294,35 @@ const ACHIEVEMENTS := [
 	{"key": "hard1", "name": "어려움 입문", "desc": "어려움 1단계 아무 판 깨기", "kind": "hard_tier", "tier": 1, "target": 1, "gems": 50, "icon": "kills"},
 	{"key": "hard3", "name": "어려움 정점", "desc": "어려움 3단계 아무 판 깨기", "kind": "hard_tier", "tier": 3, "target": 1, "gems": 100, "icon": "kills"},
 	{"key": "full_hall", "name": "흠집 하나 없이", "desc": "회관 체력 가득인 채 이기기", "kind": "stat", "stat": "full_hall_wins", "target": 1, "gems": 60, "icon": "hall"},
-	{"key": "endless5", "name": "버티기", "desc": "무한 5분 버티기", "kind": "endless_secs", "target": 300, "gems": 50, "icon": "infinity"},
-	{"key": "endless10", "name": "끝까지 버티기", "desc": "무한 10분 버티기", "kind": "endless_secs", "target": 600, "gems": 100, "icon": "infinity"},
-	{"key": "perks5", "name": "카드 수집가", "desc": "무한 한 판에 카드 5장", "kind": "stat", "stat": "best_perks", "target": 5, "gems": 80, "icon": "upgrade"},
+	{"key": "endless5", "name": "버티기", "desc": "주간 도전 5분 버티기", "kind": "endless_secs", "target": 300, "gems": 50, "icon": "trophy"},
+	{"key": "endless10", "name": "끝까지 버티기", "desc": "주간 도전 10분 버티기", "kind": "endless_secs", "target": 600, "gems": 100, "icon": "trophy"},
+	{"key": "perks5", "name": "카드 수집가", "desc": "주간 도전 한 판에 카드 5장", "kind": "stat", "stat": "best_perks", "target": 5, "gems": 80, "icon": "upgrade"},
 	{"key": "kills10k", "name": "만 마리", "desc": "적 10000마리 처치 (누적)", "kind": "stat", "stat": "kills", "target": 10000, "gems": 80, "icon": "kills"},
 	{"key": "upgrade_max", "name": "단련 완료", "desc": "강화 하나 끝까지 올리기", "kind": "upgrade_max", "target": 1, "gems": 50, "icon": "up_hits"},
+	# v0.26.0 업적 늘리기 (단비님: 보석은 작게, 개수는 많이). wins·towers·rains·dragons·weekly_plays는 이 버전부터 센다
+	{"key": "cleared10", "name": "열 마을", "desc": "보통 10판 깨기", "kind": "cleared", "target": 10, "gems": 20, "icon": "hall"},
+	{"key": "cleared20", "name": "스무 마을", "desc": "보통 20판 깨기", "kind": "cleared", "target": 20, "gems": 30, "icon": "hall"},
+	{"key": "world2_stars", "name": "강 건너 정복", "desc": "월드 2 전부 별 3개", "kind": "stars3", "world": 1, "gems": 30, "icon": "star"},
+	{"key": "world3_stars", "name": "산 고개 정복", "desc": "월드 3 전부 별 3개", "kind": "stars3", "world": 2, "gems": 30, "icon": "star"},
+	{"key": "world4_stars", "name": "눈 숲 정복", "desc": "월드 4 전부 별 3개", "kind": "stars3", "world": 3, "gems": 30, "icon": "star"},
+	{"key": "world5_stars", "name": "왕도 정복", "desc": "월드 5 전부 별 3개", "kind": "stars3", "world": 4, "gems": 30, "icon": "star"},
+	{"key": "world6_stars", "name": "검은 성 정복", "desc": "월드 6 전부 별 3개", "kind": "stars3", "world": 5, "gems": 30, "icon": "star"},
+	{"key": "hard2", "name": "어려움 중턱", "desc": "어려움 2단계 아무 판 깨기", "kind": "hard_tier", "tier": 2, "target": 1, "gems": 30, "icon": "kills"},
+	{"key": "hard3_ten", "name": "어려움 단골", "desc": "어려움 3단계 10판 깨기", "kind": "hard_tier", "tier": 3, "target": 10, "gems": 60, "icon": "kills"},
+	{"key": "kills1k", "name": "천 마리", "desc": "적 1000마리 처치 (누적)", "kind": "stat", "stat": "kills", "target": 1000, "gems": 15, "icon": "kills"},
+	{"key": "kills100k", "name": "십만 마리", "desc": "적 100000마리 처치 (누적)", "kind": "stat", "stat": "kills", "target": 100000, "gems": 100, "icon": "kills"},
+	{"key": "wins10", "name": "이기는 맛", "desc": "10번 이기기", "kind": "stat", "stat": "wins", "target": 10, "gems": 15, "icon": "crown"},
+	{"key": "wins50", "name": "백전노장", "desc": "50번 이기기", "kind": "stat", "stat": "wins", "target": 50, "gems": 40, "icon": "crown"},
+	{"key": "wins200", "name": "전설의 왕", "desc": "200번 이기기", "kind": "stat", "stat": "wins", "target": 200, "gems": 80, "icon": "crown"},
+	{"key": "full_hall10", "name": "철벽", "desc": "회관 체력 가득인 채 10번 이기기", "kind": "stat", "stat": "full_hall_wins", "target": 10, "gems": 40, "icon": "hall"},
+	{"key": "towers300", "name": "건축가", "desc": "탑 300개 짓기 (누적)", "kind": "stat", "stat": "towers", "target": 300, "gems": 30, "icon": "upgrade"},
+	{"key": "rains30", "name": "하늘이 돕는다", "desc": "화살비 30번 부르기 (누적)", "kind": "stat", "stat": "rains", "target": 30, "gems": 25, "icon": "rain"},
+	{"key": "dragons10", "name": "용의 친구", "desc": "드래곤 10번 부르기 (누적)", "kind": "stat", "stat": "dragons", "target": 10, "gems": 30, "icon": "dragon"},
+	{"key": "weekly10", "name": "매주 출석", "desc": "주간 도전 10판 하기", "kind": "stat", "stat": "weekly_plays", "target": 10, "gems": 30, "icon": "trophy"},
+	{"key": "upgrade_all", "name": "모든 단련", "desc": "강화 다섯 개 끝까지 올리기", "kind": "upgrade_max", "target": 5, "gems": 60, "icon": "up_hits"},
 ]
 # [stats]에 쌓는 법: sum = 판마다 더한다, max = 큰 값만 남긴다
-const ACHIEVE_STATS := {"kills": "sum", "full_hall_wins": "sum", "best_perks": "max"}
+const ACHIEVE_STATS := {"kills": "sum", "full_hall_wins": "sum", "best_perks": "max", "wins": "sum", "towers": "sum", "rains": "sum", "dragons": "sum", "weekly_plays": "sum"}
 
 # 보석 보상: 이기면 GEM_WIN_BASE + GEM_WIN_STEP x (스테이지 순번, 1-1이 0), 처음 깨면 2배.
 # 지면 이길 때 몫 x GEM_LOSE_RATE x (버틴 시간 비율).
