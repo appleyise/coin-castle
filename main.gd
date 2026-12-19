@@ -2,8 +2,8 @@ extends "res://game_ui.gd"
 ## Coin Castle 장면(main.tscn)에 붙는 파일: 시작, 매 프레임, 판 끝, 저장, 화면 전환, 입력, 테스트 옵션, 배치 검사.
 ## 나머지는 물려받은 파일들에 있다 (파일 구성은 game_base.gd 맨 위).
 
-const VERSION := "v0.28.1 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
-const VERSION_CODE := 152              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
+const VERSION := "v0.28.2 Test"        # 홈 화면 하단에 표시된다. 고칠 때마다 올린다. 체계(2026-12-14): 공개 출시 전 0.MINOR.PATCH (기능 추가 = 가운데, 버그·작은 수정 = 끝), 공개 출시 날 1.0.0, 그 뒤 1.1.0·1.0.1
+const VERSION_CODE := 153              # 안드로이드 versionCode. 이름과 따로, 고칠 때마다 VERSION과 같이 1씩 올린다 (스토어는 같은 값을 두 번 안 받는다)
 const PERF_HITCH_US := 50000      # --perf: 한 프레임이 이보다(마이크로초) 길면 HITCH 줄을 찍는다
 
 
@@ -1076,6 +1076,10 @@ func _load_progress() -> void:
 			achieve_claimed[str(a.key)] = true
 	if not _king_look_open(king_look):   # v0.90: 안 열린 겉모습이면 기본으로
 		king_look = 0
+	for part in str(cfg.get_value("settings", "king_looks_worn", "")).split(",", false):   # v0.28.2
+		var kv := part.split(":")
+		if kv.size() == 2 and _king_look_open(clampi(int(kv[1]), 0, KING_LOOKS.size() - 1)):
+			king_looks_worn[kv[0]] = clampi(int(kv[1]), 0, KING_LOOKS.size() - 1)
 	for i in Data.STAGES.size():
 		var st := clampi(int(cfg.get_value("stars", str(i), 0)), 0, 3)
 		if st == 0 and i < cleared:
@@ -1112,6 +1116,10 @@ func _save_progress() -> void:
 	cfg.set_value("settings", "king_kind", king_kind)
 	cfg.set_value("settings", "kings_bought", ",".join(kings_bought.keys()))
 	cfg.set_value("settings", "knight_look", knight_look)
+	var worn: Array = []
+	for k in king_looks_worn:
+		worn.append("%s:%d" % [k, int(king_looks_worn[k])])
+	cfg.set_value("settings", "king_looks_worn", ",".join(worn))
 	cfg.set_value("settings", "knight_looks_bought", ",".join(knight_looks_bought.keys().map(func(k): return str(k))))
 	cfg.set_value("settings", "nickname", nickname)
 	cfg.set_value("settings", "test_unlock", test_unlock)

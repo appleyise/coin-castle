@@ -878,6 +878,9 @@ var kings_bought := {}           # v0.27.0: 보석으로 산 왕 key -> true. �
 var king_play := "basic"          # 이번 판에 쓰는 왕 (주간 도전 king 규칙이면 그 왕)
 var king_tab := "kind"            # 왕 화면 탭 (kind = 왕 고르기, look = 겉모습)
 var knight_look := 0               # v0.28.0 고른 기사 겉모습. 저장 [settings] knight_look
+var king_looks_worn := {}         # v0.28.2 왕마다 입은 겉모습 (왕 key -> 번호). 지금 고른 왕(king_kind)의 것은 king_look. 저장 [settings] king_looks_worn
+var look_for := ""                # 겉모습 탭에서 보고 있는 왕 key
+var king_look_play := 0            # 이번 판 왕이 입은 겉모습 (우왕 효과 등)
 var knight_looks_bought := {}      # 산 기사 겉모습 번호 -> true. 저장 [settings] knight_looks_bought
 var knight_buy_armed := -1
 var king_buy_armed := ""          # 두 번 눌러 사기
@@ -1215,3 +1218,11 @@ func _looks_by_tier(list: Array) -> Array:
 		var tb := _look_tier(list[b])
 		return ta > tb or (ta == tb and a < b))
 	return order
+
+
+## v0.28.2 왕 key가 입은 겉모습 번호 (안 입혀 본 왕은 지금 왕의 것을 그대로)
+func _worn_look(key: String) -> int:
+	if key == king_kind:
+		return king_look
+	var i := clampi(int(king_looks_worn.get(key, king_look)), 0, KING_LOOKS.size() - 1)
+	return i if _king_look_open(i) else 0

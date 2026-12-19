@@ -2654,7 +2654,7 @@ func _king_arrow_hit(pos: Vector3) -> void:
 
 ## v0.28.1 우왕(신화) 효과: 칠 때마다 카우벨, 잡으면 가끔 "음머~" 소리와 머리 위 글자
 func _cow_fx(killed: int) -> void:
-	if str(KING_LOOKS[clampi(king_look, 0, KING_LOOKS.size() - 1)].get("fx", "")) != "cow":
+	if str(KING_LOOKS[clampi(king_look_play, 0, KING_LOOKS.size() - 1)].get("fx", "")) != "cow":
 		return
 	if cow_bell_cd <= 0.0:
 		cow_bell_cd = 0.4

@@ -1708,6 +1708,7 @@ func _build_king_page(box: VBoxContainer) -> void:
 
 func _set_king_tab(t: String) -> void:
 	king_tab = t
+	look_for = king_kind
 	king_buy_armed = ""
 	look_buy_armed = -1
 	knight_buy_armed = -1
@@ -1776,6 +1777,11 @@ func _pick_king_kind(key: String) -> void:
 		gems -= int(kd.cost)
 		kings_bought[key] = true
 	king_buy_armed = ""
+	if key != king_kind:   # v0.28.2 왕마다 입은 겉모습을 따로 둔다
+		var next := _worn_look(key)
+		king_looks_worn[king_kind] = king_look
+		king_kind = key
+		king_look = next
 	king_kind = key
 	_save_progress()
 	_show_menu_page("king", menu_world)
@@ -2260,8 +2266,12 @@ func _add_daily_bubble(go: Button) -> void:
 ## 가진 것이면 바로 입고, 아니면 한 번 더 눌러 보석으로 산다
 func _build_king_looks(box: VBoxContainer) -> void:
 	box.add_theme_constant_override("separation", 6)
-	var show := look_buy_armed if look_buy_armed >= 0 else king_look
-	var model := _king_model(show)
+	if look_for == "":
+		look_for = king_kind
+	_look_king_chips(box)   # v0.28.2 왕마다 따로 입힌다
+	var worn := _worn_look(look_for)
+	var show := look_buy_armed if look_buy_armed >= 0 else worn
+	var model := _king_model(show, look_for)
 	_look_preview(box, model, KING_LOOKS[show], 1.0)
 	if str(KING_LOOKS[show].get("fx", "")) == "cow" and look_buy_armed >= 0:
 		_cow_sound(true)
@@ -2271,7 +2281,7 @@ func _build_king_looks(box: VBoxContainer) -> void:
 		var owned: bool = _king_look_open(i)
 		var status: String
 		if owned:
-			status = "입는 중" if i == king_look else "가짐"
+			status = "입는 중" if i == worn else "가짐"
 		elif look_buy_armed == i:
 			status = "[color=#c0261a]한 번 더 눌러 사기[/color]" if gems >= _king_look_price(i) else "[color=#c0261a]보석이 모자라요[/color]"
 		else:
@@ -2290,7 +2300,10 @@ func _pick_king_look(i: int) -> void:
 		gems -= _king_look_price(i)
 		looks_bought[i] = true
 	look_buy_armed = -1
-	king_look = i
+	if look_for == "" or look_for == king_kind:
+		king_look = i
+	else:
+		king_looks_worn[look_for] = i
 	_save_progress()
 	_show_menu_page("king", menu_world)
 
@@ -2358,10 +2371,8 @@ func _look_preview(box: VBoxContainer, model: Node3D, look: Dictionary, zoom: fl
 	vp.add_child(spin)
 	spin.add_child(model)
 	_play_anim(model, "Idle")
-	var tw := spin.create_tween().set_loops()   # 앞(+z)을 보며 좌우로 천천히 돈다
-	tw.tween_property(spin, "rotation_degrees:y", 40.0, 1.6).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(spin, "rotation_degrees:y", -40.0, 3.2).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(spin, "rotation_degrees:y", 0.0, 1.6).set_trans(Tween.TRANS_SINE)
+	var tw := spin.create_tween().set_loops()   # v0.28.2: 등의 왕 소품도 보이게 한 바퀴씩 천천히 돈다 (앞에서 시작)
+	tw.tween_property(spin, "rotation_degrees:y", 360.0, 7.0).from(0.0)
 	var back := PanelContainer.new()   # 뒤 배경(마을)과 섞이지 않게 어두운 둥근 판
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0, 0, 0, 0.35)
@@ -2414,3 +2425,25 @@ func _look_grid(box: VBoxContainer, cards: Array, on_pick: Callable) -> void:
 		_button_rich(b, label, 20, UI_TEXT)
 		grid.add_child(b)
 	box.add_child(grid)
+
+
+## v0.28.2 겉모습 탭 위 왕 고르기 줄: 누른 왕에게 입힐 겉모습을 보고 고른다 (안 산 왕도 미리보기는 된다)
+func _look_king_chips(box: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	for k in Data.KINGS:
+		var key := str(k.key)
+		var b := _make_button("", _set_look_for.bind(key), false)
+		b.custom_minimum_size = Vector2(106, 54)
+		_style_button(b, key == look_for)
+		var nm := str(k.name)
+		_button_rich(b, nm if _king_owned(key) else "%s[color=#00000088]%s[/color]" % [_img("lock", 18), nm], 19 if nm.length() > 3 else 21, UI_TEXT)
+		row.add_child(b)
+	box.add_child(row)
+
+
+func _set_look_for(key: String) -> void:
+	look_for = key
+	look_buy_armed = -1
+	_show_menu_page("king", menu_world)

@@ -1498,9 +1498,10 @@ func _decor_mesh(file: String, height: float) -> ArrayMesh:
 
 ## v0.90 왕 모형 하나 (겉모습 look = KING_LOOKS 번호). 판의 왕과 진열장(--gallery --kinglooks)이 같이 쓴다
 ## 블록 왕(v0.88, 파란 옷·큰 금관·금 홀) 위에 겉모습의 망토 색과 관을 입힌다. 앞이 +z (이동 방향을 본다)
-func _king_model(look: int) -> Node3D:
+func _king_model(look: int, kind := "basic") -> Node3D:
 	var m := _block_character(ART_KING, KING_ART_SCALE)
 	_apply_king_look(m, KING_LOOKS[clampi(look, 0, KING_LOOKS.size() - 1)])
+	_apply_king_kind(m, kind)   # v0.28.2 왕마다 소품
 	return m
 
 
@@ -1563,7 +1564,8 @@ func _build_king() -> void:
 	king = Node3D.new()
 	king.position = _king_start(stage)
 	add_child(king)
-	king_model = _king_model(king_look)   # v0.90: 블록 왕에 고른 겉모습(망토 색·관)
+	king_look_play = _worn_look(king_play)   # v0.28.2 왕마다 입은 겉모습 + 왕 소품
+	king_model = _king_model(king_look_play, king_play)
 	king.add_child(king_model)
 	_play_anim(king_model, "Idle")
 	# v0.71: 탑·회관 뒤에 가려도 왕이 보이게, 가려진 부분만 파란 그림자로 그린다 (엔진의 스텐실 X-Ray, 판정과 무관).
@@ -1826,3 +1828,73 @@ func _cow_sound(moo: bool) -> void:
 	else:
 		snd_cowbell.pitch_scale = randf_range(0.97, 1.03)
 		_play(snd_cowbell)
+
+
+## v0.28.2 왕마다 다른 기본 모습 (준기님: 왕별 겉모습). 겉모습(망토·관)과 따로, 몸에 블록 소품을 붙인다.
+## 좌표는 블록 왕 모형(tools/blockart king)의 부위 기준: hips 앞 = +z, 등 = -z(z -0.27), head 꼭대기(관 포함) y 0.86
+func _apply_king_kind(model: Node3D, key: String) -> void:
+	var hips := model.find_child("hips", true, false) as Node3D
+	var head := model.find_child("head", true, false) as Node3D
+	var arm_l := model.find_child("arm_l", true, false) as Node3D
+	if hips == null or head == null or arm_l == null:
+		return
+	var wood := Color(0.55, 0.36, 0.2)
+	var gold := Color(1.0, 0.78, 0.2)
+	match key:
+		"merchant":   # 등에 큰 돈자루, 위로 금화가 삐져나온다 (디자이너 검토 12-19)
+			_prop(hips, Vector3(0.5, 0.5, 0.3), Vector3(0, 0.36, -0.4), Color(0.62, 0.42, 0.22))
+			_prop(hips, Vector3(0.22, 0.08, 0.16), Vector3(0, 0.64, -0.4), Color(0.4, 0.26, 0.14))
+			for c in [[-0.12, 0.62, 0.3], [0.12, 0.7, -0.35], [0.0, 0.74, 0.1]]:
+				_prop(hips, Vector3(0.14, 0.05, 0.14), Vector3(c[0], c[1], -0.4), gold, Vector3(c[2], 0, c[2]))
+		"warrior":   # 등에 큰 칼, 손잡이가 머리 옆으로
+			var sw := _prop_group(hips, Vector3(0, 0.5, -0.33), Vector3(0, 0, 0.8 + PI))
+			_prop(sw, Vector3(0.14, 0.8, 0.04), Vector3(0, 0.2, 0), Color(0.86, 0.88, 0.94))
+			_prop(sw, Vector3(0.32, 0.06, 0.08), Vector3(0, -0.22, 0), gold)
+			_prop(sw, Vector3(0.06, 0.16, 0.06), Vector3(0, -0.33, 0), Color(0.4, 0.22, 0.12))
+			_prop(sw, Vector3(0.09, 0.08, 0.09), Vector3(0, -0.44, 0), gold)
+		"archer":   # 등에 활 + 화살통 (깃 청록)
+			var bow := _prop_group(hips, Vector3(0.06, 0.4, -0.33), Vector3(0, 0, -0.55))
+			_prop(bow, Vector3(0.06, 0.34, 0.06), Vector3(-0.07, 0, 0), wood)
+			_prop(bow, Vector3(0.06, 0.26, 0.06), Vector3(-0.02, 0.28, 0), wood, Vector3(0, 0, -0.45))
+			_prop(bow, Vector3(0.06, 0.26, 0.06), Vector3(-0.02, -0.28, 0), wood, Vector3(0, 0, 0.45))
+			_prop(bow, Vector3(0.03, 0.8, 0.03), Vector3(0.05, 0, 0), Color(0.95, 0.95, 0.9))
+			var q := _prop_group(hips, Vector3(-0.16, 0.3, -0.36), Vector3(0, 0, 0.35))
+			_prop(q, Vector3(0.15, 0.38, 0.15), Vector3.ZERO, Color(0.45, 0.28, 0.16))
+			for k in 3:
+				_prop(q, Vector3(0.05, 0.1, 0.05), Vector3(-0.045 + 0.045 * k, 0.24, 0), Color(0.23, 0.65, 0.64))
+		"dragon":   # 관 위로 솟은 아이보리 뿔, 등에 위로 벌린 주홍 날개
+			var wing := Color(0.89, 0.33, 0.23)
+			for s in [-1.0, 1.0]:
+				_prop(head, Vector3(0.12, 0.3, 0.12), Vector3(s * 0.24, 0.82, -0.08), Color(0.95, 0.88, 0.7), Vector3(-0.4, 0, -s * 0.35))
+				var wg := _prop_group(hips, Vector3(s * 0.12, 0.5, -0.32), Vector3(0, s * 0.35, -s * 0.4))
+				_prop(wg, Vector3(0.34, 0.28, 0.05), Vector3(s * 0.15, 0, 0), wing)
+				_prop(wg, Vector3(0.12, 0.12, 0.05), Vector3(s * 0.34, 0.12, 0), wing)
+		"captain":   # 왼팔에 방패(가로 금띠), 관 뒤에 크림색 깃털
+			_prop(arm_l, Vector3(0.04, 0.4, 0.34), Vector3(-0.1, -0.16, 0.02), gold)
+			_prop(arm_l, Vector3(0.03, 0.34, 0.28), Vector3(-0.125, -0.16, 0.02), Color(0.2, 0.36, 0.85))
+			_prop(arm_l, Vector3(0.01, 0.05, 0.28), Vector3(-0.14, -0.16, 0.02), gold)
+			_prop(arm_l, Vector3(0.02, 0.1, 0.1), Vector3(-0.15, -0.16, 0.02), gold, Vector3(PI / 4, 0, 0))
+			_prop(head, Vector3(0.07, 0.36, 0.14), Vector3(0, 0.9, -0.15), Color(0.95, 0.91, 0.85), Vector3(-0.6, 0, 0))
+
+
+func _prop_group(parent: Node3D, pos: Vector3, rot: Vector3) -> Node3D:
+	var g := Node3D.new()
+	g.position = pos
+	g.rotation = rot
+	parent.add_child(g)
+	return g
+
+
+func _prop(parent: Node3D, size: Vector3, pos: Vector3, col: Color, rot := Vector3.ZERO) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	m.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.7
+	m.material_override = mat
+	m.position = pos
+	m.rotation = rot
+	parent.add_child(m)
+	return m
